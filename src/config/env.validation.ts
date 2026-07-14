@@ -1,0 +1,58 @@
+import { plainToInstance } from 'class-transformer';
+import {
+  IsEnum,
+  IsInt,
+  IsString,
+  Matches,
+  Max,
+  Min,
+  validateSync,
+} from 'class-validator';
+
+enum NodeEnvironment {
+  Development = 'development',
+  Test = 'test',
+  Production = 'production',
+}
+
+export class EnvironmentVariables {
+  @IsEnum(NodeEnvironment)
+  NODE_ENV!: NodeEnvironment;
+
+  @IsInt()
+  @Min(1)
+  @Max(65_535)
+  PORT!: number;
+
+  @IsString()
+  @Matches(/^mongodb(\+srv)?:\/\//, {
+    message: 'MONGODB_URI must be a valid MongoDB connection string',
+  })
+  MONGODB_URI!: string;
+}
+
+export function validateEnvironment(
+  config: Record<string, unknown>,
+): EnvironmentVariables {
+  const validatedConfig = plainToInstance(
+    EnvironmentVariables,
+    {
+      NODE_ENV: NodeEnvironment.Development,
+      PORT: 3000,
+      ...config,
+    },
+    {
+      enableImplicitConversion: true,
+    },
+  );
+
+  const errors = validateSync(validatedConfig, {
+    skipMissingProperties: false,
+  });
+
+  if (errors.length > 0) {
+    throw new Error(errors.toString());
+  }
+
+  return validatedConfig;
+}
