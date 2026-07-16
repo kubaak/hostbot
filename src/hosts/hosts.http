@@ -1,0 +1,34 @@
+@baseUrl = http://localhost:3000/api
+@email = host@example.com
+@password = SecurePassword123!
+@displayName = Test Host
+
+### Sign up a new host
+POST {{baseUrl}}/auth/signup
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}",
+  "displayName": "{{displayName}}"
+}
+
+### Sign in
+# The REST Client extension should store the Set-Cookie response
+# and send the HttpOnly authentication cookie with later requests.
+POST {{baseUrl}}/auth/signin
+Content-Type: application/json
+
+{
+  "email": "{{email}}",
+  "password": "{{password}}"
+}
+
+### Get the current authenticated host
+GET {{baseUrl}}/auth/me
+Accept: application/json
+
+### Sign out
+POST {{baseUrl}}/auth/signout
+Accept: application/json
+

@@ -3,7 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
+import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
+import { AUTH_COOKIE_NAME } from './auth/auth.constants';
+import { ConfigKey } from './config/config-key.constants';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
@@ -12,6 +15,7 @@ async function bootstrap(): Promise<void> {
 
   app.enableShutdownHooks();
   app.use(helmet());
+  app.use(cookieParser());
 
   app.setGlobalPrefix('api');
 
@@ -26,19 +30,27 @@ async function bootstrap(): Promise<void> {
     }),
   );
 
+  //todo
+  // Enable CORS for frontend
+  // app.enableCors({
+  //   origin: configService.getOrThrow<string>('FRONTEND_ORIGIN'),
+  //   credentials: true,
+  // });
+
   const swaggerConfig = new DocumentBuilder()
     .setTitle('Hostomat API')
     .setDescription(
       'Guest registration, UNL export, and accommodation city-tax API',
     )
     .setVersion('1.0')
+    .addCookieAuth(AUTH_COOKIE_NAME)
     .build();
 
   const openApiDocument = SwaggerModule.createDocument(app, swaggerConfig);
 
   SwaggerModule.setup('api/docs', app, openApiDocument);
 
-  const port = configService.get<number>('PORT', 3000);
+  const port = configService.get<number>(ConfigKey.Port, 3000);
 
   await app.listen(port);
 }

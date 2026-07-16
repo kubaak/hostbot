@@ -3,9 +3,11 @@ import {
   IsEnum,
   IsInt,
   IsString,
+  IsUrl,
   Matches,
   Max,
   Min,
+  MinLength,
   validateSync,
 } from 'class-validator';
 
@@ -29,6 +31,31 @@ export class EnvironmentVariables {
     message: 'MONGODB_URI must be a valid MongoDB connection string',
   })
   MONGODB_URI!: string;
+
+  @IsString()
+  @IsUrl(
+    {
+      protocols: ['https', 'http'],
+      require_protocol: true,
+      require_tld: false,
+    },
+    {
+      message: 'PUBLIC_WEB_URL must be a valid HTTP or HTTPS URL',
+    },
+  )
+  PUBLIC_WEB_URL!: string;
+
+  @IsString()
+  @MinLength(32)
+  JWT_SECRET!: string;
+
+  @IsInt()
+  @Min(300)
+  @Max(86400)
+  JWT_EXPIRES_IN_SECONDS!: number;
+
+  @IsUrl({ require_tld: false })
+  FRONTEND_ORIGIN!: string;
 }
 
 export function validateEnvironment(
