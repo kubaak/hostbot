@@ -4,7 +4,7 @@ import { UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 import { AuthService } from './auth.service';
 import { HostsService } from '../hosts/hosts.service';
-import { SigninDto } from './dto/signin.dto';
+import { SignInDto } from './dto/signin.dto';
 
 jest.mock('bcrypt');
 
@@ -52,7 +52,7 @@ describe('AuthService', () => {
   });
 
   describe('signin', () => {
-    const signinDto: SigninDto = {
+    const signinDto: SignInDto = {
       email: 'test@example.com',
       password: 'password123',
     };

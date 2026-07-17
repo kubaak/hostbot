@@ -2,9 +2,10 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { validateEnvironment } from './config/env.validation';
-import { BookingsModule } from './bookings/bookings.module';
+// import { BookingsModule } from './bookings/bookings.module';
 import { HostsModule } from './hosts/hosts.module';
 import { AuthModule } from './auth/auth.module';
+import { AccommodationsModule } from './accommodations/accommodations.module';
 
 const nodeEnvironment = process.env.NODE_ENV ?? 'development';
 
@@ -37,8 +38,9 @@ const nodeEnvironment = process.env.NODE_ENV ?? 'development';
     }),
 
     AuthModule,
-    BookingsModule,
+    // BookingsModule,
     HostsModule,
+    AccommodationsModule,
   ],
 })
 export class AppModule {}
