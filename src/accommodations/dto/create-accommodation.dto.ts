@@ -35,6 +35,14 @@ export class CreateAccommodationDto {
   @MaxLength(500)
   address?: string;
 
+  @ApiProperty({
+    description: 'Timezone of the accommodation (IANA timezone string)',
+    example: 'Europe/Prague',
+  })
+  @IsString()
+  @IsNotEmpty()
+  timeZone!: string;
+
   @ApiPropertyOptional({
     description: 'UbyPort integration configuration',
     type: UbyportConfigDto,

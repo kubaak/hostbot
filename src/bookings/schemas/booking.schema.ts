@@ -1,19 +1,26 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
+import { Schema as MongooseSchema } from 'mongoose';
+import type { HydratedDocument, Types } from 'mongoose';
+import { isValidDateOnly } from '../../common/utilities/date.utils';
 
 export type BookingDocument = HydratedDocument<Booking>;
 
 export enum BookingStatus {
-  OPEN = 'open',
-  COMPLETED = 'completed',
-  CANCELLED = 'cancelled',
+  Open = 'open',
+  Completed = 'completed',
+  Cancelled = 'cancelled',
+}
+
+export enum GuestRegistrationStatus {
+  Pending = 'pending',
+  Submitted = 'submitted',
 }
 
 @Schema({
   _id: false,
   id: false,
 })
-export class PublicAccess {
+export class CoordinatorAccess {
   @Prop({
     required: true,
     type: String,
@@ -21,21 +28,17 @@ export class PublicAccess {
   })
   tokenHash!: string;
 
-  /**
-   * Represents when the current public token was issued.
-   * This changes when the public link is regenerated.
-   */
   @Prop({
     required: true,
     type: Date,
-    default: Date.now,
   })
   issuedAt!: Date;
 
   @Prop({
+    required: true,
     type: Date,
   })
-  expiresAt?: Date;
+  expiresAt!: Date;
 
   @Prop({
     type: Date,
@@ -43,18 +46,46 @@ export class PublicAccess {
   revokedAt?: Date;
 }
 
-export const PublicAccessSchema = SchemaFactory.createForClass(PublicAccess);
+export const CoordinatorAccessSchema =
+  SchemaFactory.createForClass(CoordinatorAccess);
 
 @Schema({
+  _id: false,
   id: false,
 })
-export class Guest {
-  /**
-   * Mongoose automatically creates _id for array subdocuments.
-   * Declaring it here is for TypeScript only.
-   */
-  _id!: Types.ObjectId;
+export class GuestAccess {
+  @Prop({
+    required: true,
+    type: String,
+    select: false,
+  })
+  tokenHash!: string;
 
+  @Prop({
+    required: true,
+    type: Date,
+  })
+  issuedAt!: Date;
+
+  @Prop({
+    required: true,
+    type: Date,
+  })
+  expiresAt!: Date;
+
+  @Prop({
+    type: Date,
+  })
+  revokedAt?: Date;
+}
+
+export const GuestAccessSchema = SchemaFactory.createForClass(GuestAccess);
+
+@Schema({
+  _id: false,
+  id: false,
+})
+export class GuestDetails {
   @Prop({
     required: true,
     trim: true,
@@ -71,13 +102,16 @@ export class Guest {
 
   @Prop({
     required: true,
-    type: Date,
+    type: String,
+    validate: {
+      validator: isValidDateOnly,
+      message: 'dateOfBirth must be a valid YYYY-MM-DD date',
+    },
   })
-  dateOfBirth!: Date;
+  dateOfBirth!: string;
 
   @Prop({
     required: true,
-    type: String,
     trim: true,
     uppercase: true,
     match: /^[A-Z]{3}$/,
@@ -86,7 +120,6 @@ export class Guest {
 
   @Prop({
     required: true,
-    type: String,
     trim: true,
     match: /^\d{2}$/,
   })
@@ -100,7 +133,6 @@ export class Guest {
   documentNumber!: string;
 
   @Prop({
-    type: String,
     trim: true,
     maxLength: 100,
   })
@@ -124,28 +156,55 @@ export class Guest {
     type: Boolean,
   })
   isBusinessStay!: boolean;
-
-  @Prop({
-    required: true,
-    type: Date,
-  })
-  checkIn!: Date;
-
-  @Prop({
-    required: true,
-    type: Date,
-  })
-  checkOut!: Date;
-
-  @Prop({
-    required: true,
-    type: Date,
-    default: Date.now,
-  })
-  submittedAt!: Date;
 }
 
-export const GuestSchema = SchemaFactory.createForClass(Guest);
+export const GuestDetailsSchema = SchemaFactory.createForClass(GuestDetails);
+
+@Schema({
+  id: false,
+})
+export class GuestRegistration {
+  /**
+   * Mongoose creates the _id when the object is cast into a subdocument.
+   */
+  _id!: Types.ObjectId;
+
+  @Prop({
+    required: true,
+    type: String,
+    enum: Object.values(GuestRegistrationStatus),
+    default: GuestRegistrationStatus.Pending,
+  })
+  status!: GuestRegistrationStatus;
+
+  /**
+   * Access does not exist until the host or coordinator generates a link.
+   */
+  @Prop({
+    type: GuestAccessSchema,
+  })
+  access?: GuestAccess;
+
+  @Prop({
+    type: GuestDetailsSchema,
+  })
+  details?: GuestDetails;
+
+  @Prop({
+    type: Date,
+  })
+  submittedAt?: Date;
+
+  @Prop({
+    type: Date,
+  })
+  updatedAt?: Date;
+}
+
+export type NewGuestRegistration = Omit<GuestRegistration, '_id'>;
+
+export const GuestRegistrationSchema =
+  SchemaFactory.createForClass(GuestRegistration);
 
 @Schema({
   collection: 'bookings',
@@ -165,8 +224,23 @@ export class Booking {
   })
   accommodationId!: Types.ObjectId;
 
+  /**
+   * Snapshot values. Later accommodation edits do not change the booking.
+   */
   @Prop({
+    required: true,
+    trim: true,
+    maxLength: 200,
+  })
+  accommodationName!: string;
+
+  @Prop({
+    required: true,
     type: String,
+  })
+  accommodationTimeZone!: string;
+
+  @Prop({
     trim: true,
     maxLength: 100,
   })
@@ -174,48 +248,75 @@ export class Booking {
 
   @Prop({
     required: true,
-    type: Date,
+    type: String,
+    validate: {
+      validator: isValidDateOnly,
+      message: 'checkIn must be a valid YYYY-MM-DD date',
+    },
   })
-  checkIn!: Date;
+  checkIn!: string;
 
   @Prop({
     required: true,
-    type: Date,
+    type: String,
+    validate: {
+      validator: isValidDateOnly,
+      message: 'checkOut must be a valid YYYY-MM-DD date',
+    },
   })
-  checkOut!: Date;
+  checkOut!: string;
 
   @Prop({
     required: true,
     type: String,
     enum: Object.values(BookingStatus),
-    default: BookingStatus.OPEN,
+    default: BookingStatus.Open,
   })
   status!: BookingStatus;
 
   @Prop({
+    required: true,
+    type: CoordinatorAccessSchema,
+  })
+  coordinatorAccess!: CoordinatorAccess;
+
+  @Prop({
+    required: true,
     type: Number,
     min: 1,
     max: 50,
   })
-  expectedGuestCount?: number;
+  guestCount!: number;
 
   @Prop({
     required: true,
-    type: PublicAccessSchema,
-  })
-  publicAccess!: PublicAccess;
-
-  @Prop({
-    type: [GuestSchema],
+    type: [GuestRegistrationSchema],
     default: [],
   })
-  guests!: Guest[];
+  guestRegistrations!: GuestRegistration[];
 
   createdAt!: Date;
   updatedAt!: Date;
 }
 
 export const BookingSchema = SchemaFactory.createForClass(Booking);
+
+BookingSchema.pre('validate', function () {
+  if (
+    isValidDateOnly(this.checkIn) &&
+    isValidDateOnly(this.checkOut) &&
+    this.checkOut <= this.checkIn
+  ) {
+    this.invalidate('checkOut', 'checkOut must be after checkIn');
+  }
+
+  if (this.guestCount !== this.guestRegistrations.length) {
+    this.invalidate(
+      'guestCount',
+      'guestCount must equal the number of guest registrations',
+    );
+  }
+});
 
 BookingSchema.index({
   hostId: 1,
@@ -231,9 +332,23 @@ BookingSchema.index({
 
 BookingSchema.index(
   {
-    'publicAccess.tokenHash': 1,
+    'coordinatorAccess.tokenHash': 1,
   },
   {
     unique: true,
+  },
+);
+
+BookingSchema.index(
+  {
+    'guestRegistrations.access.tokenHash': 1,
+  },
+  {
+    unique: true,
+    partialFilterExpression: {
+      'guestRegistrations.access.tokenHash': {
+        $type: 'string',
+      },
+    },
   },
 );

@@ -1,0 +1,83 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Post,
+  Put,
+} from '@nestjs/common';
+import { BookingsService } from './bookings.service';
+import {
+  CoordinatorBookingResponseDto,
+  RegenerateGuestTokenResponseDto,
+  RevokeAccessResponseDto,
+} from './dto/coordinator.dto';
+import {
+  GuestRegistrationResponseDto,
+  PublicGuestRegistrationResponseDto,
+} from './dto/guest-response.dto';
+import { GuestDto } from './dto/guest.dto';
+import { CoordinatorAccessToken, GuestAccessToken } from './public-access';
+
+@Controller('public')
+export class PublicBookingsController {
+  constructor(private readonly bookingsService: BookingsService) {}
+
+  /**
+   * Coordinator cookie required.
+   */
+  @Get('coordinator/booking')
+  async getCoordinatorBooking(
+    @CoordinatorAccessToken() coordinatorToken: string,
+  ): Promise<CoordinatorBookingResponseDto> {
+    return this.bookingsService.getBookingByCoordinatorToken(coordinatorToken);
+  }
+
+  /**
+   * Every call creates a new token and invalidates the previous guest link.
+   */
+  @Post('coordinator/guests/:guestId/token')
+  @HttpCode(HttpStatus.OK)
+  async generateGuestToken(
+    @CoordinatorAccessToken() coordinatorToken: string,
+    @Param('guestId') guestId: string,
+  ): Promise<RegenerateGuestTokenResponseDto> {
+    return this.bookingsService.generateGuestTokenByCoordinator(
+      coordinatorToken,
+      guestId,
+    );
+  }
+
+  @Delete('coordinator/guests/:guestId/access')
+  @HttpCode(HttpStatus.OK)
+  async revokeGuestAccess(
+    @CoordinatorAccessToken() coordinatorToken: string,
+    @Param('guestId') guestId: string,
+  ): Promise<RevokeAccessResponseDto> {
+    return this.bookingsService.revokeGuestAccessByCoordinator(
+      coordinatorToken,
+      guestId,
+    );
+  }
+
+  /**
+   * Guest cookie required.
+   */
+  @Get('guest-registration')
+  async getGuestRegistration(
+    @GuestAccessToken() guestToken: string,
+  ): Promise<PublicGuestRegistrationResponseDto> {
+    return this.bookingsService.getGuestRegistrationByToken(guestToken);
+  }
+
+  @Put('guest-registration')
+  async updateGuestRegistration(
+    @GuestAccessToken() guestToken: string,
+    @Body() dto: GuestDto,
+  ): Promise<GuestRegistrationResponseDto> {
+    return this.bookingsService.updateGuestRegistrationByToken(guestToken, dto);
+  }
+}

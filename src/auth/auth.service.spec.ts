@@ -5,6 +5,7 @@ import * as bcrypt from 'bcrypt';
 import { AuthService } from './auth.service';
 import { HostsService } from '../hosts/hosts.service';
 import { SignInDto } from './dto/signin.dto';
+import { HostDocument } from '../hosts/schemas/host.schema';
 
 jest.mock('bcrypt');
 
@@ -58,7 +59,9 @@ describe('AuthService', () => {
     };
 
     it('should return access token and host on successful signin', async () => {
-      hostsService.findByEmailWithPassword.mockResolvedValue(mockHost as any);
+      hostsService.findByEmailWithPassword.mockResolvedValue(
+        mockHost as Partial<HostDocument | null>,
+      );
       (bcrypt.compare as jest.Mock).mockResolvedValue(true);
       jwtService.signAsync.mockResolvedValue('jwt-token');
 

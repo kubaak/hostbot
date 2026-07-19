@@ -1,0 +1,62 @@
+import { ApiProperty } from '@nestjs/swagger';
+import { GuestRegistrationStatus } from '../schemas/booking.schema';
+
+export class CoordinatorGuestSlotResponseDto {
+  @ApiProperty({ example: '507f1f77bcf86cd799439015' })
+  id!: string;
+
+  @ApiProperty({ example: true })
+  isMainGuest!: boolean;
+
+  @ApiProperty({ example: GuestRegistrationStatus.Pending })
+  status!: GuestRegistrationStatus;
+
+  @ApiProperty({
+    description: 'Guest access token for this slot',
+    example: 'abc123xyz...',
+  })
+  guestToken!: string;
+}
+
+export class CoordinatorBookingResponseDto {
+  @ApiProperty({ example: 'Apartment Plzeň' })
+  accommodationName!: string;
+
+  @ApiProperty({ example: '2026-08-10', format: 'date' })
+  checkIn!: string;
+
+  @ApiProperty({ example: '2026-08-14', format: 'date' })
+  checkOut!: string;
+
+  @ApiProperty({ example: 3 })
+  guestCount!: number;
+
+  @ApiProperty({ example: 2 })
+  submittedGuestCount!: number;
+
+  @ApiProperty({ type: [CoordinatorGuestSlotResponseDto] })
+  guestRegistrations!: CoordinatorGuestSlotResponseDto[];
+}
+
+export class RegenerateCoordinatorTokenResponseDto {
+  @ApiProperty({
+    description: 'New coordinator bearer token - shown only once',
+    example: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...',
+  })
+  coordinatorToken!: string;
+}
+
+export class RegenerateGuestTokenResponseDto {
+  @ApiProperty({
+    description: 'New guest access token - shown only once',
+    example: 'abc123xyz...',
+  })
+  guestToken!: string;
+}
+
+export class RevokeAccessResponseDto {
+  @ApiProperty({
+    example: true,
+  })
+  revoked!: boolean;
+}

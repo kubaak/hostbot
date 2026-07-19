@@ -44,6 +44,13 @@ async function bootstrap(): Promise<void> {
     )
     .setVersion('1.0')
     .addCookieAuth(AUTH_COOKIE_NAME)
+    .addBearerAuth(
+      {
+        type: 'http',
+        scheme: 'bearer',
+      },
+      'public-access',
+    )
     .build();
 
   const openApiDocument = SwaggerModule.createDocument(app, swaggerConfig);

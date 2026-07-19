@@ -59,6 +59,13 @@ export class Accommodation {
   isActive!: boolean;
 
   @Prop({
+    required: true,
+    type: String,
+    default: 'Europe/Prague',
+  })
+  timeZone!: string;
+
+  @Prop({
     type: UbyportConfigSchema,
   })
   ubyportConfig?: UbyportConfig;

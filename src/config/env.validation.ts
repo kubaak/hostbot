@@ -2,6 +2,7 @@ import { plainToInstance } from 'class-transformer';
 import {
   IsEnum,
   IsInt,
+  IsOptional,
   IsString,
   IsUrl,
   Matches,
@@ -32,6 +33,7 @@ export class EnvironmentVariables {
   })
   MONGODB_URI!: string;
 
+  @IsOptional()
   @IsString()
   @IsUrl(
     {
@@ -43,7 +45,7 @@ export class EnvironmentVariables {
       message: 'PUBLIC_WEB_URL must be a valid HTTP or HTTPS URL',
     },
   )
-  PUBLIC_WEB_URL!: string;
+  PUBLIC_WEB_URL?: string;
 
   @IsString()
   @MinLength(32)

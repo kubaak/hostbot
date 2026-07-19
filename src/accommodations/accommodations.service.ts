@@ -31,6 +31,7 @@ export class AccommodationsService {
       hostId: hostObjectId,
       name: createDto.name,
       address: createDto.address,
+      timeZone: createDto.timeZone,
       isActive: true,
       ubyportConfig: createDto.ubyportConfig,
     });
@@ -51,7 +52,8 @@ export class AccommodationsService {
         hostId: hostObjectId,
         isActive: true,
       })
-      .sort({ name: 1 });
+      .sort({ name: 1 })
+      .exec();
 
     return accommodations.map((accommodation) =>
       AccommodationResponseDto.fromDocument(accommodation),
@@ -68,17 +70,45 @@ export class AccommodationsService {
     const hostObjectId = this.toHostObjectId(hostId);
     const accommodationObjectId = this.toAccommodationObjectId(accommodationId);
 
-    const accommodation = await this.accommodationModel.findOne({
-      _id: accommodationObjectId,
-      hostId: hostObjectId,
-      isActive: true,
-    });
+    const accommodation = await this.accommodationModel
+      .findOne({
+        _id: accommodationObjectId,
+        hostId: hostObjectId,
+        isActive: true,
+      })
+      .exec();
 
     if (!accommodation) {
       throw new NotFoundException('Accommodation not found');
     }
 
     return AccommodationResponseDto.fromDocument(accommodation);
+  }
+
+  /**
+   * Assert that an accommodation exists, is active, and belongs to the host.
+   * Throws BadRequestException if validation fails.
+   */
+  async assertActiveOwnership(
+    hostId: string,
+    accommodationId: string,
+  ): Promise<void> {
+    const hostObjectId = this.toHostObjectId(hostId);
+    const accommodationObjectId = this.toAccommodationObjectId(accommodationId);
+
+    const accommodation = await this.accommodationModel
+      .findOne({
+        _id: accommodationObjectId,
+        hostId: hostObjectId,
+        isActive: true,
+      })
+      .exec();
+
+    if (!accommodation) {
+      throw new BadRequestException(
+        'Accommodation not found or not accessible',
+      );
+    }
   }
 
   /**
@@ -102,6 +132,10 @@ export class AccommodationsService {
       updates.address = updateDto.address;
     }
 
+    if (updateDto.timeZone !== undefined) {
+      updates.timeZone = updateDto.timeZone;
+    }
+
     if (updateDto.ubyportConfig !== undefined) {
       updates.ubyportConfig = updateDto.ubyportConfig;
     }
@@ -112,20 +146,22 @@ export class AccommodationsService {
       );
     }
 
-    const updatedAccommodation = await this.accommodationModel.findOneAndUpdate(
-      {
-        _id: accommodationObjectId,
-        hostId: hostObjectId,
-        isActive: true,
-      },
-      {
-        $set: updates,
-      },
-      {
-        returnDocument: 'after',
-        runValidators: true,
-      },
-    );
+    const updatedAccommodation = await this.accommodationModel
+      .findOneAndUpdate(
+        {
+          _id: accommodationObjectId,
+          hostId: hostObjectId,
+          isActive: true,
+        },
+        {
+          $set: updates,
+        },
+        {
+          returnDocument: 'after',
+          runValidators: true,
+        },
+      )
+      .exec();
 
     if (!updatedAccommodation) {
       throw new NotFoundException('Accommodation not found');
@@ -141,18 +177,20 @@ export class AccommodationsService {
     const hostObjectId = this.toHostObjectId(hostId);
     const accommodationObjectId = this.toAccommodationObjectId(accommodationId);
 
-    const result = await this.accommodationModel.updateOne(
-      {
-        _id: accommodationObjectId,
-        hostId: hostObjectId,
-        isActive: true,
-      },
-      {
-        $set: {
-          isActive: false,
+    const result = await this.accommodationModel
+      .updateOne(
+        {
+          _id: accommodationObjectId,
+          hostId: hostObjectId,
+          isActive: true,
         },
-      },
-    );
+        {
+          $set: {
+            isActive: false,
+          },
+        },
+      )
+      .exec();
 
     if (result.matchedCount === 0) {
       throw new NotFoundException('Accommodation not found');

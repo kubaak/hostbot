@@ -29,6 +29,11 @@ export class AccommodationResponseDto {
   address?: string;
 
   @ApiProperty({
+    example: 'Europe/Prague',
+  })
+  timeZone!: string;
+
+  @ApiProperty({
     example: true,
   })
   isActive!: boolean;
@@ -59,6 +64,7 @@ export class AccommodationResponseDto {
       name: document.name,
       address: document.address,
       isActive: document.isActive,
+      timeZone: document.timeZone,
       ubyportConfig: document.ubyportConfig
         ? {
             accommodationId: document.ubyportConfig.accommodationId,
