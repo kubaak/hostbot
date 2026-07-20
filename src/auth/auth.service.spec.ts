@@ -72,7 +72,7 @@ describe('AuthService', () => {
         host: {
           id: '507f1f77bcf86cd799439011',
           email: 'test@example.com',
-          name: 'Test Host',
+          displayName: 'Test Host',
           isActive: true,
           createdAt: '2026-07-15T14:00:00.000Z',
         },

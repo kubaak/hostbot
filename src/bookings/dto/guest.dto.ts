@@ -70,7 +70,7 @@ export class GuestDto {
   @IsOptional()
   @IsString()
   @Trim()
-  visaNumber?: string | null;
+  visaNumber?: string;
 
   @ApiProperty({
     description: 'Permanent home address',

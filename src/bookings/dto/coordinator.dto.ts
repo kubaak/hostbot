@@ -5,17 +5,14 @@ export class CoordinatorGuestSlotResponseDto {
   @ApiProperty({ example: '507f1f77bcf86cd799439015' })
   id!: string;
 
-  @ApiProperty({ example: true })
-  isMainGuest!: boolean;
-
   @ApiProperty({ example: GuestRegistrationStatus.Pending })
   status!: GuestRegistrationStatus;
 
   @ApiProperty({
-    description: 'Guest access token for this slot',
-    example: 'abc123xyz...',
+    description: 'Whether this guest slot has an active access link',
+    example: true,
   })
-  guestToken!: string;
+  hasActiveLink!: boolean;
 }
 
 export class CoordinatorBookingResponseDto {

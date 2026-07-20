@@ -9,7 +9,8 @@ import {
   Post,
   Put,
 } from '@nestjs/common';
-import { BookingsService } from './bookings.service';
+import { CoordinatorBookingService } from './services/coordinator-booking.service';
+import { GuestRegistrationService } from './services/guest-registration.service';
 import {
   CoordinatorBookingResponseDto,
   RegenerateGuestTokenResponseDto,
@@ -24,7 +25,10 @@ import { CoordinatorAccessToken, GuestAccessToken } from './public-access';
 
 @Controller('public')
 export class PublicBookingsController {
-  constructor(private readonly bookingsService: BookingsService) {}
+  constructor(
+    private readonly coordinatorService: CoordinatorBookingService,
+    private readonly guestService: GuestRegistrationService,
+  ) {}
 
   /**
    * Coordinator cookie required.
@@ -33,7 +37,7 @@ export class PublicBookingsController {
   async getCoordinatorBooking(
     @CoordinatorAccessToken() coordinatorToken: string,
   ): Promise<CoordinatorBookingResponseDto> {
-    return this.bookingsService.getBookingByCoordinatorToken(coordinatorToken);
+    return this.coordinatorService.getBooking(coordinatorToken);
   }
 
   /**
@@ -45,7 +49,7 @@ export class PublicBookingsController {
     @CoordinatorAccessToken() coordinatorToken: string,
     @Param('guestId') guestId: string,
   ): Promise<RegenerateGuestTokenResponseDto> {
-    return this.bookingsService.generateGuestTokenByCoordinator(
+    return this.coordinatorService.generateGuestToken(
       coordinatorToken,
       guestId,
     );
@@ -57,10 +61,7 @@ export class PublicBookingsController {
     @CoordinatorAccessToken() coordinatorToken: string,
     @Param('guestId') guestId: string,
   ): Promise<RevokeAccessResponseDto> {
-    return this.bookingsService.revokeGuestAccessByCoordinator(
-      coordinatorToken,
-      guestId,
-    );
+    return this.coordinatorService.revokeGuestAccess(coordinatorToken, guestId);
   }
 
   /**
@@ -70,7 +71,7 @@ export class PublicBookingsController {
   async getGuestRegistration(
     @GuestAccessToken() guestToken: string,
   ): Promise<PublicGuestRegistrationResponseDto> {
-    return this.bookingsService.getGuestRegistrationByToken(guestToken);
+    return this.guestService.getRegistration(guestToken);
   }
 
   @Put('guest-registration')
@@ -78,6 +79,6 @@ export class PublicBookingsController {
     @GuestAccessToken() guestToken: string,
     @Body() dto: GuestDto,
   ): Promise<GuestRegistrationResponseDto> {
-    return this.bookingsService.updateGuestRegistrationByToken(guestToken, dto);
+    return this.guestService.submitRegistration(guestToken, dto);
   }
 }

@@ -1,7 +1,7 @@
 import { IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsAfter } from '../../common/validation/decorators/is-after.decorator';
-import { IsDateOnly } from 'src/common/validation/decorators/is-date-only-validator';
+import { IsDateOnly } from '../../common/validation/decorators/is-date-only-validator';
 
 export class CreateBookingDto {
   @ApiPropertyOptional({

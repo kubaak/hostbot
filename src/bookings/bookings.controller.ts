@@ -12,7 +12,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
-import { BookingsService } from './bookings.service';
+import { HostBookingService } from './services/host-booking.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { UpdateBookingDto } from './dto/update-booking.dto';
 import { GuestDto } from './dto/guest.dto';
@@ -35,7 +35,7 @@ import { CurrentHostId } from '../auth/decorators/current-host.decorator';
 @UseGuards(JwtAuthGuard)
 @Controller()
 export class BookingsController {
-  constructor(private readonly bookingsService: BookingsService) {}
+  constructor(private readonly hostBookingService: HostBookingService) {}
 
   @Post('accommodations/:accommodationId/bookings')
   @HttpCode(HttpStatus.CREATED)
@@ -44,14 +44,14 @@ export class BookingsController {
     @Param('accommodationId') accommodationId: string,
     @Body() dto: CreateBookingDto,
   ): Promise<CreateBookingResponseDto> {
-    return this.bookingsService.createBooking(hostId, accommodationId, dto);
+    return this.hostBookingService.createBooking(hostId, accommodationId, dto);
   }
 
   @Get('bookings')
   async listBookings(
     @CurrentHostId() hostId: string,
   ): Promise<BookingResponseDto[]> {
-    return this.bookingsService.listBookings(hostId);
+    return this.hostBookingService.listBookings(hostId);
   }
 
   @Get('bookings/:bookingId')
@@ -59,7 +59,7 @@ export class BookingsController {
     @CurrentHostId() hostId: string,
     @Param('bookingId') bookingId: string,
   ): Promise<BookingDetailResponseDto> {
-    return this.bookingsService.getBookingById(hostId, bookingId);
+    return this.hostBookingService.getBookingById(hostId, bookingId);
   }
 
   @Patch('bookings/:bookingId')
@@ -68,7 +68,7 @@ export class BookingsController {
     @Param('bookingId') bookingId: string,
     @Body() dto: UpdateBookingDto,
   ): Promise<BookingDetailResponseDto> {
-    return this.bookingsService.updateBooking(hostId, bookingId, dto);
+    return this.hostBookingService.updateBooking(hostId, bookingId, dto);
   }
 
   @Get('bookings/:bookingId/guests/:guestId')
@@ -77,7 +77,7 @@ export class BookingsController {
     @Param('bookingId') bookingId: string,
     @Param('guestId') guestId: string,
   ): Promise<GuestRegistrationResponseDto> {
-    return this.bookingsService.getGuestRegistrationByHost(
+    return this.hostBookingService.getGuestRegistration(
       hostId,
       bookingId,
       guestId,
@@ -91,7 +91,7 @@ export class BookingsController {
     @Param('guestId') guestId: string,
     @Body() dto: GuestDto,
   ): Promise<GuestRegistrationResponseDto> {
-    return this.bookingsService.updateGuestRegistrationByHost(
+    return this.hostBookingService.updateGuestRegistration(
       hostId,
       bookingId,
       guestId,
@@ -106,7 +106,7 @@ export class BookingsController {
     @Param('bookingId') bookingId: string,
     @Param('guestId') guestId: string,
   ): Promise<RegenerateGuestTokenResponseDto> {
-    return this.bookingsService.generateGuestTokenByHost(
+    return this.hostBookingService.generateGuestToken(
       hostId,
       bookingId,
       guestId,
@@ -120,7 +120,7 @@ export class BookingsController {
     @Param('bookingId') bookingId: string,
     @Param('guestId') guestId: string,
   ): Promise<RevokeAccessResponseDto> {
-    return this.bookingsService.revokeGuestAccessByHost(
+    return this.hostBookingService.revokeGuestAccess(
       hostId,
       bookingId,
       guestId,
@@ -133,7 +133,10 @@ export class BookingsController {
     @CurrentHostId() hostId: string,
     @Param('bookingId') bookingId: string,
   ): Promise<RegenerateCoordinatorTokenResponseDto> {
-    return this.bookingsService.regenerateCoordinatorToken(hostId, bookingId);
+    return this.hostBookingService.regenerateCoordinatorToken(
+      hostId,
+      bookingId,
+    );
   }
 
   @Delete('bookings/:bookingId/coordinator-access')
@@ -142,6 +145,6 @@ export class BookingsController {
     @CurrentHostId() hostId: string,
     @Param('bookingId') bookingId: string,
   ): Promise<RevokeAccessResponseDto> {
-    return this.bookingsService.revokeCoordinatorAccess(hostId, bookingId);
+    return this.hostBookingService.revokeCoordinatorAccess(hostId, bookingId);
   }
 }

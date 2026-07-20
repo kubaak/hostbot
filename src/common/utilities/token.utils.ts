@@ -15,3 +15,19 @@ export function generateSecureToken(): string {
 export function hashToken(rawToken: string): string {
   return createHash('sha256').update(rawToken).digest('hex');
 }
+
+/**
+ * Verify that a raw token matches a stored hash.
+ */
+export function verifyToken(rawToken: string, hashedToken: string): boolean {
+  const hash = hashToken(rawToken);
+  // Use timing-safe comparison to prevent timing attacks
+  if (hash.length !== hashedToken.length) {
+    return false;
+  }
+  let result = 0;
+  for (let i = 0; i < hash.length; i++) {
+    result |= hash.charCodeAt(i) ^ hashedToken.charCodeAt(i);
+  }
+  return result === 0;
+}

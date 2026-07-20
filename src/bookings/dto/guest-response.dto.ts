@@ -31,12 +31,6 @@ export class GuestDetailsResponseDto {
 
   @ApiProperty({ example: false })
   isBusinessStay!: boolean;
-
-  @ApiProperty({ example: '2026-08-11', format: 'date' })
-  checkIn!: string;
-
-  @ApiProperty({ example: '2026-08-14', format: 'date' })
-  checkOut!: string;
 }
 
 export class PublicGuestRegistrationResponseDto {
@@ -59,9 +53,6 @@ export class PublicGuestRegistrationResponseDto {
 export class GuestRegistrationResponseDto {
   @ApiProperty({ example: '507f1f77bcf86cd799439015' })
   id!: string;
-
-  @ApiProperty({ example: true })
-  isMainGuest!: boolean;
 
   @ApiProperty({ example: GuestRegistrationStatus.Submitted })
   status!: GuestRegistrationStatus;

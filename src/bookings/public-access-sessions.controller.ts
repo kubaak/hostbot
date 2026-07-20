@@ -16,7 +16,8 @@ import {
 } from '@nestjs/swagger';
 import type { Response } from 'express';
 
-import { BookingsService } from './bookings.service';
+import { CoordinatorBookingService } from './services/coordinator-booking.service';
+import { GuestRegistrationService } from './services/guest-registration.service';
 import { PublicAccessCookieService } from './public-access/public-access-cookie.service';
 import { BearerAccessToken } from './public-access/decorators/bearer-access-token.decorator';
 
@@ -24,7 +25,8 @@ import { BearerAccessToken } from './public-access/decorators/bearer-access-toke
 @Controller('public/sessions')
 export class PublicAccessSessionsController {
   constructor(
-    private readonly bookingsService: BookingsService,
+    private readonly coordinatorService: CoordinatorBookingService,
+    private readonly guestService: GuestRegistrationService,
     private readonly cookieService: PublicAccessCookieService,
   ) {}
 
@@ -50,8 +52,7 @@ export class PublicAccessSessionsController {
     @BearerAccessToken() rawToken: string,
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
-    const expiresAt =
-      await this.bookingsService.validateCoordinatorToken(rawToken);
+    const expiresAt = await this.coordinatorService.validateToken(rawToken);
 
     this.cookieService.setCoordinatorAccess(response, rawToken, expiresAt);
   }
@@ -92,7 +93,7 @@ export class PublicAccessSessionsController {
     @BearerAccessToken() rawToken: string,
     @Res({ passthrough: true }) response: Response,
   ): Promise<void> {
-    const expiresAt = await this.bookingsService.validateGuestToken(rawToken);
+    const expiresAt = await this.guestService.validateToken(rawToken);
 
     this.cookieService.setGuestAccess(response, rawToken, expiresAt);
   }

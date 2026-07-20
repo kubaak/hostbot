@@ -1,4 +1,4 @@
-import { parse, startOfDay, isAfter } from 'date-fns';
+import { isAfter } from 'date-fns';
 
 import { BadRequestException } from '@nestjs/common';
 import { fromZonedTime } from 'date-fns-tz';
@@ -34,13 +34,28 @@ export function parseDateOnly(value: string): Date {
     throw new BadRequestException('Date must be a valid YYYY-MM-DD format');
   }
 
-  const parsed = parse(value, DATE_FORMAT, new Date(0));
+  const [yearText, monthText, dayText] = value.split('-');
 
-  if (isNaN(parsed.getTime())) {
+  if (!yearText || !monthText || !dayText) {
     throw new BadRequestException('Date must be a valid YYYY-MM-DD format');
   }
 
-  return startOfDay(parsed);
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+
+  if (isNaN(year) || isNaN(month) || isNaN(day)) {
+    throw new BadRequestException('Date must be a valid YYYY-MM-DD format');
+  }
+
+  // Create a UTC midnight date
+  const date = new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0));
+
+  if (isNaN(date.getTime())) {
+    throw new BadRequestException('Date must be a valid YYYY-MM-DD format');
+  }
+
+  return date;
 }
 
 /**
@@ -68,6 +83,37 @@ export function isDateAfter(
   }
 
   return isAfter(laterDate, earlierDate);
+}
+
+/**
+ * Format a UTC Date to YYYY-MM-DD string.
+ */
+export function formatDateOnly(date: Date): string {
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth() + 1;
+  const day = date.getUTCDate();
+
+  const yearStr = year.toString();
+  const monthStr = month.toString().padStart(2, '0');
+  const dayStr = day.toString().padStart(2, '0');
+
+  return `${yearStr}-${monthStr}-${dayStr}`;
+}
+
+/**
+ * Validate that checkOut is after checkIn (exclusive).
+ */
+export function validateDateRange(
+  checkIn: Date,
+  checkOut: Date,
+  fieldPrefix?: string,
+): void {
+  if (checkOut.getTime() <= checkIn.getTime()) {
+    const field = fieldPrefix ? `${fieldPrefix} ` : '';
+    throw new BadRequestException(
+      `${field}checkOut must be after ${field}checkIn`,
+    );
+  }
 }
 
 export function getAccessExpiration(checkIn: string, timeZone: string): Date {
