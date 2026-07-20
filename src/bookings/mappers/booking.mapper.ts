@@ -162,6 +162,14 @@ export class BookingMapper {
       response.details = this.toGuestDetailsResponse(slot.details);
     }
 
+    if (slot.submittedAt) {
+      response.submittedAt = slot.submittedAt.toISOString();
+    }
+
+    if (slot.updatedAt) {
+      response.updatedAt = slot.updatedAt.toISOString();
+    }
+
     return response;
   }
 

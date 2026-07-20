@@ -48,6 +48,18 @@ export class PublicGuestRegistrationResponseDto {
 
   @ApiPropertyOptional({ type: GuestDetailsResponseDto })
   details?: GuestDetailsResponseDto;
+
+  @ApiPropertyOptional({
+    example: '2026-07-15T10:30:00.000Z',
+    format: 'date-time',
+  })
+  submittedAt?: string;
+
+  @ApiPropertyOptional({
+    example: '2026-07-15T14:00:00.000Z',
+    format: 'date-time',
+  })
+  updatedAt?: string;
 }
 
 export class GuestRegistrationResponseDto {

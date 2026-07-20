@@ -184,14 +184,7 @@ export class BookingRepository {
           $elemMatch: guestAccessMatch,
         },
       })
-      .select({
-        accommodationName: 1,
-        checkIn: 1,
-        checkOut: 1,
-        status: 1,
-        'guestRegistrations.$': 1,
-      })
-      .select('+guestRegistrations.access.tokenHash')
+      .select('accommodationName checkIn checkOut status guestRegistrations')
       .exec();
   }
 
@@ -393,16 +386,14 @@ export class BookingRepository {
           },
         },
         {
-          new: true,
+          returnDocument: 'after',
           runValidators: true,
           arrayFilters: [
             this.createGuestArrayFilter(tokenHash, now, guestId, currentStatus),
           ],
         },
       )
-      .select({
-        'guestRegistrations.$': 1,
-      })
+      .select('accommodationName checkIn checkOut status guestRegistrations')
       .exec();
   }
 

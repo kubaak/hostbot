@@ -1,98 +1,379 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Hostomat
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+Hostomat is a NestJS API for accommodation providers to manage bookings and collect guest registration details through secure shareable links.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+It is a project focused on production-minded backend development: clear application boundaries, tenant isolation, secure browser sessions, MongoDB aggregate design, atomic updates, validation, concurrency control, testing, and containerized local development.
 
-## Description
+## What Hostomat does
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+A host creates a booking and specifies how many guests are expected. The host can share booking-level access with a coordinator, who then creates an individual registration link for each guest. Guests submit their details without creating an account, while the host retains full administrative access.
 
-## Project setup
-
-```bash
-$ npm install
+```mermaid
+flowchart LR
+    H[Host creates booking] --> C[Coordinator opens secure link]
+    C --> S[Creates individual guest links]
+    S --> G[Guests submit registrations]
+    G --> R[Host reviews and manages registrations]
+    R --> E[Reporting and export]
 ```
 
-## Compile and run the project
+### Current capabilities
 
-```bash
-# development
-$ npm run start
+- Host signup, signin, signout, and cookie-based authentication
+- Host-scoped accommodation and booking management
+- Embedded guest registration slots
+- Coordinator links scoped to one booking
+- Guest links scoped to one registration
+- Guest link generation, rotation, and revocation
+- Guest submission and later correction
+- Full host access to view and edit registrations
+- Automatic public-access expiration at check-in
+- Swagger/OpenAPI documentation
+- DTO validation and normalization
+- Optimistic concurrency for host updates
+- Docker-based local MongoDB
 
-# watch mode
-$ npm run start:dev
+## Architecture
 
-# production mode
-$ npm run start:prod
+Hostomat follows a feature-oriented NestJS structure. The bookings feature is divided by actor and responsibility rather than being implemented in one large service.
+
+```mermaid
+flowchart TB
+    subgraph Clients
+        H[Host application]
+        C[Coordinator page]
+        G[Guest form]
+    end
+
+    subgraph HTTP["NestJS HTTP layer"]
+        HC[Bookings controller]
+        PC[Public booking controller]
+        SC[Public session controller]
+    end
+
+    subgraph Application["Application services"]
+        HS[HostBookingService]
+        CS[CoordinatorBookingService]
+        GS[GuestRegistrationService]
+    end
+
+    subgraph Domain["Focused domain services"]
+        AS[BookingAccessService]
+        SS[GuestSlotService]
+        M[BookingMapper]
+    end
+
+    R[BookingRepository]
+    DB[(MongoDB)]
+
+    H -->|Host HttpOnly cookie| HC
+    C -->|Coordinator HttpOnly cookie| PC
+    G -->|Guest HttpOnly cookie| PC
+
+    HC --> HS
+    PC --> CS
+    PC --> GS
+    SC --> CS
+    SC --> GS
+
+    HS --> AS
+    HS --> SS
+    HS --> M
+    CS --> AS
+    CS --> M
+    GS --> AS
+    GS --> SS
+    GS --> M
+
+    HS --> R
+    CS --> R
+    GS --> R
+    R --> DB
 ```
 
-## Run tests
+### Responsibility boundaries
 
-```bash
-# unit tests
-$ npm run test
+| Component                   | Responsibility                                                |
+| --------------------------- | ------------------------------------------------------------- |
+| `HostBookingService`        | Authenticated host booking administration                     |
+| `CoordinatorBookingService` | Public coordinator operations                                 |
+| `GuestRegistrationService`  | Public guest registration operations                          |
+| `BookingAccessService`      | Token creation, hashing, expiration, rotation, and revocation |
+| `GuestSlotService`          | In-memory guest-slot creation, lookup, and mutation           |
+| `BookingRepository`         | Mongoose queries, persistence, and atomic public writes       |
+| `BookingMapper`             | Response DTO construction                                     |
 
-# e2e tests
-$ npm run test:e2e
+Controllers remain thin. They extract HTTP values, call the appropriate application service, and set or clear cookies where required.
 
-# test coverage
-$ npm run test:cov
+## Domain model
+
+A booking is the main aggregate. Guest registrations are embedded in the booking document so booking-level changes remain atomic without requiring transactions.
+
+```mermaid
+classDiagram
+    Host "1" --> "*" Accommodation
+
+    Accommodation "1" --> "*" Booking
+    Booking "1" *-- "*" GuestRegistration
+
+    class Accommodation {
+        hostId
+        Name
+        TimeZone
+    }
+
+    class Booking {
+        hostId
+        accommodationId
+        accommodationName
+        accommodationTimeZone
+        checkIn
+        checkOut
+        status
+        coordinatorAccess
+        guestRegistrations
+    }
+
+    class GuestRegistration {
+        status
+        access
+        details
+        submittedAt
+        updatedAt
+    }
 ```
 
-## Deployment
+The booking stores snapshots of the accommodation name and time zone. Existing bookings therefore remain stable when accommodation settings change, and public booking reads do not require another accommodation lookup.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+Guest stay dates are stored once on the booking rather than duplicated in every registration.
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+## Access model
 
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+| Role            | Permissions                                                                           |
+| --------------- | ------------------------------------------------------------------------------------- |
+| **Host**        | Full access to accommodations, bookings, guest slots, registrations, and public links |
+| **Coordinator** | View booking progress and create, replace, or revoke guest links                      |
+| **Guest**       | View and update one assigned registration                                             |
+
+The host uses the normal authenticated-host session. Coordinator and guest access are limited capabilities tied to a booking or guest slot.
+
+## Secure public links
+
+Raw tokens are never stored in MongoDB. Only their SHA-256 hashes are persisted.
+
+A generated guest or coordinator token is returned to the frontend in the response body. The frontend immediately exchanges it once for a scoped HttpOnly cookie using the Authorization: Bearer header. The API validates the token, issues the cookie, and the frontend discards the token.
+
+```mermaid
+sequenceDiagram
+    participant F as Frontend
+    participant A as Hostomat API
+    participant D as MongoDB
+
+    Note over A,F: Guest or coordinator token is returned in a previous API response
+
+    F->>A: POST session exchange with Authorization: Bearer token
+    A->>D: Hash and validate token
+    D-->>A: Active access and expiration
+    A-->>F: Set scoped HttpOnly cookie
+    F->>F: Discard the bearer token
+    F->>A: Continue using the cookie
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+Security properties:
 
-## Resources
+- Coordinator and guest cookies are separate.
+- Generating a replacement token immediately invalidates the previous link and cookie.
+- Public access expires at midnight at the start of the check-in date in the accommodation time zone.
+- Public errors do not reveal whether a token is invalid, expired, revoked, or associated with a closed booking.
+- Security conditions are checked again during atomic writes, preventing a revoked or rotated token from being used between an initial read and the final update.
+- Raw tokens and guest personal information must never be logged.
 
-Check out a few resources that may come in handy when working with NestJS:
+## Concurrency and atomicity
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+Host operations load a booking aggregate, mutate it in memory, and save it with Mongoose optimistic concurrency. A stale save results in a conflict instead of silently overwriting a concurrent update.
 
-## Support
+Coordinator and guest writes use conditional MongoDB updates. Authorization conditions are included in the update filter so the token must still be valid at the exact moment the document is modified.
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+Because normal booking operations modify a single MongoDB document, transactions are not required.
 
-## Stay in touch
+## Technology
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+| Area                 | Technology                            |
+| -------------------- | ------------------------------------- |
+| Runtime              | Node.js and TypeScript                |
+| Framework            | NestJS                                |
+| Database             | MongoDB                               |
+| Data access          | Mongoose                              |
+| Host authentication  | Passport, JWT, HttpOnly cookie        |
+| Public sessions      | Scoped HttpOnly cookies               |
+| Validation           | class-validator and class-transformer |
+| API documentation    | Swagger / OpenAPI                     |
+| Testing              | Jest                                  |
+| Local infrastructure | Docker Compose                        |
 
-## License
+## Project structure
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+```text
+src/
+├── accommodations/
+│   ├── dto/
+│   ├── schemas/
+│   ├── accommodations.controller.ts
+│   ├── accommodations.service.ts
+│   └── accommodations.module.ts
+│
+├── auth/
+│   ├── decorators/
+│   ├── dto/
+│   ├── guards/
+│   ├── strategies/
+│   ├── auth.controller.ts
+│   ├── auth.service.ts
+│   └── auth.module.ts
+│
+├── bookings/
+│   ├── controllers/
+│   │   ├── bookings.controller.ts
+│   │   ├── public-bookings.controller.ts
+│   │   └── public-access-sessions.controller.ts
+│   ├── services/
+│   │   ├── host-booking.service.ts
+│   │   ├── coordinator-booking.service.ts
+│   │   ├── guest-registration.service.ts
+│   │   ├── booking-access.service.ts
+│   │   └── guest-slot.service.ts
+│   ├── repositories/
+│   │   └── booking.repository.ts
+│   ├── mappers/
+│   │   └── booking.mapper.ts
+│   ├── public-access/
+│   ├── dto/
+│   ├── schemas/
+│   └── bookings.module.ts
+│
+├── common/
+│   ├── transformers/
+│   ├── utilities/
+│   └── validators/
+│
+├── hosts/
+├── app.module.ts
+└── main.ts
+```
+
+Public-access infrastructure remains inside the bookings feature because coordinator and guest credentials are booking-scoped capabilities rather than application-wide identities.
+
+## Local development
+
+### Prerequisites
+
+- Node.js LTS
+- npm
+- Docker with Docker Compose
+
+### 1. Clone and install
+
+```bash
+git clone <repository-url>
+cd hostomat
+npm install
+```
+
+### 2. Configure the environment
+
+Create `.env.development.local` in the project root.
+
+```dotenv
+NODE_ENV=development
+PORT=3000
+
+MONGODB_URI=mongodb://hostomat:hostomat@localhost:27017/hostomat?authSource=admin
+MONGODB_MAX_POOL_SIZE=20
+MONGODB_MIN_POOL_SIZE=0
+MONGODB_WAIT_QUEUE_TIMEOUT_MS=5000
+
+PUBLIC_WEB_URL=http://localhost:5173
+FRONTEND_ORIGIN=http://localhost:5173
+
+JWT_SECRET=replace-with-a-long-random-development-secret
+JWT_EXPIRES_IN_SECONDS=3600
+```
+
+Environment files are loaded in this order:
+
+1. `.env.${NODE_ENV}.local`
+2. `.env.${NODE_ENV}`
+3. `.env`
+
+### 3. Start MongoDB
+
+```bash
+docker compose up -d
+```
+
+MongoDB data is persisted in a named Docker volume.
+
+### 4. Start the API
+
+```bash
+npm run start:dev
+```
+
+Swagger/OpenAPI documentation is available at the path configured in `main.ts`.
+
+### 5. Run quality checks
+
+```bash
+npm run lint
+npm run build
+npm test
+npm run test:e2e
+```
+
+## Key engineering decisions
+
+**Booking aggregate**  
+Guest registrations are embedded in the booking, allowing atomic updates and straightforward consistency rules.
+
+**Actor-specific application services**  
+Host, coordinator, and guest workflows are separated because they have different permissions and security requirements.
+
+**Lazy guest-link generation**  
+Guest slots exist when the booking is created, but access is generated only when the host or coordinator shares a slot.
+
+**Token rotation**  
+Every Share action replaces the stored token hash, so only the newest link remains valid.
+
+**One-time token exchange**  
+Shared tokens are exchanged for HttpOnly cookies instead of being repeatedly exposed in API URLs or frontend storage.
+
+**Write-time authorization**  
+Public mutations recheck token state in the MongoDB update filter, protecting against concurrent revocation, expiration, or token rotation.
+
+**Time-zone-aware expiration**  
+Public access expires according to the accommodation time zone rather than the API server time zone.
+
+**DTO-first validation**  
+Formatting and validation happen at the HTTP boundary. Application services focus on authorization and domain rules.
+
+## Roadmap
+
+- UbyPort-compatible guest export
+- Accommodation city-tax calculation
+- Booking completion and cancellation workflow
+- Email or SMS guest-link delivery
+- Production deployment and observability
+
+## What this project demonstrates
+
+Hostomat goes beyond basic CRUD and demonstrates:
+
+- feature-oriented NestJS architecture;
+- explicit application and persistence boundaries;
+- multi-tenant authorization;
+- secure capability-based public access;
+- MongoDB aggregate modelling;
+- atomic embedded-document updates;
+- optimistic concurrency;
+- browser security with HttpOnly cookies;
+- production-minded validation, configuration, and testing.

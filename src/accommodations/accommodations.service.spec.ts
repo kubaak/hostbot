@@ -404,7 +404,9 @@ describe('AccommodationsService', () => {
   describe('findOne', () => {
     it('should query by accommodation ID, host ID, and active status', async () => {
       const mockDoc = createMockDocument();
-      const mockFindOne = jest.fn().mockResolvedValue(mockDoc);
+      const mockFindOne = jest
+        .fn()
+        .mockReturnValue({ exec: jest.fn().mockResolvedValue(mockDoc) });
 
       const mockModel: Partial<MockModel> = {
         find: jest.fn(),
@@ -463,7 +465,9 @@ describe('AccommodationsService', () => {
     });
 
     it('should throw NotFoundException when no owned active accommodation exists', async () => {
-      const mockFindOne = jest.fn().mockResolvedValue(null);
+      const mockFindOne = jest
+        .fn()
+        .mockReturnValue({ exec: jest.fn().mockResolvedValue(null) });
 
       const mockModel: Partial<MockModel> = {
         find: jest.fn(),
@@ -495,7 +499,9 @@ describe('AccommodationsService', () => {
     it('should scope update by accommodation ID and host ID', async () => {
       const updateDto = { name: 'Updated Name' };
       const updatedDoc = createMockDocument({ name: 'Updated Name' });
-      const mockFindOneAndUpdate = jest.fn().mockResolvedValue(updatedDoc);
+      const mockFindOneAndUpdate = jest
+        .fn()
+        .mockReturnValue({ exec: jest.fn().mockResolvedValue(updatedDoc) });
 
       const mockModel: Partial<MockModel> = {
         find: jest.fn(),
@@ -528,14 +534,16 @@ describe('AccommodationsService', () => {
         },
 
         expect.any(Object),
-        { new: true, runValidators: true },
+        { returnDocument: 'after', runValidators: true },
       );
     });
 
     it('should use runValidators: true', async () => {
       const updateDto = { name: 'Updated Name' };
       const updatedDoc = createMockDocument();
-      const mockFindOneAndUpdate = jest.fn().mockResolvedValue(updatedDoc);
+      const mockFindOneAndUpdate = jest
+        .fn()
+        .mockReturnValue({ exec: jest.fn().mockResolvedValue(updatedDoc) });
 
       const mockModel: Partial<MockModel> = {
         find: jest.fn(),
@@ -562,14 +570,16 @@ describe('AccommodationsService', () => {
       expect(mockFindOneAndUpdate).toHaveBeenCalledWith(
         expect.any(Object),
         expect.any(Object),
-        { new: true, runValidators: true },
+        { returnDocument: 'after', runValidators: true },
       );
     });
 
     it('should return mapped updated document', async () => {
       const updateDto = { name: 'Updated Name' };
       const updatedDoc = createMockDocument({ name: 'Updated Name' });
-      const mockFindOneAndUpdate = jest.fn().mockResolvedValue(updatedDoc);
+      const mockFindOneAndUpdate = jest
+        .fn()
+        .mockReturnValue({ exec: jest.fn().mockResolvedValue(updatedDoc) });
 
       const mockModel: Partial<MockModel> = {
         find: jest.fn(),
@@ -602,7 +612,9 @@ describe('AccommodationsService', () => {
 
     it('should throw NotFoundException when no matching accommodation exists', async () => {
       const updateDto = { name: 'Updated Name' };
-      const mockFindOneAndUpdate = jest.fn().mockResolvedValue(null);
+      const mockFindOneAndUpdate = jest
+        .fn()
+        .mockReturnValue({ exec: jest.fn().mockResolvedValue(null) });
 
       const mockModel: Partial<MockModel> = {
         find: jest.fn(),
@@ -632,7 +644,9 @@ describe('AccommodationsService', () => {
 
   describe('remove', () => {
     it('should perform a soft delete by setting isActive to false', async () => {
-      const mockUpdateOne = jest.fn().mockResolvedValue({ matchedCount: 1 });
+      const mockUpdateOne = jest.fn().mockReturnValue({
+        exec: jest.fn().mockResolvedValue({ matchedCount: 1 }),
+      });
 
       const mockModel: Partial<MockModel> = {
         find: jest.fn(),
@@ -668,7 +682,9 @@ describe('AccommodationsService', () => {
     });
 
     it('should scope the operation by accommodation ID and host ID', async () => {
-      const mockUpdateOne = jest.fn().mockResolvedValue({ matchedCount: 1 });
+      const mockUpdateOne = jest.fn().mockReturnValue({
+        exec: jest.fn().mockResolvedValue({ matchedCount: 1 }),
+      });
 
       const mockModel: Partial<MockModel> = {
         find: jest.fn(),
@@ -703,7 +719,9 @@ describe('AccommodationsService', () => {
     });
 
     it('should throw NotFoundException when no matching active accommodation exists', async () => {
-      const mockUpdateOne = jest.fn().mockResolvedValue({ matchedCount: 0 });
+      const mockUpdateOne = jest.fn().mockReturnValue({
+        exec: jest.fn().mockResolvedValue({ matchedCount: 0 }),
+      });
 
       const mockModel: Partial<MockModel> = {
         find: jest.fn(),

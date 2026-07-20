@@ -1,0 +1,343 @@
+import { Types } from 'mongoose';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { GuestSlotService } from './guest-slot.service';
+import { GuestRegistrationStatus } from '../schemas/booking.schema';
+import type {
+  BookingDocument,
+  GuestRegistration,
+} from '../schemas/booking.schema';
+
+describe('GuestSlotService', () => {
+  let service: GuestSlotService;
+
+  beforeEach(() => {
+    service = new GuestSlotService();
+  });
+
+  const createMockBooking = (
+    overrides?: Partial<BookingDocument>,
+  ): BookingDocument => {
+    let registrations: GuestRegistration[] =
+      overrides?.guestRegistrations ?? [];
+    let count: number = overrides?.guestCount ?? 0;
+
+    const mock: Partial<BookingDocument> = {
+      get guestRegistrations() {
+        return registrations;
+      },
+      set guestRegistrations(value: GuestRegistration[]) {
+        registrations = value;
+      },
+      get guestCount() {
+        return count;
+      },
+      set guestCount(value: number) {
+        count = value;
+      },
+      isModified: () => true,
+      set: ((path: string, value: unknown) => {
+        if (path === 'guestRegistrations') {
+          registrations = value as GuestRegistration[];
+        }
+      }) as unknown as BookingDocument['set'],
+    };
+
+    return mock as unknown as BookingDocument;
+  };
+
+  const createMockSlot = (
+    overrides?: Partial<GuestRegistration>,
+  ): GuestRegistration => {
+    return {
+      _id: new Types.ObjectId(),
+      status: GuestRegistrationStatus.Pending,
+      access: undefined,
+      details: undefined,
+      submittedAt: undefined,
+      updatedAt: undefined,
+      ...overrides,
+    };
+  };
+
+  describe('createPendingSlots', () => {
+    it('should create pending slots with correct count', () => {
+      const slots = service.createPendingSlots(3);
+
+      expect(slots).toHaveLength(3);
+      slots.forEach((slot) => {
+        expect(slot.status).toBe(GuestRegistrationStatus.Pending);
+      });
+    });
+
+    it('should create empty array for count 0', () => {
+      const slots = service.createPendingSlots(0);
+
+      expect(slots).toHaveLength(0);
+    });
+  });
+
+  describe('applyGuestCountUpdate', () => {
+    it('should increase slot count by creating new pending slots', () => {
+      const booking = createMockBooking({
+        guestRegistrations: [createMockSlot()],
+        guestCount: 1,
+      });
+
+      service.applyGuestCountUpdate(booking, { guestCount: 3 });
+
+      expect(booking.guestRegistrations).toHaveLength(3);
+      expect(booking.guestCount).toBe(3);
+    });
+
+    it('should throw when reducing without IDs', () => {
+      const booking = createMockBooking({
+        guestRegistrations: [createMockSlot(), createMockSlot()],
+        guestCount: 2,
+      });
+
+      expect(() =>
+        service.applyGuestCountUpdate(booking, { guestCount: 1 }),
+      ).toThrow(BadRequestException);
+    });
+
+    it('should do nothing when guestCount equals current', () => {
+      const slot = createMockSlot();
+      const booking = createMockBooking({
+        guestRegistrations: [slot],
+        guestCount: 1,
+      });
+
+      service.applyGuestCountUpdate(booking, { guestCount: 1 });
+
+      expect(booking.guestRegistrations).toHaveLength(1);
+      expect(booking.guestCount).toBe(1);
+    });
+  });
+
+  describe('reduceSlotCount', () => {
+    it('should reduce slots by requested IDs', () => {
+      const slot1 = createMockSlot({ _id: new Types.ObjectId() });
+      const slot2 = createMockSlot({ _id: new Types.ObjectId() });
+      const slot3 = createMockSlot({ _id: new Types.ObjectId() });
+      const booking = createMockBooking({
+        guestRegistrations: [slot1, slot2, slot3],
+        guestCount: 3,
+      });
+
+      service.applyGuestCountUpdate(booking, {
+        guestCount: 2,
+        guestRegistrationIds: [slot1._id.toString(), slot2._id.toString()],
+      });
+
+      expect(booking.guestRegistrations).toHaveLength(2);
+      expect(booking.guestCount).toBe(2);
+    });
+
+    it('should throw when new count equals current count', () => {
+      const slot = createMockSlot({ _id: new Types.ObjectId() });
+      const booking = createMockBooking({
+        guestRegistrations: [slot],
+        guestCount: 1,
+      });
+
+      expect(() =>
+        service.applyGuestCountUpdate(booking, {
+          guestCount: 1,
+          guestRegistrationIds: [slot._id.toString()],
+        }),
+      ).toThrow(BadRequestException);
+    });
+
+    it('should throw when IDs do not match newCount', () => {
+      const slot1 = createMockSlot({ _id: new Types.ObjectId() });
+      const slot2 = createMockSlot({ _id: new Types.ObjectId() });
+      const booking = createMockBooking({
+        guestRegistrations: [slot1, slot2],
+        guestCount: 2,
+      });
+
+      // newCount (2) !== desiredIds.length (1), so it should throw
+      expect(() =>
+        service.applyGuestCountUpdate(booking, {
+          guestCount: 2,
+          guestRegistrationIds: [slot1._id.toString()],
+        }),
+      ).toThrow(BadRequestException);
+    });
+
+    it('should throw when ID does not belong to booking', () => {
+      const slot = createMockSlot({ _id: new Types.ObjectId() });
+      const booking = createMockBooking({
+        guestRegistrations: [slot],
+        guestCount: 1,
+      });
+
+      expect(() =>
+        service.applyGuestCountUpdate(booking, {
+          guestCount: 1,
+          guestRegistrationIds: [new Types.ObjectId().toString()],
+        }),
+      ).toThrow(BadRequestException);
+    });
+  });
+
+  describe('findSlot', () => {
+    it('should find a slot by ID', () => {
+      const slotId = new Types.ObjectId();
+      const slot = createMockSlot({ _id: slotId });
+      const booking = createMockBooking({
+        guestRegistrations: [slot],
+      });
+
+      const found = service.findSlot(booking, slotId.toString());
+
+      expect(found._id).toEqual(slotId);
+    });
+
+    it('should throw for invalid ID format', () => {
+      const booking = createMockBooking();
+
+      expect(() => service.findSlot(booking, 'invalid-id')).toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('should throw when slot not found', () => {
+      const booking = createMockBooking({
+        guestRegistrations: [createMockSlot()],
+      });
+
+      expect(() =>
+        service.findSlot(booking, new Types.ObjectId().toString()),
+      ).toThrow(NotFoundException);
+    });
+  });
+
+  describe('applyGuestDetails', () => {
+    it('should apply details and transition pending to submitted', () => {
+      const slot = createMockSlot({ status: GuestRegistrationStatus.Pending });
+      const dto = {
+        surname: 'Smith',
+        givenNames: 'John',
+        dateOfBirth: '1988-05-12',
+        citizenshipCode: 'USA',
+        purposeCode: '10',
+        documentNumber: '123456',
+        permanentHomeAddress: '123 Main St',
+        hasPermanentResidenceInCzechRepublic: false,
+        isBusinessStay: false,
+      };
+      const now = new Date();
+
+      service.applyGuestDetails(slot, dto, now);
+
+      expect(slot.status).toBe(GuestRegistrationStatus.Submitted);
+      expect(slot.submittedAt).toBe(now);
+      expect(slot.updatedAt).toBe(now);
+      expect(slot.details?.surname).toBe('Smith');
+    });
+
+    it('should preserve submittedAt for already submitted slot', () => {
+      const originalSubmittedAt = new Date('2026-07-01');
+      const slot = createMockSlot({
+        status: GuestRegistrationStatus.Submitted,
+        submittedAt: originalSubmittedAt,
+      });
+      const dto = {
+        surname: 'Smith',
+        givenNames: 'John',
+        dateOfBirth: '1988-05-12',
+        citizenshipCode: 'USA',
+        purposeCode: '10',
+        documentNumber: '123456',
+        permanentHomeAddress: '123 Main St',
+        hasPermanentResidenceInCzechRepublic: false,
+        isBusinessStay: false,
+      };
+      const now = new Date('2026-07-15');
+
+      service.applyGuestDetails(slot, dto, now);
+
+      expect(slot.status).toBe(GuestRegistrationStatus.Submitted);
+      expect(slot.submittedAt).toBe(originalSubmittedAt);
+      expect(slot.updatedAt).toBe(now);
+    });
+
+    it('should include visaNumber when provided', () => {
+      const slot = createMockSlot({ status: GuestRegistrationStatus.Pending });
+      const dto = {
+        surname: 'Smith',
+        givenNames: 'John',
+        dateOfBirth: '1988-05-12',
+        citizenshipCode: 'USA',
+        purposeCode: '10',
+        documentNumber: '123456',
+        permanentHomeAddress: '123 Main St',
+        hasPermanentResidenceInCzechRepublic: false,
+        isBusinessStay: false,
+        visaNumber: 'V123456',
+      };
+      const now = new Date();
+
+      service.applyGuestDetails(slot, dto, now);
+
+      expect(slot.details?.visaNumber).toBe('V123456');
+    });
+  });
+
+  describe('applyGuestCountUpdate', () => {
+    it('should handle increasing guest count', () => {
+      const booking = createMockBooking({
+        guestRegistrations: [createMockSlot()],
+        guestCount: 1,
+      });
+
+      service.applyGuestCountUpdate(booking, { guestCount: 3 });
+
+      expect(booking.guestRegistrations).toHaveLength(3);
+      expect(booking.guestCount).toBe(3);
+    });
+
+    it('should handle decreasing guest count with IDs', () => {
+      const slot1 = createMockSlot({ _id: new Types.ObjectId() });
+      const slot2 = createMockSlot({ _id: new Types.ObjectId() });
+      const slot3 = createMockSlot({ _id: new Types.ObjectId() });
+      const booking = createMockBooking({
+        guestRegistrations: [slot1, slot2, slot3],
+        guestCount: 3,
+      });
+
+      service.applyGuestCountUpdate(booking, {
+        guestCount: 2,
+        guestRegistrationIds: [slot1._id.toString(), slot2._id.toString()],
+      });
+
+      expect(booking.guestRegistrations).toHaveLength(2);
+      expect(booking.guestCount).toBe(2);
+    });
+
+    it('should throw when reducing without IDs', () => {
+      const booking = createMockBooking({
+        guestRegistrations: [createMockSlot(), createMockSlot()],
+        guestCount: 2,
+      });
+
+      expect(() =>
+        service.applyGuestCountUpdate(booking, { guestCount: 1 }),
+      ).toThrow(BadRequestException);
+    });
+
+    it('should do nothing when guestCount equals current', () => {
+      const slot = createMockSlot();
+      const booking = createMockBooking({
+        guestRegistrations: [slot],
+        guestCount: 1,
+      });
+
+      service.applyGuestCountUpdate(booking, { guestCount: 1 });
+
+      expect(booking.guestRegistrations).toHaveLength(1);
+      expect(booking.guestCount).toBe(1);
+    });
+  });
+});
