@@ -31,11 +31,11 @@ describe('Date Utils', () => {
     });
 
     it('should throw for null/undefined', () => {
-      expect(() => parseDateOnly(null as any)).toThrow(BadRequestException);
+      // @ts-expect-error Deliberately pass null to test runtime input validation.
+      expect(() => parseDateOnly(null)).toThrow(BadRequestException);
 
-      expect(() => parseDateOnly(undefined as any)).toThrow(
-        BadRequestException,
-      );
+      // @ts-expect-error Deliberately pass undefined to test runtime input validation.
+      expect(() => parseDateOnly(undefined)).toThrow(BadRequestException);
     });
   });
 

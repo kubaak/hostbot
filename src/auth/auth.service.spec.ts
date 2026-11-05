@@ -2,29 +2,34 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { JwtService } from '@nestjs/jwt';
 import { UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
+import { model, Types } from 'mongoose';
 import { AuthService } from './auth.service';
 import { HostsService } from '../hosts/hosts.service';
 import { SignInDto } from './dto/signin.dto';
-import { HostDocument } from '../hosts/schemas/host.schema';
+import { Host, HostDocument, HostSchema } from '../hosts/schemas/host.schema';
 
 jest.mock('bcrypt');
+
+const HostModel = model<Host>('AuthServiceTestHost', HostSchema);
 
 describe('AuthService', () => {
   let service: AuthService;
   let hostsService: jest.Mocked<HostsService>;
   let jwtService: jest.Mocked<JwtService>;
 
-  const mockHost = {
-    _id: { toString: () => '507f1f77bcf86cd799439011' },
-    email: 'test@example.com',
-    displayName: 'Test Host',
-    passwordHash: '$2b$12$hashedpassword',
-    isActive: true,
-    createdAt: new Date('2026-07-15T14:00:00.000Z'),
-    updatedAt: new Date('2026-07-15T14:00:00.000Z'),
-  };
+  let mockHost: HostDocument;
 
   beforeEach(async () => {
+    mockHost = new HostModel({
+      _id: new Types.ObjectId('507f1f77bcf86cd799439011'),
+      email: 'test@example.com',
+      displayName: 'Test Host',
+      passwordHash: '$2b$12$hashedpassword',
+      isActive: true,
+      createdAt: new Date('2026-07-15T14:00:00.000Z'),
+      updatedAt: new Date('2026-07-15T14:00:00.000Z'),
+    });
+
     const mockHostsService = {
       findByEmailWithPassword: jest.fn(),
     };
@@ -59,9 +64,7 @@ describe('AuthService', () => {
     };
 
     it('should return access token and host on successful signin', async () => {
-      hostsService.findByEmailWithPassword.mockResolvedValue(
-        mockHost as Partial<HostDocument | null>,
-      );
+      hostsService.findByEmailWithPassword.mockResolvedValue(mockHost);
       (bcrypt.compare as jest.Mock).mockResolvedValue(true);
       jwtService.signAsync.mockResolvedValue('jwt-token');
 
@@ -88,7 +91,7 @@ describe('AuthService', () => {
     });
 
     it('should throw UnauthorizedException for invalid password', async () => {
-      hostsService.findByEmailWithPassword.mockResolvedValue(mockHost as any);
+      hostsService.findByEmailWithPassword.mockResolvedValue(mockHost);
       (bcrypt.compare as jest.Mock).mockResolvedValue(false);
 
       await expect(service.signin(signinDto)).rejects.toThrow(
@@ -97,10 +100,8 @@ describe('AuthService', () => {
     });
 
     it('should throw UnauthorizedException for deactivated host', async () => {
-      const deactivatedHost = { ...mockHost, isActive: false };
-      hostsService.findByEmailWithPassword.mockResolvedValue(
-        deactivatedHost as any,
-      );
+      mockHost.isActive = false;
+      hostsService.findByEmailWithPassword.mockResolvedValue(mockHost);
       (bcrypt.compare as jest.Mock).mockResolvedValue(true);
 
       await expect(service.signin(signinDto)).rejects.toThrow(
@@ -109,19 +110,19 @@ describe('AuthService', () => {
     });
 
     it('should create JWT with correct sub claim', async () => {
-      hostsService.findByEmailWithPassword.mockResolvedValue(mockHost as any);
+      hostsService.findByEmailWithPassword.mockResolvedValue(mockHost);
       (bcrypt.compare as jest.Mock).mockResolvedValue(true);
       jwtService.signAsync.mockResolvedValue('jwt-token');
 
       await service.signin(signinDto);
 
-      expect(jwtService.signAsync).toHaveBeenCalledWith({
-        sub: '507f1f77bcf86cd799439011',
-      });
+      expect(jwtService.signAsync.mock.calls).toContainEqual([
+        { sub: '507f1f77bcf86cd799439011' },
+      ]);
     });
 
     it('should not expose password hash in response', async () => {
-      hostsService.findByEmailWithPassword.mockResolvedValue(mockHost as any);
+      hostsService.findByEmailWithPassword.mockResolvedValue(mockHost);
       (bcrypt.compare as jest.Mock).mockResolvedValue(true);
       jwtService.signAsync.mockResolvedValue('jwt-token');
 
