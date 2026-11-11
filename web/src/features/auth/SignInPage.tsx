@@ -9,6 +9,7 @@ import { safeReturnTo } from '@/lib/safe-return-to';
 import { useDocumentTitle } from '@/lib/use-document-title';
 import { strings } from '@/locales';
 import { useSignIn } from './api';
+import { GoogleSignIn } from './GoogleSignIn';
 import { signInSchema, type SignInValues } from './schemas';
 
 /** Set by the signup page when the account exists but signin failed. */
@@ -55,6 +56,9 @@ export function SignInPage() {
     <>
       <h1 className="text-2xl font-semibold tracking-tight">{text.title}</h1>
 
+      {searchParams.get('error') === 'google' && (
+        <Alert variant="error" title={strings.auth.google.failed} />
+      )}
       {locationState?.accountCreated && !failure && (
         <Alert variant="success" title={text.accountCreated} />
       )}
@@ -65,6 +69,8 @@ export function SignInPage() {
           details={failure.details}
         />
       )}
+
+      <GoogleSignIn returnTo={safeReturnTo(searchParams.get('returnTo'))} />
 
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <TextField

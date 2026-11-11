@@ -5,7 +5,11 @@ import { Alert } from './alert';
 import { Button } from './button';
 import { Spinner } from './spinner';
 
-export function LoadingState({ label = strings.common.loading }) {
+export function LoadingState({
+  label = strings.common.loading,
+}: {
+  label?: string;
+}) {
   return (
     <div
       role="status"

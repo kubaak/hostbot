@@ -9,6 +9,7 @@ import { DEFAULT_HOST_ROUTE } from '@/lib/safe-return-to';
 import { useDocumentTitle } from '@/lib/use-document-title';
 import { strings } from '@/locales';
 import { useSignIn, useSignUp } from './api';
+import { GoogleSignIn } from './GoogleSignIn';
 import { signUpSchema, type SignUpValues } from './schemas';
 import type { SignInLocationState } from './SignInPage';
 
@@ -76,6 +77,8 @@ export function SignUpPage() {
           details={failure.details}
         />
       )}
+
+      <GoogleSignIn returnTo={DEFAULT_HOST_ROUTE} />
 
       <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4">
         <TextField

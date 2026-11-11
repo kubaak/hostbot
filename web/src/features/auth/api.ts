@@ -46,6 +46,27 @@ function dropOtherHostsData(
   queryClient.removeQueries(filters);
 }
 
+/**
+ * Makes `host` the current session in this tab and tells other tabs to
+ * recheck. Shared by password signin and the Google handoff.
+ */
+export function adoptHostSession(queryClient: QueryClient, host: Host): void {
+  // A different host may have used this browser before.
+  queryClient.removeQueries({ queryKey: queryKeys.host.all });
+  queryClient.setQueryData(queryKeys.hostSession, host);
+  announceHostSessionChange();
+}
+
+/** Reads the session a redirect just set; a 401 surfaces as an ApiError. */
+export function useCompleteGoogleSignIn() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: () => apiRequest<Host>('/auth/me'),
+    onSuccess: (host) => adoptHostSession(queryClient, host),
+  });
+}
+
 export function useHostSession() {
   const queryClient = useQueryClient();
 
@@ -70,12 +91,7 @@ export function useSignIn() {
         method: 'POST',
         body: credentials,
       }),
-    onSuccess: ({ host }) => {
-      // A different host may have used this browser before.
-      queryClient.removeQueries({ queryKey: queryKeys.host.all });
-      queryClient.setQueryData(queryKeys.hostSession, host);
-      announceHostSessionChange();
-    },
+    onSuccess: ({ host }) => adoptHostSession(queryClient, host),
   });
 }
 

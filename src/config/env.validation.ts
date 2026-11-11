@@ -68,17 +68,58 @@ export class EnvironmentVariables {
   @Min(0)
   @Max(10)
   TRUST_PROXY_HOPS?: number;
+
+  /**
+   * Google sign-in. All three are required together or not at all. The redirect
+   * URI must be on the SPA origin and route to /api/auth/google/callback so the
+   * session cookie lands on the SPA origin.
+   */
+  @IsOptional()
+  @IsString()
+  GOOGLE_CLIENT_ID?: string;
+
+  @IsOptional()
+  @IsString()
+  GOOGLE_CLIENT_SECRET?: string;
+
+  @IsOptional()
+  @IsUrl(
+    {
+      protocols: ['https', 'http'],
+      require_protocol: true,
+      require_tld: false,
+    },
+    { message: 'GOOGLE_REDIRECT_URI must be a valid HTTP or HTTPS URL' },
+  )
+  GOOGLE_REDIRECT_URI?: string;
 }
+
+const GOOGLE_CALLBACK_PATH = '/api/auth/google/callback';
+
+const GOOGLE_KEYS = [
+  'GOOGLE_CLIENT_ID',
+  'GOOGLE_CLIENT_SECRET',
+  'GOOGLE_REDIRECT_URI',
+] as const;
 
 export function validateEnvironment(
   config: Record<string, unknown>,
 ): EnvironmentVariables {
+  // Blank values (e.g. from compose files) count as unset.
+  const normalizedConfig: Record<string, unknown> = { ...config };
+  for (const key of GOOGLE_KEYS) {
+    const value = normalizedConfig[key];
+    if (typeof value === 'string' && value.trim() === '') {
+      delete normalizedConfig[key];
+    }
+  }
+
   const validatedConfig = plainToInstance(
     EnvironmentVariables,
     {
       NODE_ENV: NodeEnvironment.Development,
       PORT: 3000,
-      ...config,
+      ...normalizedConfig,
     },
     {
       enableImplicitConversion: true,
@@ -91,6 +132,33 @@ export function validateEnvironment(
 
   if (errors.length > 0) {
     throw new Error(errors.toString());
+  }
+
+  const googleKeysSet = GOOGLE_KEYS.filter(
+    (key) => validatedConfig[key] !== undefined,
+  );
+
+  if (googleKeysSet.length > 0 && googleKeysSet.length < GOOGLE_KEYS.length) {
+    throw new Error(
+      `Google sign-in requires all of ${GOOGLE_KEYS.join(', ')} or none of them`,
+    );
+  }
+
+  if (validatedConfig.GOOGLE_REDIRECT_URI !== undefined) {
+    const redirectUri = new URL(validatedConfig.GOOGLE_REDIRECT_URI);
+
+    if (redirectUri.pathname !== GOOGLE_CALLBACK_PATH) {
+      throw new Error(
+        `GOOGLE_REDIRECT_URI path must be ${GOOGLE_CALLBACK_PATH}`,
+      );
+    }
+
+    if (
+      validatedConfig.NODE_ENV === NodeEnvironment.Production &&
+      redirectUri.protocol !== 'https:'
+    ) {
+      throw new Error('GOOGLE_REDIRECT_URI must use https in production');
+    }
   }
 
   return validatedConfig;

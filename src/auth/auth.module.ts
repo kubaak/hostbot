@@ -7,6 +7,8 @@ import { AuthController } from './auth.controller';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { AuthCookieOptionsProvider } from './auth-cookie-options.provider';
+import { GoogleAuthService } from './google/google-auth.service';
+import { GoogleOAuthClient } from './google/google-oauth.client';
 import { HostsModule } from '../hosts/hosts.module';
 
 @Module({
@@ -29,6 +31,8 @@ import { HostsModule } from '../hosts/hosts.module';
     JwtStrategy,
     JwtAuthGuard,
     AuthCookieOptionsProvider,
+    GoogleOAuthClient,
+    GoogleAuthService,
   ],
   exports: [JwtAuthGuard],
 })

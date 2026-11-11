@@ -7,6 +7,14 @@ import { Connection } from 'mongoose';
 
 import { AppModule } from '../src/app.module';
 import { configureApplication } from '../src/app.setup';
+import { GoogleOAuthClient } from '../src/auth/google/google-oauth.client';
+
+export interface E2eAppOverrides {
+  googleClient?: Pick<
+    GoogleOAuthClient,
+    'isConfigured' | 'buildAuthorizationUrl' | 'exchangeCode'
+  >;
+}
 
 const TEST_DATABASE_NAME = 'hostomat-test';
 
@@ -30,14 +38,24 @@ function assertTestDatabase(connection: Connection): void {
  * Boots the full AppModule the way main.ts does, and refuses to continue
  * unless it is connected to the dedicated test database.
  */
-export async function createE2eApp(): Promise<NestExpressApplication<Server>> {
+export async function createE2eApp(
+  overrides: E2eAppOverrides = {},
+): Promise<NestExpressApplication<Server>> {
   if (process.env.NODE_ENV !== 'test') {
     throw new Error('E2E tests must run with NODE_ENV=test');
   }
 
-  const moduleFixture: TestingModule = await Test.createTestingModule({
+  const builder = Test.createTestingModule({
     imports: [AppModule],
-  }).compile();
+  });
+
+  if (overrides.googleClient) {
+    builder
+      .overrideProvider(GoogleOAuthClient)
+      .useValue(overrides.googleClient);
+  }
+
+  const moduleFixture: TestingModule = await builder.compile();
 
   const app =
     moduleFixture.createNestApplication<NestExpressApplication<Server>>();

@@ -99,6 +99,65 @@ describe('JwtStrategy', () => {
         strategy.validate({ sub: '507f1f77bcf86cd799439011' }),
       ).rejects.toThrow(UnauthorizedException);
     });
+
+    describe('session version', () => {
+      const sub = '507f1f77bcf86cd799439011';
+
+      beforeEach(() => {
+        hostsService.findActiveById.mockResolvedValue(mockHost);
+      });
+
+      it('accepts a matching version', async () => {
+        mockHost.sessionVersion = 2;
+
+        await expect(strategy.validate({ sub, sv: 2 })).resolves.toEqual({
+          hostId: sub,
+        });
+      });
+
+      it('rejects a mismatching version', async () => {
+        mockHost.sessionVersion = 2;
+
+        await expect(strategy.validate({ sub, sv: 1 })).rejects.toThrow(
+          UnauthorizedException,
+        );
+      });
+
+      it('accepts a token without sv for a host without the field', async () => {
+        await expect(strategy.validate({ sub })).resolves.toEqual({
+          hostId: sub,
+        });
+      });
+
+      it('accepts an explicit sv 0 for a host without the field', async () => {
+        await expect(strategy.validate({ sub, sv: 0 })).resolves.toEqual({
+          hostId: sub,
+        });
+      });
+
+      it('rejects an explicit sv 1 for a host without the field', async () => {
+        await expect(strategy.validate({ sub, sv: 1 })).rejects.toThrow(
+          UnauthorizedException,
+        );
+      });
+
+      it('rejects a token without sv for a host at version 1', async () => {
+        mockHost.sessionVersion = 1;
+
+        await expect(strategy.validate({ sub })).rejects.toThrow(
+          UnauthorizedException,
+        );
+      });
+
+      it.each([['1'], [1.5], [-1], [null], [NaN]])(
+        'rejects an invalid sv (%p)',
+        async (sv) => {
+          await expect(
+            strategy.validate({ sub, sv: sv as unknown as number }),
+          ).rejects.toThrow(UnauthorizedException);
+        },
+      );
+    });
   });
   describe('JWT extraction from cookies', () => {
     function authenticate(

@@ -321,6 +321,26 @@ JWT_EXPIRES_IN_SECONDS=3600
 # Optional. Number of reverse proxies in front of the API. Rate limits are
 # counted per client IP, so set this when deploying behind a proxy or load balancer.
 # TRUST_PROXY_HOPS=1
+
+# Optional. Sign in with Google. Set all three or none (startup fails otherwise).
+# GOOGLE_CLIENT_ID=
+# GOOGLE_CLIENT_SECRET=
+# GOOGLE_REDIRECT_URI=http://localhost:5173/api/auth/google/callback
+```
+
+#### Sign in with Google (optional)
+
+Hosts can sign in through a server-side OAuth redirect (authorization code with PKCE). In the Google Cloud console, create an OAuth client of type "Web application" and add `GOOGLE_REDIRECT_URI` as an authorized redirect URI. That URI must be on the SPA origin and route through to `/api/auth/google/callback`. In development the Vite proxy does this (`http://localhost:5173/api/auth/google/callback`), so the session cookie is set on the SPA origin. When the variables are unset, `GET /api/auth/google` redirects to `/signin?error=google`.
+
+Known limitations: the OAuth state lives in a single cookie per browser, so starting Google sign-in in two tabs at once makes the first tab's callback fail and it must be retried.
+
+Account handling: a verified Google email that matches an existing host links that host to the Google account only when Google is authoritative for that address: the domain is `gmail.com` or `googlemail.com`, or the ID token's `hd` claim equals the email's domain. Any other match is refused and the host is left untouched. Linking removes the host's password and increments the host's `sessionVersion` in the same atomic update. Session JWTs carry that version, so neither a credential nor a session issued before the link (for example by whoever pre-registered the email) works afterwards, including a password signin that was still running when the link landed: password signin returns the usual 401 and the old cookie is rejected with 401. The session issued right after the Google link carries the new version. `sessionVersion` is optional, needs no index, and hosts and tokens without it count as version 0. An unknown verified email creates a host with no password, whatever its domain. Unverified emails and deactivated hosts are refused. `GOOGLE_REDIRECT_URI` must use https in production and its path must be exactly `/api/auth/google/callback`. Throttled Google routes redirect to `/signin?error=google` instead of returning JSON 429. The link is stored as `googleSub` behind a partial unique index. With `autoIndex` off in production, create it first:
+
+```js
+db.hosts.createIndex(
+  { googleSub: 1 },
+  { unique: true, partialFilterExpression: { googleSub: { $type: 'string' } } },
+);
 ```
 
 Environment files are loaded in this order:

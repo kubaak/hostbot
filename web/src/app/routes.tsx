@@ -25,6 +25,13 @@ export const routes: RouteObject[] = [
             }),
           },
           {
+            path: 'signin/google/complete',
+            lazy: async () => ({
+              Component: (await import('@/features/auth/GoogleCompletePage'))
+                .GoogleCompletePage,
+            }),
+          },
+          {
             path: 'signup',
             lazy: async () => ({
               Component: (await import('@/features/auth/SignUpPage'))

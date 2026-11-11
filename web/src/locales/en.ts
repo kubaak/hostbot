@@ -36,6 +36,13 @@ export const en = {
     email: 'Email',
     password: 'Password',
     displayName: 'Display name',
+    google: {
+      continue: 'Continue with Google',
+      or: 'or',
+      failed:
+        "Google sign-in didn't work. Try again or use your email and password.",
+      completing: 'Finishing sign-in…',
+    },
     signIn: {
       title: 'Sign in',
       submit: 'Sign in',

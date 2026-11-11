@@ -40,6 +40,19 @@ export class JwtStrategy extends PassportStrategy(Strategy, JWT_STRATEGY_NAME) {
       throw new UnauthorizedException();
     }
 
+    const tokenVersion: unknown = payload.sv === undefined ? 0 : payload.sv;
+    if (
+      typeof tokenVersion !== 'number' ||
+      !Number.isInteger(tokenVersion) ||
+      tokenVersion < 0
+    ) {
+      throw new UnauthorizedException();
+    }
+
+    if (tokenVersion !== (host.sessionVersion ?? 0)) {
+      throw new UnauthorizedException();
+    }
+
     return {
       hostId: host._id.toString(),
     };
