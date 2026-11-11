@@ -1,11 +1,13 @@
-import type { Booking, BookingStatus } from '@/api/types';
+import { Link } from 'react-router';
+import type { Booking } from '@/api/types';
+import { buttonVariants } from '@/components/ui/button-variants';
 import { PageHeader } from '@/components/ui/page-header';
 import { EmptyState, ErrorState, LoadingState } from '@/components/ui/states';
-import { cn } from '@/lib/cn';
 import { formatStay } from '@/lib/dates';
 import { useDocumentTitle } from '@/lib/use-document-title';
 import { strings } from '@/locales';
 import { useBookings } from './api';
+import { StatusBadge } from './StatusBadge';
 
 /** Latest check-in first. `YYYY-MM-DD` strings sort correctly as text. */
 function byCheckInDescending(a: Booking, b: Booking): number {
@@ -18,9 +20,15 @@ export function BookingsPage() {
 
   const bookings = useBookings();
 
+  const newLink = (
+    <Link to="/app/bookings/new" className={buttonVariants()}>
+      {text.newBooking}
+    </Link>
+  );
+
   return (
     <>
-      <PageHeader title={text.title} />
+      <PageHeader title={text.title} actions={newLink} />
 
       {bookings.isPending ? (
         <LoadingState />
@@ -33,6 +41,7 @@ export function BookingsPage() {
         <EmptyState
           title={text.emptyTitle}
           description={text.emptyDescription}
+          action={newLink}
         />
       ) : (
         <BookingList bookings={[...bookings.data].sort(byCheckInDescending)} />
@@ -72,7 +81,12 @@ function BookingList({ bookings }: { bookings: Booking[] }) {
             {bookings.map((booking) => (
               <tr key={booking.id}>
                 <td className="px-4 py-3 font-medium whitespace-nowrap">
-                  {formatStay(booking.checkIn, booking.checkOut)}
+                  <Link
+                    to={`/app/bookings/${booking.id}`}
+                    className="text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                  >
+                    {formatStay(booking.checkIn, booking.checkOut)}
+                  </Link>
                 </td>
                 <td className="px-4 py-3 text-stone-700">
                   {booking.accommodationName}
@@ -102,7 +116,12 @@ function BookingList({ bookings }: { bookings: Booking[] }) {
           >
             <div className="flex items-start justify-between gap-3">
               <p className="font-medium">
-                {formatStay(booking.checkIn, booking.checkOut)}
+                <Link
+                  to={`/app/bookings/${booking.id}`}
+                  className="text-primary underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                >
+                  {formatStay(booking.checkIn, booking.checkOut)}
+                </Link>
               </p>
               <StatusBadge status={booking.status} />
             </div>
@@ -117,25 +136,5 @@ function BookingList({ bookings }: { bookings: Booking[] }) {
         ))}
       </ul>
     </>
-  );
-}
-
-const statusStyles: Record<BookingStatus, string> = {
-  open: 'bg-primary-subtle text-teal-900 ring-teal-200',
-  completed: 'bg-stone-100 text-stone-700 ring-stone-200',
-  cancelled: 'bg-red-50 text-red-800 ring-red-200',
-};
-
-/** Status is always written out; color is only a secondary cue. */
-function StatusBadge({ status }: { status: BookingStatus }) {
-  return (
-    <span
-      className={cn(
-        'inline-flex rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset',
-        statusStyles[status],
-      )}
-    >
-      {strings.bookings.status[status]}
-    </span>
   );
 }

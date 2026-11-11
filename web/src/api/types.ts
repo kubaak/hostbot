@@ -71,3 +71,69 @@ export interface Booking {
   guestCount: number;
   createdAt: IsoDateTime;
 }
+
+export type GuestRegistrationStatus = 'pending' | 'submitted';
+
+export interface GuestDetails {
+  surname: string;
+  givenNames: string;
+  dateOfBirth: DateOnly;
+  citizenshipCode: string;
+  purposeCode: string;
+  documentNumber?: string;
+  visaNumber?: string;
+  permanentHomeAddress?: string;
+  hasPermanentResidenceInCzechRepublic: boolean;
+  isBusinessStay: boolean;
+}
+
+export interface GuestRegistration {
+  id: string;
+  status: GuestRegistrationStatus;
+  details?: GuestDetails;
+  submittedAt?: IsoDateTime;
+  /** Omitted by the API for slots that were never submitted. */
+  updatedAt?: IsoDateTime;
+}
+
+export interface BookingDetail extends Booking {
+  submittedGuestCount: number;
+  guestRegistrations: GuestRegistration[];
+}
+
+export interface CreateBookingRequest {
+  checkIn: DateOnly;
+  checkOut: DateOnly;
+  guestCount: number;
+  externalReference?: string;
+}
+
+/** The coordinator token is returned only once, at creation. */
+export interface CreateBookingResponse extends Booking {
+  coordinatorToken: string;
+}
+
+/**
+ * Every field is optional, but the API rejects an empty update. Both dates
+ * must be sent together, and `guestRegistrationIds` (the slots to keep) is
+ * required exactly when `guestCount` decreases.
+ */
+export interface UpdateBookingRequest {
+  checkIn?: DateOnly;
+  checkOut?: DateOnly;
+  externalReference?: string;
+  guestCount?: number;
+  guestRegistrationIds?: string[];
+}
+
+export interface CoordinatorTokenResponse {
+  coordinatorToken: string;
+}
+
+export interface GuestTokenResponse {
+  guestToken: string;
+}
+
+export interface RevokeAccessResponse {
+  revoked: boolean;
+}

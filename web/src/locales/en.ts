@@ -101,6 +101,10 @@ export const en = {
     title: 'Bookings',
     emptyTitle: 'No bookings yet',
     emptyDescription: 'Bookings you create appear here.',
+    newBooking: 'New booking',
+    backToBookings: 'Back to bookings',
+    viewBooking: 'View booking',
+    viewBookingLabel: (stay: string) => `View booking for ${stay}`,
     columns: {
       reference: 'Reference',
       accommodation: 'Accommodation',
@@ -113,6 +117,146 @@ export const en = {
       open: 'Open',
       completed: 'Completed',
       cancelled: 'Cancelled',
+    },
+    form: {
+      createTitle: 'New booking',
+      accommodation: 'Accommodation',
+      choosePlaceholder: 'Choose an accommodation',
+      checkIn: 'Check-in',
+      checkOut: 'Check-out',
+      guestCount: 'Number of guests',
+      guestCountHint: 'Between 1 and 50.',
+      externalReference: 'Reference',
+      externalReferenceHint: 'For example the number from a booking platform.',
+      create: 'Create booking',
+      creating: 'Creating…',
+      checkOutAfterCheckIn: 'Check-out must be after check-in.',
+      guestCountInvalid: 'Enter a whole number from 1 to 50.',
+      noAccommodationsTitle: 'Add an accommodation first',
+      noAccommodationsDescription:
+        'A booking belongs to an accommodation, so add one before creating bookings.',
+      addAccommodation: 'Add accommodation',
+    },
+    created: {
+      title: 'Booking created',
+      description:
+        'Send the coordinator link to the person who will manage this booking.',
+    },
+    link: {
+      coordinatorLabel: 'Coordinator link',
+      guestLabel: 'Guest link',
+      copy: 'Copy link',
+      copied: 'Copied',
+      copyUnavailable:
+        'Copying is not available here. Select the link and copy it.',
+      warning:
+        'This link is shown only once. Copy it now: once you leave or dismiss this panel it cannot be shown again, and you would have to generate a new one.',
+      dismiss: 'Dismiss',
+    },
+    detail: {
+      title: 'Booking',
+      summary: 'Booking summary',
+      notFoundTitle: 'Booking not found',
+      notFoundDescription:
+        'This booking does not exist or is not one of yours.',
+      accommodation: 'Accommodation',
+      stay: 'Stay',
+      status: 'Status',
+      reference: 'Reference',
+      guestsSubmitted: (submitted: number, total: number) =>
+        `${submitted} of ${total} submitted`,
+      guests: 'Guests',
+    },
+    edit: {
+      title: 'Edit booking',
+      notEditable:
+        'This booking is no longer open, so it can no longer be edited.',
+      save: 'Save changes',
+      saving: 'Saving…',
+      saved: 'Booking updated.',
+      unchanged: 'Change something to enable saving.',
+      referenceCannotClear:
+        'Clearing the reference is not supported yet. Enter a new reference instead.',
+      conflictTitle: 'This booking was changed elsewhere.',
+      conflictDescription:
+        'Reload the latest version. Your edits stay in the form, and nothing is saved until you save again.',
+      reload: 'Reload booking',
+      reloading: 'Reloading…',
+      notEditableNow:
+        'This booking can no longer be edited. It may have been closed.',
+      keep: {
+        legend: (count: number) =>
+          `Choose exactly ${count} guest ${count === 1 ? 'slot' : 'slots'} to keep`,
+        description:
+          'Reducing the number of guests removes the other slots, together with any details submitted for them.',
+        slot: (number: number) => `Guest ${number}`,
+        pending: 'Not submitted yet',
+        submitted: (name: string) => `Submitted: ${name}`,
+        mustSelect: (count: number, selected: number) =>
+          `Select exactly ${count} (currently ${selected}).`,
+        removeSummary: (count: number) =>
+          `${count} ${count === 1 ? 'slot' : 'slots'} will be removed:`,
+        removedSubmitted: 'has submitted details that will be deleted',
+        removedPending: 'not submitted',
+      },
+      confirmRemoval: {
+        message: (count: number) =>
+          `Removing ${count} guest ${count === 1 ? 'slot' : 'slots'} cannot be undone. Save these changes?`,
+        submittedWarning:
+          'Some of the slots being removed already have submitted guest details.',
+        confirm: 'Yes, save and remove',
+      },
+    },
+    guests: {
+      title: 'Guest registrations',
+      empty: 'There are no guest slots.',
+      slot: (number: number) => `Guest ${number}`,
+      status: {
+        pending: 'Pending',
+        submitted: 'Submitted',
+      },
+      unnamed: 'Not submitted yet',
+      submittedAt: 'Submitted',
+      generate: 'Generate guest link',
+      generating: 'Generating…',
+      generateConfirm:
+        'This invalidates any link previously issued for this guest. Generate a new one?',
+      generateConfirmAction: 'Yes, generate',
+      revoke: 'Revoke guest link',
+      revoking: 'Revoking…',
+      revokeConfirm:
+        'The guest will no longer be able to open their registration with the current link. Revoke it?',
+      revokeConfirmAction: 'Yes, revoke',
+      revoked: 'Guest link revoked.',
+      nothingToRevoke: 'This guest has no link to revoke.',
+    },
+    coordinator: {
+      title: 'Coordinator access',
+      description:
+        'The coordinator manages this booking through a shared link, without an account.',
+      generate: 'Generate new coordinator link',
+      generating: 'Generating…',
+      generateConfirm:
+        'This replaces the previous coordinator link, which stops working, and restores access if it was revoked. Generate a new link?',
+      generateConfirmAction: 'Yes, generate',
+      revoke: 'Revoke coordinator access',
+      revoking: 'Revoking…',
+      revokeConfirm:
+        'The coordinator loses access with their current link. Guest links you already issued keep working. Revoke access?',
+      revokeConfirmAction: 'Yes, revoke',
+      revoked: 'Coordinator access revoked.',
+      closed:
+        'This booking is closed, so new links can no longer be issued. You can still revoke access.',
+    },
+    changedMeanwhile:
+      'The booking changed at the same time. Try again in a moment.',
+    linkUnavailable: {
+      title: 'A link could not be issued.',
+      description:
+        'Links cannot be issued once the booking is closed or the check-in deadline has passed (midnight at the start of check-in). Changing the check-in date to a later day makes links available again.',
+    },
+    confirm: {
+      cancel: 'Cancel',
     },
   },
   notFound: {

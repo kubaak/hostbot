@@ -53,6 +53,20 @@ export const routes: RouteObject[] = [
             }),
           },
           {
+            path: 'bookings/new',
+            lazy: async () => ({
+              Component: (await import('@/features/bookings/NewBookingPage'))
+                .NewBookingPage,
+            }),
+          },
+          {
+            path: 'bookings/:bookingId',
+            lazy: async () => ({
+              Component: (await import('@/features/bookings/BookingDetailPage'))
+                .BookingDetailPage,
+            }),
+          },
+          {
             path: 'accommodations',
             lazy: async () => ({
               Component: (
