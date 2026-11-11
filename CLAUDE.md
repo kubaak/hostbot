@@ -17,7 +17,14 @@ npm test                              # unit tests, src/**/*.spec.ts; no databas
 npx jest src/common/utilities/token.utils.spec.ts   # one unit test file
 npx jest -t "name fragment"                         # unit tests by name
 npm run test:e2e                      # test/*.e2e-spec.ts; needs MongoDB running
+
+npm run web:dev                       # SPA on 5173, proxies /api to 3000; start the API too
+npm run web:build                     # tsc -b + vite build to web/dist
+npm run web:lint                      # ESLint for web/ (no --fix)
+npm run web:test                      # Vitest + React Testing Library; no API needed
 ```
+
+`web/` is an npm workspace, so the root `npm install` covers both. Backend ESLint ignores `web/**`, and the backend `tsconfig.json` only includes `src` and `test`.
 
 Start MongoDB with the env file named explicitly. Plain `docker compose up -d` only reads `.env`, which lacks `MONGO_ROOT_*`, so the credentials come through blank:
 
@@ -28,14 +35,13 @@ docker compose --env-file .env.development.local up -d
 E2E details:
 
 - `test/setup-e2e.ts` hardcodes `root:local-development-password@localhost:27017/hostomat-test`, so the Mongo volume must have been initialized with those root credentials.
-- The suite wipes the database before each test and refuses to run against any database other than `hostomat-test`.
-- It imports `configureApplication` from `src/main.ts`, and importing that file also runs `bootstrap()`, which binds `PORT`. A dev server on the same port may conflict.
+- Boot apps with `createE2eApp()` from `test/e2e-app.ts`, which checks `NODE_ENV=test` and refuses to run against any database other than `hostomat-test`. The workflow suite wipes the database before each test.
 
 ## Architecture
 
 Feature modules live in `src/`: `auth`, `hosts`, `accommodations`, `bookings`. `common` holds shared utilities and validators; `config` holds env validation. Almost all domain logic is in `bookings`.
 
-**Global app setup.** `configureApplication()` in `src/main.ts` sets the `api` prefix, cookie parser, and `ValidationPipe`. E2E tests call it directly, so request-handling setup they should exercise belongs there. Helmet and Swagger are configured only in `bootstrap()`. The pipe uses `whitelist` and `forbidNonWhitelisted`, so a DTO property without a validation decorator is rejected with a 400.
+**Global app setup.** `configureApplication()` in `src/app.setup.ts` sets the `api` prefix, cookie parser, and `ValidationPipe`. E2E tests call it directly, so request-handling setup they should exercise belongs there. Helmet and Swagger are configured only in `bootstrap()` in `src/main.ts`, which starts the server on import, so don't import that file from tests. The pipe uses `whitelist` and `forbidNonWhitelisted`, so a DTO property without a validation decorator is rejected with a 400.
 
 **Booking aggregate.** Guest registrations are embedded in the booking document, which is why transactions aren't needed. A booking snapshots the accommodation name and time zone, so later accommodation edits don't affect existing bookings. `checkIn` and `checkOut` are `YYYY-MM-DD` strings. Accommodations are soft-deleted through `isActive`.
 
@@ -44,6 +50,8 @@ Feature modules live in `src/`: `auth`, `hosts`, `accommodations`, `bookings`. `
 - `HostBookingService`, `CoordinatorBookingService`, and `GuestRegistrationService` are the application services called by controllers.
 - `BookingAccessService` (tokens, expiration, revocation) and `GuestSlotService` (slot lookup and mutation) work in memory only and never touch the database.
 - `BookingRepository` owns all queries. `BookingMapper` builds response DTOs.
+
+**Rate limiting.** `ThrottlerGuard` is applied per route or controller, not globally: signup and signin use `AUTH_RATE_LIMIT`, and the public controllers use the default. Limits are in `src/common/throttling/rate-limit.constants.ts` and are counted per IP and route in memory, so they reset on restart and aren't shared between instances. `@Throttle()` overrides match by throttler name, so keep them keyed on `DEFAULT_THROTTLER`. The session-clearing `DELETE` routes use `@SkipThrottle()`. `trust proxy` is set only when `TRUST_PROXY_HOPS` is configured; without it, behind a reverse proxy, all clients count as one IP.
 
 **Three authentication paths:**
 
@@ -60,11 +68,21 @@ Public tokens are returned once when generated, then exchanged through `POST /ap
 - Host writes load the aggregate, mutate it, and call `repository.save()`. Mongoose optimistic concurrency applies, and `VersionError` becomes a 409.
 - Coordinator and guest writes are conditional atomic updates in `BookingRepository`. The update filter repeats every authorization condition: booking open, token hash match, not revoked, not expired.
 
+**Frontend (`web/`).** React SPA served on the same origin as the API, so it relies on the API's HttpOnly cookies and needs no CORS. Notes:
+
+- `src/api/client.ts` is the only place that calls `fetch`. Every failure becomes an `ApiError` with a `kind`, and components branch on `kind`, not status codes.
+- Private host query keys are `['host', hostId, ...]` (get the ID from `useCurrentHost()`), and the session lives under `host-session`. A 401 from a `host` query, or from a mutation with `meta: { hostId }`, doesn't sign out directly: if that host ID is still the current session, it rechecks `/auth/me`, because someone may have signed in again since the request was sent. If nobody is signed in, the session fetch drops all host data and `HostLayout` redirects to signin. A late 401 sent as an earlier host just drops that host's cache. `endHostSession` is for explicit signout. Don't set that meta on signin, where a 401 means wrong credentials. `HostLayout` shows its error state only before any session has loaded, so a failed background recheck keeps the page and its draft.
+- Another tab can switch the shared cookie to a different host. Each session fetch drops cached data for any other host ID, signin and signout broadcast on a `BroadcastChannel` so other tabs recheck, and `HostLayout` keys the page outlet by host ID, so a draft typed as one host is discarded rather than submitted as the next one.
+- Queries retry only network and 5xx errors, never 429.
+- Types in `src/api/types.ts` are hand-written mirrors of the DTOs until OpenAPI generation (plan Phase 1). Don't import backend DTO classes.
+- UI text lives in `src/locales/en.ts`.
+- Tests render the real route table through `src/test/render-app.tsx`, and `mockApi` fails on any request without a declared handler.
+
 ## Invariants
 
 - New public writes must repeat the authorization conditions in the update filter, not just check them on read, and must `$inc: { __v: 1 }` so a concurrent host save gets a conflict.
 - Host queries must be scoped by `hostId`; this is the tenant boundary.
-- Public access failures must not reveal why access failed (invalid, expired, revoked, or closed booking). Services return a uniform not-found error, even where Swagger documents a 401.
+- Public access failures must not reveal why access failed (invalid, expired, revoked, or closed booking). Services return a uniform 404; a missing cookie or bearer header is a 401.
 - Coordinators must never receive guest personal data. `findByCoordinatorToken` and `findAllForHost` project it out, and guest reads return only the matching slot.
 - Never log raw tokens or guest personal data.
 - Public access expires at midnight at the start of the check-in date in the booking's time zone, via `getAccessExpiration`. When check-in changes, `updateAccessExpiration` must update existing access. Host editing continues after that deadline while the booking is open.
@@ -72,8 +90,6 @@ Public tokens are returned once when generated, then exchanged through `POST /ap
 
 ## Repository notes
 
-- The README's project tree is out of date: booking controllers sit directly in `src/bookings/`, and validators are in `src/common/validation/decorators/`.
-- The README's env template lists `MONGODB_*_POOL*` and `MONGODB_WAIT_QUEUE_TIMEOUT_MS`, but nothing reads them. It also omits the `MONGO_ROOT_USERNAME`, `MONGO_ROOT_PASSWORD`, and `MONGO_DATABASE` values that `compose.yaml` needs.
 - CORS is commented out in `main.ts`. `FRONTEND_ORIGIN` is still required by env validation, and `PUBLIC_WEB_URL` is validated but currently unused.
 - `autoIndex` is off in production, so index changes need a separate rollout there.
-- `docs/spa-ui-plan.md` is a proposal for a future `web/` React SPA, including API changes it needs. None of it exists yet; don't treat it as current behavior.
+- `docs/spa-ui-plan.md` is the SPA plan. Built so far: the Phase 2 foundation (host auth, the bookings list, and accommodation list and create). Coordinator and guest pages, booking creation and the Phase 1 API changes don't exist yet, so don't treat the rest of the plan as current behavior.

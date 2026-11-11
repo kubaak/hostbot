@@ -1,13 +1,10 @@
 import assert from 'node:assert/strict';
 import type { Server } from 'node:http';
 import { INestApplication } from '@nestjs/common';
-import { getConnectionToken } from '@nestjs/mongoose';
-import { Test, TestingModule } from '@nestjs/testing';
 import { addDays, format } from 'date-fns';
-import { Connection, Types } from 'mongoose';
+import { Types } from 'mongoose';
 import request from 'supertest';
 
-import { AppModule } from '../src/app.module';
 import { AUTH_COOKIE_NAME } from '../src/auth/auth.constants';
 import { PublicAccessCookie } from '../src/bookings/public-access/public-access-cookie.enum';
 import {
@@ -23,17 +20,18 @@ import {
   GuestRegistrationResponseDto,
   PublicGuestRegistrationResponseDto,
 } from '../src/bookings/dto/guest-response.dto';
-import { CreateBookingResponseDto } from '../src/bookings/dto/booking-response.dto';
+import {
+  BookingResponseDto,
+  CreateBookingResponseDto,
+} from '../src/bookings/dto/booking-response.dto';
 import { HostResponseDto } from '../src/hosts/dto/host-response.dto';
 import { SignInResponseDto } from '../src/auth/dto/signin-response.dto';
 import { getAccessExpiration } from '../src/common/utilities/date.utils';
 import { hashToken } from '../src/common/utilities/token.utils';
-import { configureApplication } from '../src/main';
 import { AccommodationResponseDto } from '../src/accommodations/dto/accommodation-response.dto';
 import { Accommodation } from '../src/accommodations/schemas/accommodation.schema';
 import { HostDocument } from '../src/hosts/schemas/host.schema';
-
-const TEST_DATABASE_NAME = 'hostomat-test';
+import { clearTestDatabase, createE2eApp, getConnection } from './e2e-app';
 
 const TEST_HOST_EMAIL = 'e2e-host@hostomat.test';
 const TEST_HOST_PASSWORD = 'SecurePassword123!';
@@ -56,34 +54,6 @@ const TEST_GUEST_DETAILS = {
 };
 
 type TestAgent = ReturnType<typeof request.agent>;
-
-function getConnection(app: INestApplication): Connection {
-  return app.get<Connection>(getConnectionToken());
-}
-
-function assertTestDatabase(connection: Connection): void {
-  const databaseName = connection.db?.databaseName ?? connection.name;
-
-  if (databaseName !== TEST_DATABASE_NAME) {
-    throw new Error(
-      `Unsafe E2E database connection. ` +
-        `Expected "${TEST_DATABASE_NAME}", ` +
-        `but connected to "${databaseName}".`,
-    );
-  }
-}
-
-async function clearTestDatabase(app: INestApplication): Promise<void> {
-  const connection = getConnection(app);
-
-  assertTestDatabase(connection);
-
-  await Promise.all([
-    connection.collection('hosts').deleteMany({}),
-    connection.collection('accommodations').deleteMany({}),
-    connection.collection('bookings').deleteMany({}),
-  ]);
-}
 
 async function findHostByEmail(
   app: INestApplication,
@@ -204,27 +174,7 @@ describe('Hostomat guest registration workflow (e2e)', () => {
   let guestAgent: TestAgent;
 
   beforeAll(async () => {
-    if (process.env.NODE_ENV !== 'test') {
-      throw new Error('E2E tests must run with NODE_ENV=test');
-    }
-
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
-
-    app = moduleFixture.createNestApplication();
-
-    /*
-     * Keep this configuration synchronized with main.ts.
-     * Prefer extracting shared bootstrap configuration into a reusable
-     * configureApp() function if more settings are added.
-     */
-    configureApplication(app);
-
-    await app.init();
-
-    const connection = getConnection(app);
-    assertTestDatabase(connection);
+    app = await createE2eApp();
 
     const server = app.getHttpServer();
 
@@ -662,5 +612,41 @@ describe('Hostomat guest registration workflow (e2e)', () => {
     expect(finalReadBody.status).toBe(GuestRegistrationStatus.Submitted);
 
     expect(finalReadBody.details).toMatchObject(TEST_GUEST_DETAILS);
+
+    // 11. Host lists bookings: summary only, no credentials or guest data
+
+    const resigninResponse = await hostAgent.post('/api/auth/signin').send({
+      email: TEST_HOST_EMAIL,
+      password: TEST_HOST_PASSWORD,
+    });
+
+    expect(resigninResponse.status).toBe(200);
+
+    const listResponse = await hostAgent.get('/api/bookings');
+
+    expect(listResponse.status).toBe(200);
+
+    const listBody = listResponse.body as BookingResponseDto[];
+
+    expect(listBody).toHaveLength(1);
+
+    expect(listBody[0]).toMatchObject({
+      id: bookingId,
+      accommodationId,
+      accommodationName: TEST_ACCOMMODATION_NAME,
+      externalReference: 'E2E-BOOKING-001',
+      checkIn,
+      checkOut,
+      status: BookingStatus.Open,
+      guestCount: 1,
+    });
+
+    expect(listBody[0]).not.toHaveProperty('coordinatorAccess');
+
+    expect(listBody[0]).not.toHaveProperty('guestRegistrations');
+
+    expect(JSON.stringify(listBody)).not.toContain(
+      TEST_GUEST_DETAILS.documentNumber,
+    );
   });
 });

@@ -4,4 +4,5 @@ export const ConfigKey = {
   Port: 'PORT',
   JWT_SECRET: 'JWT_SECRET',
   JwtExpiresInSeconds: 'JWT_EXPIRES_IN_SECONDS',
+  TrustProxyHops: 'TRUST_PROXY_HOPS',
 } as const;

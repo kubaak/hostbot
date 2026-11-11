@@ -78,5 +78,5 @@ export const AccommodationSchema = SchemaFactory.createForClass(Accommodation);
 
 AccommodationSchema.index({
   hostId: 1,
-  active: 1,
+  isActive: 1,
 });

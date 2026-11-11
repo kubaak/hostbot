@@ -1,0 +1,69 @@
+import { Navigate, type RouteObject } from 'react-router';
+import { LoadingState } from '@/components/ui/states';
+import { AuthLayout } from './layouts/AuthLayout';
+import { HostLayout } from './layouts/HostLayout';
+import { NotFoundPage } from './NotFoundPage';
+import { RouteErrorPage } from './RouteErrorPage';
+
+/** Shared by the browser router and the tests' memory router. */
+export const routes: RouteObject[] = [
+  {
+    path: '/',
+    errorElement: <RouteErrorPage />,
+    // Shown while the first lazy route's code loads.
+    hydrateFallbackElement: <LoadingState />,
+    children: [
+      { index: true, element: <Navigate to="/app/bookings" replace /> },
+      {
+        element: <AuthLayout />,
+        children: [
+          {
+            path: 'signin',
+            lazy: async () => ({
+              Component: (await import('@/features/auth/SignInPage'))
+                .SignInPage,
+            }),
+          },
+          {
+            path: 'signup',
+            lazy: async () => ({
+              Component: (await import('@/features/auth/SignUpPage'))
+                .SignUpPage,
+            }),
+          },
+        ],
+      },
+      {
+        path: 'app',
+        element: <HostLayout />,
+        children: [
+          { index: true, element: <Navigate to="bookings" replace /> },
+          {
+            path: 'bookings',
+            lazy: async () => ({
+              Component: (await import('@/features/bookings/BookingsPage'))
+                .BookingsPage,
+            }),
+          },
+          {
+            path: 'accommodations',
+            lazy: async () => ({
+              Component: (
+                await import('@/features/accommodations/AccommodationsPage')
+              ).AccommodationsPage,
+            }),
+          },
+          {
+            path: 'accommodations/new',
+            lazy: async () => ({
+              Component: (
+                await import('@/features/accommodations/NewAccommodationPage')
+              ).NewAccommodationPage,
+            }),
+          },
+        ],
+      },
+      { path: '*', element: <NotFoundPage /> },
+    ],
+  },
+];

@@ -16,8 +16,10 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import type { Response } from 'express';
 import { AuthService } from './auth.service';
 import { AuthCookieOptionsProvider } from './auth-cookie-options.provider';
@@ -30,6 +32,7 @@ import { HostResponseDto } from '../hosts/dto/host-response.dto';
 import { HostsService } from '../hosts/hosts.service';
 import { SignUpDto } from './dto/signup.dto';
 import { SignInDto } from './dto/signin.dto';
+import { AUTH_RATE_LIMIT } from '../common/throttling/rate-limit.constants';
 
 @ApiTags('authentication')
 @Controller('auth')
@@ -41,6 +44,8 @@ export class AuthController {
   ) {}
 
   @Post('signup')
+  @UseGuards(ThrottlerGuard)
+  @Throttle(AUTH_RATE_LIMIT)
   @ApiOperation({ summary: 'Register a new host' })
   @ApiCreatedResponse({
     description: 'Host registered successfully',
@@ -49,11 +54,16 @@ export class AuthController {
   @ApiConflictResponse({
     description: 'A host with this email already exists',
   })
+  @ApiTooManyRequestsResponse({
+    description: 'Too many requests',
+  })
   async signup(@Body() dto: SignUpDto): Promise<HostResponseDto> {
     return this.hostsService.signup(dto);
   }
 
   @Post('signin')
+  @UseGuards(ThrottlerGuard)
+  @Throttle(AUTH_RATE_LIMIT)
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Sign in a host' })
   @ApiOkResponse({
@@ -62,6 +72,9 @@ export class AuthController {
   })
   @ApiUnauthorizedResponse({
     description: 'Invalid email or password',
+  })
+  @ApiTooManyRequestsResponse({
+    description: 'Too many requests',
   })
   async signin(
     @Body() dto: SignInDto,

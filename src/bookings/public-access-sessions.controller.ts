@@ -5,15 +5,18 @@ import {
   HttpStatus,
   Post,
   Res,
+  UseGuards,
 } from '@nestjs/common';
 import {
-  ApiBadRequestResponse,
   ApiBearerAuth,
   ApiNoContentResponse,
+  ApiNotFoundResponse,
   ApiOperation,
   ApiTags,
+  ApiTooManyRequestsResponse,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
+import { SkipThrottle, ThrottlerGuard } from '@nestjs/throttler';
 import type { Response } from 'express';
 
 import { CoordinatorBookingService } from './services/coordinator-booking.service';
@@ -22,6 +25,10 @@ import { PublicAccessCookieService } from './public-access/public-access-cookie.
 import { BearerAccessToken } from './public-access/decorators/bearer-access-token.decorator';
 
 @ApiTags('Public access sessions')
+@ApiTooManyRequestsResponse({
+  description: 'Too many requests',
+})
+@UseGuards(ThrottlerGuard)
 @Controller('public/sessions')
 export class PublicAccessSessionsController {
   constructor(
@@ -41,12 +48,12 @@ export class PublicAccessSessionsController {
   @ApiNoContentResponse({
     description: 'Coordinator access session was created successfully.',
   })
-  @ApiBadRequestResponse({
+  @ApiUnauthorizedResponse({
     description: 'The Authorization header is missing or malformed.',
   })
-  @ApiUnauthorizedResponse({
+  @ApiNotFoundResponse({
     description:
-      'The coordinator access token is invalid, expired, or revoked.',
+      'The coordinator access token is invalid, expired, or revoked, or the booking is closed.',
   })
   async createCoordinatorSession(
     @BearerAccessToken() rawToken: string,
@@ -57,7 +64,10 @@ export class PublicAccessSessionsController {
     this.cookieService.setCoordinatorAccess(response, rawToken, expiresAt);
   }
 
+  // Clearing a cookie does no work worth limiting, and a 429 here would leave
+  // the session open on a shared device.
   @Delete('coordinator')
+  @SkipThrottle()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Clear coordinator access session',
@@ -83,11 +93,12 @@ export class PublicAccessSessionsController {
   @ApiNoContentResponse({
     description: 'Guest access session was created successfully.',
   })
-  @ApiBadRequestResponse({
+  @ApiUnauthorizedResponse({
     description: 'The Authorization header is missing or malformed.',
   })
-  @ApiUnauthorizedResponse({
-    description: 'The guest access token is invalid, expired, or revoked.',
+  @ApiNotFoundResponse({
+    description:
+      'The guest access token is invalid, expired, or revoked, or the booking is closed.',
   })
   async createGuestSession(
     @BearerAccessToken() rawToken: string,
@@ -99,6 +110,7 @@ export class PublicAccessSessionsController {
   }
 
   @Delete('guest')
+  @SkipThrottle()
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({
     summary: 'Clear guest access session',

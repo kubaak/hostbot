@@ -58,6 +58,16 @@ export class EnvironmentVariables {
 
   @IsUrl({ require_tld: false })
   FRONTEND_ORIGIN!: string;
+
+  /**
+   * Number of reverse proxies in front of the API. Rate limiting keys on the
+   * client IP, so behind a proxy this must be set or all clients share one limit.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10)
+  TRUST_PROXY_HOPS?: number;
 }
 
 export function validateEnvironment(

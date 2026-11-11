@@ -8,7 +8,10 @@ import {
   Param,
   Post,
   Put,
+  UseGuards,
 } from '@nestjs/common';
+import { ApiTooManyRequestsResponse } from '@nestjs/swagger';
+import { ThrottlerGuard } from '@nestjs/throttler';
 import { CoordinatorBookingService } from './services/coordinator-booking.service';
 import { GuestRegistrationService } from './services/guest-registration.service';
 import {
@@ -23,6 +26,10 @@ import {
 import { GuestDto } from './dto/guest.dto';
 import { CoordinatorAccessToken, GuestAccessToken } from './public-access';
 
+@ApiTooManyRequestsResponse({
+  description: 'Too many requests',
+})
+@UseGuards(ThrottlerGuard)
 @Controller('public')
 export class PublicBookingsController {
   constructor(

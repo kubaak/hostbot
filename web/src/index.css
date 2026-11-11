@@ -1,0 +1,19 @@
+@import 'tailwindcss';
+
+/* One primary accent on neutral surfaces. Swap the accent here. */
+@theme inline {
+  --color-primary: var(--color-teal-700);
+  --color-primary-hover: var(--color-teal-800);
+  --color-primary-subtle: var(--color-teal-50);
+  --color-primary-foreground: var(--color-white);
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+  }
+
+  body {
+    @apply bg-stone-50 text-stone-900 antialiased;
+  }
+}

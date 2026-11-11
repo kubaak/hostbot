@@ -5,6 +5,9 @@
   "author": "",
   "private": true,
   "license": "UNLICENSED",
+  "workspaces": [
+    "web"
+  ],
   "scripts": {
     "build": "nest build",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
@@ -17,7 +20,11 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
-    "test:e2e": "jest --config ./test/jest-e2e.json"
+    "test:e2e": "jest --config ./test/jest-e2e.json",
+    "web:dev": "npm run dev -w web",
+    "web:build": "npm run build -w web",
+    "web:lint": "npm run lint -w web",
+    "web:test": "npm run test -w web"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",
@@ -28,7 +35,7 @@
     "@nestjs/passport": "^11.0.5",
     "@nestjs/platform-express": "^11.0.1",
     "@nestjs/swagger": "^11.4.5",
-    "@nestjs/throttler": "^6.5.0",
+    "@nestjs/throttler": "^6.7.1",
     "bcrypt": "^6.0.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
@@ -36,7 +43,6 @@
     "date-fns": "^4.4.0",
     "date-fns-tz": "^3.2.0",
     "helmet": "^8.3.0",
-    "iconv-lite": "^0.7.3",
     "mongoose": "^9.7.4",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",

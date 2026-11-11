@@ -28,6 +28,7 @@ flowchart LR
 - Guest submission and later correction
 - Full host access to view and edit registrations
 - Automatic public-access expiration at check-in
+- Rate limiting on credential and public endpoints
 - Swagger/OpenAPI documentation
 - DTO validation and normalization
 - Optimistic concurrency for host updates
@@ -209,6 +210,8 @@ Because normal booking operations modify a single MongoDB document, transactions
 | Validation           | class-validator and class-transformer |
 | API documentation    | Swagger / OpenAPI                     |
 | Testing              | Jest                                  |
+| Frontend             | React, Vite, TanStack Query, Tailwind |
+| Frontend testing     | Vitest, React Testing Library         |
 | Local infrastructure | Docker Compose                        |
 
 ## Project structure
@@ -232,10 +235,6 @@ src/
 │   └── auth.module.ts
 │
 ├── bookings/
-│   ├── controllers/
-│   │   ├── bookings.controller.ts
-│   │   ├── public-bookings.controller.ts
-│   │   └── public-access-sessions.controller.ts
 │   ├── services/
 │   │   ├── host-booking.service.ts
 │   │   ├── coordinator-booking.service.ts
@@ -249,19 +248,38 @@ src/
 │   ├── public-access/
 │   ├── dto/
 │   ├── schemas/
+│   ├── bookings.controller.ts
+│   ├── public-bookings.controller.ts
+│   ├── public-access-sessions.controller.ts
 │   └── bookings.module.ts
 │
 ├── common/
+│   ├── throttling/
 │   ├── transformers/
 │   ├── utilities/
-│   └── validators/
+│   └── validation/
 │
 ├── hosts/
 ├── app.module.ts
+├── app.setup.ts
 └── main.ts
 ```
 
 Public-access infrastructure remains inside the bookings feature because coordinator and guest credentials are booking-scoped capabilities rather than application-wide identities.
+
+The SPA lives in `web/`, a separate npm workspace with its own TypeScript, ESLint and test setup:
+
+```text
+web/src/
+├── app/          # router, layouts, query client, error pages
+├── api/          # fetch wrapper, error model, types, query keys
+├── components/ui/
+├── features/     # auth, accommodations, bookings
+├── lib/          # dates, time zones, safe redirects
+└── locales/      # interface strings
+```
+
+It implements host signin, signup, the bookings list and accommodation creation so far. Coordinator and guest pages are next; see [the SPA plan](docs/spa-ui-plan.md).
 
 ## Local development
 
@@ -287,16 +305,22 @@ Create `.env.development.local` in the project root.
 NODE_ENV=development
 PORT=3000
 
-MONGODB_URI=mongodb://hostomat:hostomat@localhost:27017/hostomat?authSource=admin
-MONGODB_MAX_POOL_SIZE=20
-MONGODB_MIN_POOL_SIZE=0
-MONGODB_WAIT_QUEUE_TIMEOUT_MS=5000
+MONGODB_URI=mongodb://root:local-development-password@localhost:27017/hostomat?authSource=admin
+
+# Used by Docker Compose to initialize MongoDB. The e2e tests expect these credentials.
+MONGO_ROOT_USERNAME=root
+MONGO_ROOT_PASSWORD=local-development-password
+MONGO_DATABASE=hostomat
 
 PUBLIC_WEB_URL=http://localhost:5173
 FRONTEND_ORIGIN=http://localhost:5173
 
 JWT_SECRET=replace-with-a-long-random-development-secret
 JWT_EXPIRES_IN_SECONDS=3600
+
+# Optional. Number of reverse proxies in front of the API. Rate limits are
+# counted per client IP, so set this when deploying behind a proxy or load balancer.
+# TRUST_PROXY_HOPS=1
 ```
 
 Environment files are loaded in this order:
@@ -308,10 +332,10 @@ Environment files are loaded in this order:
 ### 3. Start MongoDB
 
 ```bash
-docker compose up -d
+docker compose --env-file .env.development.local up -d
 ```
 
-MongoDB data is persisted in a named Docker volume.
+The `--env-file` option is required because Docker Compose only reads `.env` by default. MongoDB data is persisted in a named Docker volume, and the root credentials only apply when that volume is first created.
 
 ### 4. Start the API
 
@@ -319,16 +343,42 @@ MongoDB data is persisted in a named Docker volume.
 npm run start:dev
 ```
 
-Swagger/OpenAPI documentation is available at the path configured in `main.ts`.
+Swagger/OpenAPI documentation is available at `/api/docs`.
 
-### 5. Run quality checks
+### 5. Start the frontend
+
+In a second terminal:
+
+```bash
+npm run web:dev
+```
+
+Open http://localhost:5173. Vite proxies `/api` to the API on port 3000, so the browser sees one origin and the session cookies work without CORS.
+
+### 6. Run quality checks
 
 ```bash
 npm run lint
 npm run build
 npm test
 npm run test:e2e
+
+npm run web:lint
+npm run web:test
+npm run web:build
 ```
+
+### Deploying index changes
+
+`autoIndex` is off in production, so schema index changes must be applied by hand. The accommodation index moved from `{ hostId, active }` to `{ hostId, isActive }`. Create the new index first, then drop the old one:
+
+```js
+// mongosh, against the production database
+db.accommodations.createIndex({ hostId: 1, isActive: 1 });
+db.accommodations.dropIndex('hostId_1_active_1');
+```
+
+Run the `dropIndex` line in existing development databases too, where `autoIndex` already created the new index.
 
 ## Key engineering decisions
 

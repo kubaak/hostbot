@@ -1,21 +1,20 @@
-import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
-import cookieParser from 'cookie-parser';
 import { AppModule } from './app.module';
+import { configureApplication } from './app.setup';
 import { AUTH_COOKIE_NAME } from './auth/auth.constants';
 import { ConfigKey } from './config/config-key.constants';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
 
   const configService = app.get(ConfigService);
 
   app.enableShutdownHooks();
   app.use(helmet());
-  app.use(cookieParser());
 
   configureApplication(app);
 
@@ -49,19 +48,6 @@ async function bootstrap(): Promise<void> {
   const port = configService.get<number>(ConfigKey.Port, 3000);
 
   await app.listen(port);
-}
-
-export function configureApplication(app: INestApplication): void {
-  app.setGlobalPrefix('api');
-  app.use(cookieParser());
-
-  app.useGlobalPipes(
-    new ValidationPipe({
-      transform: true,
-      whitelist: true,
-      forbidNonWhitelisted: true,
-    }),
-  );
 }
 
 void bootstrap();

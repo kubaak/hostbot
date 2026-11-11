@@ -121,15 +121,19 @@ export class BookingRepository {
     }
 
     /*
-     * The booking list mapper only needs booking summary fields.
-     * Avoid loading access credentials and embedded guest PII.
+     * The booking list mapper only needs booking summary fields, so include
+     * exactly those: access credentials and embedded guest PII stay out, and
+     * so does any field added to the schema later.
+     *
+     * Don't switch to excluding `coordinatorAccess` / `guestRegistrations`:
+     * Mongoose also excludes their `select: false` token hashes, and MongoDB
+     * rejects a projection that excludes both a parent and its child path.
      */
     return this.bookingModel
       .find(query)
-      .select({
-        coordinatorAccess: 0,
-        guestRegistrations: 0,
-      })
+      .select(
+        'hostId accommodationId accommodationName externalReference checkIn checkOut status guestCount createdAt',
+      )
       .sort({
         createdAt: -1,
       })
