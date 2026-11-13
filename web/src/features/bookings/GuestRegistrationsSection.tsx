@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router';
 import { isApiError } from '@/api/errors';
 import type { BookingDetail, GuestRegistration } from '@/api/types';
 import { Alert } from '@/components/ui/alert';
@@ -140,6 +141,12 @@ function GuestRow({
         )}
 
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start">
+          <Link
+            className="text-primary underline"
+            to={`/app/bookings/${encodeURIComponent(bookingId)}/guests/${encodeURIComponent(registration.id)}`}
+          >
+            {strings.guest.viewEdit}
+          </Link>
           {booking.status === 'open' && (
             <ConfirmAction
               label={text.generate}

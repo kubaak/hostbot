@@ -162,7 +162,9 @@ The host uses the normal authenticated-host session. Coordinator and guest acces
 
 Raw tokens are never stored in MongoDB. Only their SHA-256 hashes are persisted.
 
-A generated guest or coordinator token is returned to the frontend in the response body. The frontend immediately exchanges it once for a scoped HttpOnly cookie using the Authorization: Bearer header. The API validates the token, issues the cookie, and the frontend discards the token.
+A generated guest or coordinator token is returned once to the sender in the response body. Share the recipient link with the token in its fragment. The guest SPA captures `/guest#token=…`, removes the fragment before router startup, and exchanges it for a scoped HttpOnly cookie using the Authorization: Bearer header. The API validates the token, issues the cookie, and the frontend discards the token. The sender must not exchange a recipient's token.
+
+`POST /api/public/sessions/guest` returns 200 with `{ guestId }` from the same token validation that issues the cookie. The SPA binds the first context read to this ID, so a cookie switch during bootstrap cannot select another guest. Coordinator exchange and both session DELETE endpoints still return 204. `GET /api/public/guest-registration` returns `guestId`. Public PUT requires the full guest payload plus that `guestId`; a mismatch against the cookie-authorized slot returns the generic 404 registration error without writing. Host and public guest PUT accept an optional `expectedUpdatedAt`: the slot `updatedAt` the draft was based on, or `null` for a slot that was never saved. A mismatch returns 409 without writing. A public write that loses a race while access is still valid is also a 409; only lost access is the uniform 404. Required guest text is trimmed and length-validated before persistence (surname 100, given names 150, document/visa 100, address 500 characters).
 
 ```mermaid
 sequenceDiagram
@@ -279,7 +281,7 @@ web/src/
 └── locales/      # interface strings
 ```
 
-It implements host signin, signup, the bookings list and accommodation creation so far. Coordinator and guest pages are next; see [the SPA plan](docs/spa-ui-plan.md).
+It implements host signin/signup/signout, accommodation list/create, booking list/create/edit and access controls, and guest registration. Hosts open individual guest editors from a booking's registration list. Guests use `/guest#token=…`, then `/guest/:guestId` for cookie restoration, submission, confirmation, correction, and ending their session. Public data stays in component memory; explicit saves preserve drafts on failure. A cookie switch cannot retarget a saved draft. Citizenship and purpose are labelled raw code inputs until approved reference lists are available. Coordinator pages and accommodation settings are still planned; see [the SPA plan](docs/spa-ui-plan.md).
 
 ## Local development
 

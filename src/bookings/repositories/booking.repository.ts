@@ -48,6 +48,7 @@ interface GuestAccessMatch {
   };
   _id?: Types.ObjectId;
   status?: GuestRegistrationStatus;
+  updatedAt?: Date | { $exists: false };
 }
 
 interface GuestArrayFilter {
@@ -60,6 +61,7 @@ interface GuestArrayFilter {
   'guest.access.expiresAt': {
     $gt: Date;
   };
+  'guest.updatedAt'?: Date | { $exists: false };
 }
 
 @Injectable()
@@ -325,6 +327,7 @@ export class BookingRepository {
     guestId: Types.ObjectId,
     details: GuestDetails,
     now: Date,
+    expectedUpdatedAt?: Date | null,
   ): Promise<BookingDocument | null> {
     const submittedBooking = await this.tryUpdateGuestRegistrationByToken(
       bookingId,
@@ -333,6 +336,7 @@ export class BookingRepository {
       GuestRegistrationStatus.Pending,
       details,
       now,
+      expectedUpdatedAt,
     );
 
     if (submittedBooking) {
@@ -346,6 +350,7 @@ export class BookingRepository {
       GuestRegistrationStatus.Submitted,
       details,
       now,
+      expectedUpdatedAt,
     );
   }
 
@@ -356,6 +361,7 @@ export class BookingRepository {
     currentStatus: GuestRegistrationStatus,
     details: GuestDetails,
     now: Date,
+    expectedUpdatedAt?: Date | null,
   ): Promise<BookingDocument | null> {
     const setValues: Record<string, unknown> = {
       'guestRegistrations.$[guest].details': details,
@@ -380,6 +386,7 @@ export class BookingRepository {
               now,
               guestId,
               currentStatus,
+              expectedUpdatedAt,
             ),
           },
         },
@@ -393,7 +400,13 @@ export class BookingRepository {
           returnDocument: 'after',
           runValidators: true,
           arrayFilters: [
-            this.createGuestArrayFilter(tokenHash, now, guestId, currentStatus),
+            this.createGuestArrayFilter(
+              tokenHash,
+              now,
+              guestId,
+              currentStatus,
+              expectedUpdatedAt,
+            ),
           ],
         },
       )
@@ -429,6 +442,7 @@ export class BookingRepository {
     now: Date,
     guestId?: Types.ObjectId,
     status?: GuestRegistrationStatus,
+    expectedUpdatedAt?: Date | null,
   ): GuestAccessMatch {
     const match: GuestAccessMatch = {
       'access.tokenHash': tokenHash,
@@ -448,6 +462,12 @@ export class BookingRepository {
       match.status = status;
     }
 
+    const updatedAt = this.createUpdatedAtMatch(expectedUpdatedAt);
+
+    if (updatedAt !== undefined) {
+      match.updatedAt = updatedAt;
+    }
+
     return match;
   }
 
@@ -456,8 +476,9 @@ export class BookingRepository {
     now: Date,
     guestId: Types.ObjectId,
     status: GuestRegistrationStatus,
+    expectedUpdatedAt?: Date | null,
   ): GuestArrayFilter {
-    return {
+    const filter: GuestArrayFilter = {
       'guest._id': guestId,
       'guest.status': status,
       'guest.access.tokenHash': tokenHash,
@@ -468,6 +489,24 @@ export class BookingRepository {
         $gt: now,
       },
     };
+    const updatedAt = this.createUpdatedAtMatch(expectedUpdatedAt);
+
+    if (updatedAt !== undefined) {
+      filter['guest.updatedAt'] = updatedAt;
+    }
+
+    return filter;
+  }
+
+  /**
+   * Optional write precondition on the slot's last save time. `null` means
+   * the draft was based on a slot that was never saved.
+   */
+  private createUpdatedAtMatch(
+    expectedUpdatedAt: Date | null | undefined,
+  ): Date | { $exists: false } | undefined {
+    if (expectedUpdatedAt === undefined) return undefined;
+    return expectedUpdatedAt ?? { $exists: false };
   }
 
   private toObjectId(value: string, fieldName: string): Types.ObjectId {

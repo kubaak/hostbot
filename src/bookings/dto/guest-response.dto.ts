@@ -1,6 +1,11 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { GuestRegistrationStatus } from '../schemas/booking.schema';
 
+export class GuestSessionResponseDto {
+  @ApiProperty({ example: '507f1f77bcf86cd799439015' })
+  guestId!: string;
+}
+
 export class GuestDetailsResponseDto {
   @ApiProperty({ example: 'Smith' })
   surname!: string;
@@ -34,6 +39,9 @@ export class GuestDetailsResponseDto {
 }
 
 export class PublicGuestRegistrationResponseDto {
+  @ApiProperty({ example: '507f1f77bcf86cd799439015' })
+  guestId!: string;
+
   @ApiProperty({ example: 'Apartment Plzeň' })
   accommodationName!: string;
 
@@ -78,6 +86,9 @@ export class GuestRegistrationResponseDto {
   })
   submittedAt?: string;
 
-  @ApiProperty({ example: '2026-07-15T14:00:00.000Z', format: 'date-time' })
-  updatedAt!: string;
+  @ApiPropertyOptional({
+    example: '2026-07-15T14:00:00.000Z',
+    format: 'date-time',
+  })
+  updatedAt?: string;
 }

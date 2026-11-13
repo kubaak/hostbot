@@ -23,7 +23,7 @@ import {
   GuestRegistrationResponseDto,
   PublicGuestRegistrationResponseDto,
 } from './dto/guest-response.dto';
-import { GuestDto } from './dto/guest.dto';
+import { PublicGuestSubmissionDto } from './dto/guest.dto';
 import { CoordinatorAccessToken, GuestAccessToken } from './public-access';
 
 @ApiTooManyRequestsResponse({
@@ -84,7 +84,7 @@ export class PublicBookingsController {
   @Put('guest-registration')
   async updateGuestRegistration(
     @GuestAccessToken() guestToken: string,
-    @Body() dto: GuestDto,
+    @Body() dto: PublicGuestSubmissionDto,
   ): Promise<GuestRegistrationResponseDto> {
     return this.guestService.submitRegistration(guestToken, dto);
   }

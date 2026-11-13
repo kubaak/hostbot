@@ -513,7 +513,10 @@ describe('Hostomat guest registration workflow (e2e)', () => {
       .post('/api/public/sessions/guest')
       .set('Authorization', `Bearer ${rawGuestToken}`);
 
-    expect(createGuestSessionResponse.status).toBe(204);
+    expect(createGuestSessionResponse.status).toBe(200);
+    expect(createGuestSessionResponse.body).toEqual({
+      guestId: guestRegistrationId,
+    });
 
     const guestCookie = findCookieHeader(
       getSetCookieHeaders(createGuestSessionResponse.headers['set-cookie']),
@@ -541,6 +544,7 @@ describe('Hostomat guest registration workflow (e2e)', () => {
     expect(guestReadBody.bookingCheckOut).toBe(checkOut);
 
     expect(guestReadBody.status).toBe(GuestRegistrationStatus.Pending);
+    expect(guestReadBody.guestId).toBe(guestRegistrationId);
 
     expect(guestReadBody.details).toBeUndefined();
 
@@ -550,9 +554,26 @@ describe('Hostomat guest registration workflow (e2e)', () => {
 
     assert(bookingBeforeSubmission);
 
-    const updateResponse = await guestAgent
+    const missingIdentity = await guestAgent
       .put('/api/public/guest-registration')
       .send(TEST_GUEST_DETAILS);
+    expect(missingIdentity.status).toBe(400);
+
+    const wrongIdentity = await guestAgent
+      .put('/api/public/guest-registration')
+      .send({ ...TEST_GUEST_DETAILS, guestId: 'a'.repeat(24) });
+    expect(wrongIdentity.status).toBe(404);
+    const bookingAfterRejectedSubmission = await findBookingById(
+      app,
+      bookingId,
+    );
+    expect(bookingAfterRejectedSubmission?.__v).toBe(
+      bookingBeforeSubmission.__v,
+    );
+
+    const updateResponse = await guestAgent
+      .put('/api/public/guest-registration')
+      .send({ ...TEST_GUEST_DETAILS, guestId: guestRegistrationId });
 
     expect(updateResponse.status).toBe(200);
 
@@ -648,5 +669,55 @@ describe('Hostomat guest registration workflow (e2e)', () => {
     expect(JSON.stringify(listBody)).not.toContain(
       TEST_GUEST_DETAILS.documentNumber,
     );
+
+    // 12. Stale drafts get a 409 instead of overwriting newer details
+
+    expect(finalReadBody.updatedAt).toBe(updateBody.updatedAt);
+
+    const guestPath = `/api/bookings/${bookingId}/guests/${guestRegistrationId}`;
+
+    const staleHostSave = await hostAgent
+      .put(guestPath)
+      .send({ ...TEST_GUEST_DETAILS, expectedUpdatedAt: null });
+
+    expect(staleHostSave.status).toBe(409);
+
+    const hostSave = await hostAgent.put(guestPath).send({
+      ...TEST_GUEST_DETAILS,
+      surname: 'Host-Corrected',
+      expectedUpdatedAt: updateBody.updatedAt,
+    });
+
+    expect(hostSave.status).toBe(200);
+
+    const hostSaveBody = hostSave.body as GuestRegistrationResponseDto;
+
+    expect(hostSaveBody.updatedAt).not.toBe(updateBody.updatedAt);
+
+    const staleGuestSave = await guestAgent
+      .put('/api/public/guest-registration')
+      .send({
+        ...TEST_GUEST_DETAILS,
+        guestId: guestRegistrationId,
+        expectedUpdatedAt: updateBody.updatedAt,
+      });
+
+    expect(staleGuestSave.status).toBe(409);
+
+    const afterConflicts = await findBookingById(app, bookingId);
+
+    expect(afterConflicts?.guestRegistrations[0].details?.surname).toBe(
+      'Host-Corrected',
+    );
+
+    const currentGuestSave = await guestAgent
+      .put('/api/public/guest-registration')
+      .send({
+        ...TEST_GUEST_DETAILS,
+        guestId: guestRegistrationId,
+        expectedUpdatedAt: hostSaveBody.updatedAt,
+      });
+
+    expect(currentGuestSave.status).toBe(200);
   });
 });

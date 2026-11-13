@@ -3,6 +3,48 @@
  * so a Czech translation can be added without touching components.
  */
 export const en = {
+  guest: {
+    title: 'Guest registration',
+    saved: 'Your registration has been saved.',
+    correct: 'Correct details',
+    save: 'Save registration',
+    saving: 'Saving…',
+    stay: 'Stay',
+    viewEdit: 'View or edit registration',
+    back: 'Back to booking',
+    reload: 'Refresh and review latest saved details',
+    latest: 'Latest saved details (your draft is preserved)',
+    yes: 'Yes',
+    no: 'No',
+    empty: '—',
+    dateError: 'Enter a valid date.',
+    citizenshipError: 'Enter exactly 3 uppercase letters.',
+    purposeError: 'Enter exactly 2 digits.',
+    end: 'End guest session',
+    ended: 'Guest session ended. Reopen your original link to continue.',
+    unavailable:
+      'This registration link is unavailable. Contact your host for a new link.',
+    required: 'This field is required.',
+    invalid: 'Review the highlighted fields.',
+    readOnly: 'This booking is closed. Registration details are read-only.',
+    citizenshipHint:
+      'Enter the 3-letter uppercase citizenship code supplied by your host. Ask your host if you are unsure.',
+    purposeHint:
+      'Enter the 2-digit purpose code supplied by your host. Ask your host if you are unsure.',
+    labels: {
+      surname: 'Surname',
+      givenNames: 'Given names',
+      dateOfBirth: 'Date of birth',
+      citizenshipCode: 'Citizenship code',
+      purposeCode: 'Purpose code',
+      documentNumber: 'Passport or ID document number',
+      visaNumber: 'Visa number',
+      permanentHomeAddress: 'Permanent home address',
+      hasPermanentResidenceInCzechRepublic:
+        'I have permanent residence in the Czech Republic',
+      isBusinessStay: 'This is a business stay',
+    },
+  },
   appName: 'Hostomat',
   common: {
     loading: 'Loading…',

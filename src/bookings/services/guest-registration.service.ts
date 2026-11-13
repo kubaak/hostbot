@@ -1,13 +1,15 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { Types } from 'mongoose';
 import type {
   BookingDocument,
+  GuestAccess,
   GuestRegistration,
 } from '../schemas/booking.schema';
 import { BookingRepository } from '../repositories/booking.repository';
 import { BookingMapper } from '../mappers/booking.mapper';
 import { BookingAccessService } from './booking-access.service';
 import { GuestSlotService } from './guest-slot.service';
-import { GuestDto } from '../dto/guest.dto';
+import { PublicGuestSubmissionDto } from '../dto/guest.dto';
 import {
   GuestRegistrationResponseDto,
   PublicGuestRegistrationResponseDto,
@@ -16,7 +18,8 @@ import {
 interface GuestAccessContext {
   tokenHash: string;
   booking: BookingDocument;
-  slot: GuestRegistration;
+  /** A token-matched slot always has access. */
+  slot: GuestRegistration & { access: GuestAccess };
 }
 
 /**
@@ -38,16 +41,15 @@ export class GuestRegistrationService {
   /**
    * Validates a guest token during public session exchange.
    *
-   * Returns the access expiration used for the HttpOnly cookie.
+   * Returns the intended registration identity and HttpOnly cookie expiry
+   * from the same validated token context.
    */
-  async validateToken(guestToken: string): Promise<Date> {
+  async validateToken(
+    guestToken: string,
+  ): Promise<{ guestId: string; expiresAt: Date }> {
     const { slot } = await this.findGuestAccessContext(guestToken, new Date());
 
-    if (!slot.access) {
-      throw this.registrationNotFound();
-    }
-
-    return slot.access.expiresAt;
+    return { guestId: slot._id.toString(), expiresAt: slot.access.expiresAt };
   }
 
   /**
@@ -69,14 +71,26 @@ export class GuestRegistrationService {
    *
    * The repository repeats all token authorization conditions during the
    * atomic write, protecting against concurrent expiration or revocation.
+   * With `expectedUpdatedAt`, a draft based on an older save gets a 409
+   * instead of overwriting newer details.
    */
   async submitRegistration(
     guestToken: string,
-    dto: GuestDto,
+    dto: PublicGuestSubmissionDto,
   ): Promise<GuestRegistrationResponseDto> {
     const { booking, slot, tokenHash } = await this.findGuestAccessContext(
       guestToken,
       new Date(),
+    );
+
+    // ObjectId comparison, so an uppercase hex identity still matches.
+    if (!slot._id.equals(dto.guestId)) {
+      throw this.registrationNotFound();
+    }
+
+    const expectedUpdatedAt = this.guestSlotService.assertExpectedUpdatedAt(
+      slot,
+      dto.expectedUpdatedAt,
     );
 
     const details = this.guestSlotService.createGuestDetails(dto);
@@ -94,10 +108,11 @@ export class GuestRegistrationService {
       slot._id,
       details,
       writeTime,
+      expectedUpdatedAt,
     );
 
     if (!updatedBooking) {
-      throw this.registrationNotFound();
+      throw await this.explainFailedWrite(guestToken, slot._id);
     }
 
     const updatedSlot = this.guestSlotService.findSlot(
@@ -106,6 +121,33 @@ export class GuestRegistrationService {
     );
 
     return this.mapper.toGuestRegistrationResponse(updatedSlot);
+  }
+
+  /**
+   * The atomic write found nothing to update. If the same slot is still
+   * accessible, the slot changed concurrently, which is a retryable 409.
+   * Otherwise access ended, which stays a uniform 404.
+   */
+  private async explainFailedWrite(
+    guestToken: string,
+    guestId: Types.ObjectId,
+  ): Promise<Error> {
+    try {
+      const { slot } = await this.findGuestAccessContext(
+        guestToken,
+        new Date(),
+      );
+
+      if (slot._id.equals(guestId)) {
+        return this.guestSlotService.registrationConflict();
+      }
+    } catch (error) {
+      // Only lost access becomes the uniform 404; a database failure must
+      // surface as itself rather than look like an ended session.
+      if (!(error instanceof NotFoundException)) throw error;
+    }
+
+    return this.registrationNotFound();
   }
 
   private async findGuestAccessContext(
@@ -129,7 +171,7 @@ export class GuestRegistrationService {
     return {
       tokenHash,
       booking,
-      slot,
+      slot: slot as GuestRegistration & { access: GuestAccess },
     };
   }
 

@@ -1,5 +1,9 @@
 import { Types } from 'mongoose';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+} from '@nestjs/common';
 import { GuestSlotService } from './guest-slot.service';
 import { GuestRegistrationStatus } from '../schemas/booking.schema';
 import type {
@@ -338,6 +342,43 @@ describe('GuestSlotService', () => {
 
       expect(booking.guestRegistrations).toHaveLength(1);
       expect(booking.guestCount).toBe(1);
+    });
+  });
+
+  describe('assertExpectedUpdatedAt', () => {
+    const savedAt = new Date('2026-07-15T14:00:00.000Z');
+    const slot = (updatedAt?: Date): GuestRegistration => ({
+      _id: new Types.ObjectId(),
+      status: GuestRegistrationStatus.Submitted,
+      updatedAt,
+    });
+
+    it('skips the check when no precondition is sent', () => {
+      expect(
+        service.assertExpectedUpdatedAt(slot(savedAt), undefined),
+      ).toBeUndefined();
+    });
+
+    it('accepts a matching save time, and null for a never-saved slot', () => {
+      expect(
+        service.assertExpectedUpdatedAt(slot(savedAt), savedAt.toISOString()),
+      ).toEqual(savedAt);
+      expect(service.assertExpectedUpdatedAt(slot(), null)).toBeNull();
+    });
+
+    it('rejects a draft based on an older or missing save with 409', () => {
+      expect(() =>
+        service.assertExpectedUpdatedAt(
+          slot(savedAt),
+          '2026-07-15T13:00:00.000Z',
+        ),
+      ).toThrow(ConflictException);
+      expect(() =>
+        service.assertExpectedUpdatedAt(slot(savedAt), null),
+      ).toThrow(ConflictException);
+      expect(() =>
+        service.assertExpectedUpdatedAt(slot(), savedAt.toISOString()),
+      ).toThrow(ConflictException);
     });
   });
 });

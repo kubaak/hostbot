@@ -1,0 +1,1140 @@
+import { StrictMode } from 'react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
+import { createMemoryRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type {
+  BookingDetail,
+  GuestInput,
+  PublicGuestRegistration,
+} from '@/api/types';
+import { queryKeys } from '@/api/query-keys';
+import { ApiError } from '@/api/errors';
+import { routes } from '@/app/routes';
+import { createQueryClient } from '@/app/query-client';
+import { json, mockApi, nestError } from '@/test/mock-api';
+import { renderApp, testHost } from '@/test/render-app';
+import {
+  captureGuestInvitation,
+  clearGuestInvitation,
+  currentGuestInvitation,
+} from './guest-session';
+import { GuestForm } from './GuestForm';
+import { GUEST_RECHECK_INTERVAL_MS } from './GuestPage';
+import { guestSchema } from './guest-schema';
+
+const guestId = 'a'.repeat(24);
+const details: GuestInput = {
+  surname: 'Smith',
+  givenNames: 'Jane',
+  dateOfBirth: '1990-02-28',
+  citizenshipCode: 'USA',
+  purposeCode: '10',
+  documentNumber: 'ID123',
+  visaNumber: '',
+  permanentHomeAddress: 'Home address',
+  hasPermanentResidenceInCzechRepublic: false,
+  isBusinessStay: false,
+};
+const context: PublicGuestRegistration = {
+  guestId,
+  accommodationName: 'River Loft',
+  bookingCheckIn: '2030-01-01',
+  bookingCheckOut: '2030-01-03',
+  status: 'pending',
+};
+
+afterEach(() => {
+  clearGuestInvitation();
+  window.history.replaceState(null, '', '/');
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+/** Moves the clock past the gap that spaces out background identity checks. */
+function passRecheckInterval() {
+  const now = Date.now();
+  vi.spyOn(Date, 'now').mockReturnValue(now + GUEST_RECHECK_INTERVAL_MS + 1);
+}
+
+function fill() {
+  for (const [name, value] of Object.entries(details)) {
+    if (typeof value === 'string') {
+      const labels: Record<string, string> = {
+        surname: 'Surname',
+        givenNames: 'Given names',
+        dateOfBirth: 'Date of birth',
+        citizenshipCode: 'Citizenship code',
+        purposeCode: 'Purpose code',
+        documentNumber: 'Passport or ID document number',
+        visaNumber: 'Visa number',
+        permanentHomeAddress: 'Permanent home address',
+      };
+      fireEvent.change(screen.getByLabelText(new RegExp(`^${labels[name]}`)), {
+        target: { value },
+      });
+    }
+  }
+}
+
+describe('Guest registration', () => {
+  it('scrubs the fragment before exchange and exchanges once under StrictMode', async () => {
+    window.history.replaceState(null, '', '/guest#token=private-invitation');
+    captureGuestInvitation();
+    expect(window.location.hash).toBe('');
+    const exchange = vi.fn();
+    const fetchMock = vi.fn((url: string, init?: RequestInit) => {
+      expect(window.location.hash).toBe('');
+      if (url.endsWith('/sessions/guest')) {
+        exchange(init);
+        return Promise.resolve(new Response(JSON.stringify({ guestId })));
+      }
+      return Promise.resolve(new Response(JSON.stringify(context)));
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const client = createQueryClient();
+    const router = createMemoryRouter(routes, { initialEntries: ['/guest'] });
+    render(
+      <StrictMode>
+        <QueryClientProvider client={client}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>
+      </StrictMode>,
+    );
+    await screen.findByLabelText('Surname');
+    expect(exchange).toHaveBeenCalledTimes(1);
+    expect(exchange.mock.calls[0][0]).toMatchObject({
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { Authorization: 'Bearer private-invitation' },
+    });
+    expect(router.state.location.pathname).toBe(`/guest/${guestId}`);
+    expect(client.getQueryCache().getAll()).toHaveLength(0);
+  });
+
+  it('submits the full identity-bound payload, allows correction, and restores on reload', async () => {
+    let current = context;
+    let saves = 0;
+    const api = mockApi({
+      'GET /public/guest-registration': () => json(current),
+      'PUT /public/guest-registration': (body) => {
+        saves += 1;
+        current = {
+          ...context,
+          status: 'submitted',
+          details: body as GuestInput,
+          updatedAt: `2026-07-15T14:00:0${saves}.000Z`,
+        };
+        return json({
+          id: guestId,
+          status: 'submitted',
+          updatedAt: current.updatedAt,
+        });
+      },
+    });
+    const { user } = renderApp(`/guest/${guestId}`);
+    await screen.findByLabelText('Surname');
+    fill();
+    await user.click(screen.getByRole('button', { name: 'Save registration' }));
+    await screen.findByText('Your registration has been saved.');
+    expect(
+      api.requests.find((request) => request.method === 'PUT')?.body,
+    ).toEqual({ ...details, guestId, expectedUpdatedAt: null });
+    await user.click(screen.getByRole('button', { name: 'Correct details' }));
+    expect(screen.getByLabelText('Surname')).toHaveValue('Smith');
+    fireEvent.change(screen.getByLabelText('Surname'), {
+      target: { value: 'Jones' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Save registration' }));
+    await screen.findByRole('button', { name: 'Correct details' });
+    // The correction is based on the first save, so it carries that version.
+    expect(
+      api.requests.filter((request) => request.method === 'PUT')[1]?.body,
+    ).toMatchObject({
+      surname: 'Jones',
+      expectedUpdatedAt: '2026-07-15T14:00:01.000Z',
+    });
+    cleanup();
+    const restored = renderApp(`/guest/${guestId}`);
+    await screen.findByRole('button', { name: 'Correct details' });
+    await restored.user.click(
+      screen.getByRole('button', { name: 'Correct details' }),
+    );
+    expect(screen.getByLabelText('Surname')).toHaveValue('Jones');
+  });
+
+  it.each(['network', 500, 429] as const)(
+    'restores the exchanged identity on reload after the first context read fails with %s',
+    async (failure) => {
+      window.history.replaceState(null, '', '/guest#token=reload-invitation');
+      captureGuestInvitation();
+      let failed = true;
+      const api = mockApi({
+        'POST /public/sessions/guest': () => json({ guestId }),
+        'GET /public/guest-registration': () => {
+          if (!failed) return json({ ...context, details });
+          if (failure === 'network') throw new Error('offline');
+          return nestError(failure, 'Transient failure');
+        },
+      });
+      const { router } = renderApp('/guest');
+      await screen.findByRole('button', { name: 'Try again' });
+      expect(router.state.location.pathname).toBe(`/guest/${guestId}`);
+      expect(window.location.hash).toBe('');
+      expect(api.requests.map(({ method }) => method)).toEqual(['POST', 'GET']);
+
+      const reloadPath = router.state.location.pathname;
+      cleanup();
+      clearGuestInvitation();
+      failed = false;
+      renderApp(reloadPath);
+      expect(await screen.findByLabelText('Surname')).toHaveValue('Smith');
+      expect(api.requests.map(({ method }) => method)).toEqual([
+        'POST',
+        'GET',
+        'GET',
+      ]);
+    },
+  );
+
+  it('keeps the form quiet, focused and drafted when a deferred background check fails', async () => {
+    let rejectCheck!: (cause: Error) => void;
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce(json({ ...context, details }))
+      .mockImplementationOnce(
+        () =>
+          new Promise<never>((_resolve, reject) => {
+            rejectCheck = reject;
+          }),
+      )
+      .mockResolvedValue(
+        json({
+          ...context,
+          details: { ...details, surname: 'Saved elsewhere' },
+        }),
+      );
+    mockApi({ 'GET /public/guest-registration': read });
+    const { user } = renderApp(`/guest/${guestId}`);
+    const surname = await screen.findByLabelText('Surname');
+    await user.click(surname);
+    await user.clear(surname);
+    await user.type(surname, 'Unsaved draft');
+    passRecheckInterval();
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    expect(surname).toHaveFocus();
+
+    await act(async () => {
+      rejectCheck(new Error('offline'));
+      await Promise.resolve();
+    });
+    // A transient background failure leaves the loaded form alone.
+    expect(
+      screen.queryByText(/Could not reach Hostomat/),
+    ).not.toBeInTheDocument();
+    expect(surname).toHaveFocus();
+    expect(surname).toHaveValue('Unsaved draft');
+
+    passRecheckInterval();
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(3));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(surname).toHaveFocus();
+    expect(surname).toHaveValue('Unsaved draft');
+  });
+
+  it.each([429, 500])(
+    'shows no error banner when a background check gets %s',
+    async (status) => {
+      let reads = 0;
+      mockApi({
+        'GET /public/guest-registration': () => {
+          reads += 1;
+          return reads === 1
+            ? json({ ...context, details })
+            : nestError(status, 'Transient');
+        },
+      });
+      renderApp(`/guest/${guestId}`);
+      await screen.findByLabelText('Surname');
+      passRecheckInterval();
+      fireEvent(window, new Event('focus'));
+      await waitFor(() => expect(reads).toBe(2));
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(
+        screen.queryByRole('button', { name: 'Try again' }),
+      ).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Surname')).toHaveValue('Smith');
+    },
+  );
+
+  it.each(['/guest', '/guest/'])(
+    'does not read an existing guest session from the bare %s route',
+    async (path) => {
+      const api = mockApi({
+        'GET /public/guest-registration': () =>
+          json({ ...context, status: 'submitted', details }),
+      });
+      const { router } = renderApp(path);
+      await screen.findByText(/This registration link is unavailable/);
+      expect(router.state.location.pathname).toBe(path);
+      expect(api.requests).toHaveLength(0);
+      expect(screen.queryByText('River Loft')).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Correct details' }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByDisplayValue(details.documentNumber),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it.each([
+    {
+      failure: 'network',
+      status: 'pending',
+      event: 'focus',
+      message: /Could not reach Hostomat/,
+    },
+    {
+      failure: 500,
+      status: 'pending',
+      event: 'visibilitychange',
+      message: /Something went wrong on our side/,
+    },
+    {
+      failure: 429,
+      status: 'submitted',
+      event: 'focus',
+      message: /Too many attempts/,
+    },
+  ] as const)(
+    'recovers a $status registration after an initial $failure error on $event',
+    async ({ failure, status, event, message }) => {
+      let failed = true;
+      const api = mockApi({
+        'GET /public/guest-registration': () => {
+          if (!failed) return json({ ...context, status, details });
+          if (failure === 'network') throw new Error('offline');
+          return nestError(failure, 'Transient failure');
+        },
+      });
+      const { user } = renderApp(`/guest/${guestId}`);
+      await screen.findByText(message);
+      expect(api.requests).toHaveLength(1);
+      failed = false;
+      fireEvent(event === 'focus' ? window : document, new Event(event));
+      if (status === 'submitted') {
+        await user.click(
+          await screen.findByRole('button', { name: 'Correct details' }),
+        );
+      }
+      expect(await screen.findByLabelText('Surname')).toHaveValue('Smith');
+      expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Try again' }),
+      ).not.toBeInTheDocument();
+      expect(api.requests).toHaveLength(2);
+    },
+  );
+
+  it('preserves a dirty guest draft after successful focus revalidation', async () => {
+    let current = { ...context, details };
+    const api = mockApi({
+      'GET /public/guest-registration': () => json(current),
+    });
+    renderApp(`/guest/${guestId}`);
+    await screen.findByLabelText('Surname');
+    fireEvent.change(screen.getByLabelText('Surname'), {
+      target: { value: 'Unsaved draft' },
+    });
+    current = {
+      ...current,
+      details: { ...details, surname: 'Saved elsewhere' },
+    };
+    passRecheckInterval();
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(api.requests).toHaveLength(2));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByLabelText('Surname')).toHaveValue('Unsaved draft');
+  });
+
+  it('sends one identity check when a tab return fires both focus and visibilitychange', async () => {
+    let resolveCheck!: (response: ReturnType<typeof json>) => void;
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce(json({ ...context, details }))
+      .mockImplementationOnce(
+        () =>
+          new Promise<ReturnType<typeof json>>((resolve) => {
+            resolveCheck = resolve;
+          }),
+      )
+      .mockResolvedValue(json({ ...context, details }));
+    mockApi({ 'GET /public/guest-registration': read });
+    renderApp(`/guest/${guestId}`);
+    await screen.findByLabelText('Surname');
+    passRecheckInterval();
+    fireEvent(document, new Event('visibilitychange'));
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      resolveCheck(json({ ...context, details }));
+      await Promise.resolve();
+    });
+    expect(read).toHaveBeenCalledTimes(2);
+    passRecheckInterval();
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(3));
+  });
+
+  it('spaces background identity checks to protect the shared rate limit', async () => {
+    const api = mockApi({
+      'GET /public/guest-registration': () => json({ ...context, details }),
+    });
+    renderApp(`/guest/${guestId}`);
+    await screen.findByLabelText('Surname');
+    // Returning right after the load, and again soon after, sends nothing.
+    fireEvent(window, new Event('focus'));
+    fireEvent(document, new Event('visibilitychange'));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(api.requests).toHaveLength(1);
+    passRecheckInterval();
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(api.requests).toHaveLength(2));
+    fireEvent(window, new Event('focus'));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(api.requests).toHaveLength(2);
+  });
+
+  it('aborts an in-flight background check when the session ends', async () => {
+    const read = vi
+      .fn()
+      .mockResolvedValueOnce(json({ ...context, details }))
+      .mockImplementation(() => new Promise<never>(() => undefined));
+    mockApi({
+      'GET /public/guest-registration': read,
+      'DELETE /public/sessions/guest': () => ({ status: 204 }),
+    });
+    const { user } = renderApp(`/guest/${guestId}`);
+    await screen.findByLabelText('Surname');
+    passRecheckInterval();
+    fireEvent(window, new Event('focus'));
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+    const calls = vi.mocked(fetch).mock.calls;
+    const checkSignal = calls.at(-1)?.[1]?.signal;
+    expect(checkSignal?.aborted).toBe(false);
+    await user.click(screen.getByRole('button', { name: 'End guest session' }));
+    await screen.findByText(/Guest session ended/);
+    expect(checkSignal?.aborted).toBe(true);
+  });
+
+  it('validates required fields, codes and real dates without sending requests', async () => {
+    const onSave = vi.fn();
+    render(<GuestForm onSave={onSave} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Save registration' }));
+    await screen.findByText('Review the highlighted fields.');
+    expect(screen.getByLabelText('Surname')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    expect(onSave).not.toHaveBeenCalled();
+    for (const invalid of [
+      { citizenshipCode: 'us' },
+      { purposeCode: 'A1' },
+      { dateOfBirth: '2026-02-30' },
+      { documentNumber: ' ' },
+      { permanentHomeAddress: ' ' },
+      { surname: 'x'.repeat(101) },
+    ]) {
+      expect(guestSchema.safeParse({ ...details, ...invalid }).success).toBe(
+        false,
+      );
+    }
+  });
+
+  it('never exposes or writes another registration after a cookie switch', async () => {
+    let current = context;
+    const api = mockApi({
+      'GET /public/guest-registration': () => json(current),
+    });
+    renderApp(`/guest/${guestId}`);
+    await screen.findByLabelText('Surname');
+    current = {
+      ...context,
+      guestId: 'b'.repeat(24),
+      details: { ...details, surname: 'Private other guest' },
+    };
+    passRecheckInterval();
+    fireEvent(window, new Event('focus'));
+    await screen.findByText(/This registration link is unavailable/);
+    expect(screen.queryByLabelText('Surname')).not.toBeInTheDocument();
+    expect(
+      screen.queryByDisplayValue('Private other guest'),
+    ).not.toBeInTheDocument();
+    expect(api.requests.some((request) => request.method === 'PUT')).toBe(
+      false,
+    );
+  });
+
+  it('rejects a mismatched route on initial restoration', async () => {
+    mockApi({
+      'GET /public/guest-registration': () =>
+        json({ ...context, guestId: 'b'.repeat(24), details }),
+    });
+    renderApp(`/guest/${guestId}`);
+    await screen.findByText(/This registration link is unavailable/);
+    expect(screen.queryByLabelText('Surname')).not.toBeInTheDocument();
+  });
+
+  it('retries an exchange network failure from memory after the fragment is removed', async () => {
+    window.history.replaceState(null, '', '/guest#token=retry-invitation');
+    captureGuestInvitation();
+    let exchanges = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        if (url.endsWith('/sessions/guest')) {
+          expect(init?.headers).toMatchObject({
+            Authorization: 'Bearer retry-invitation',
+          });
+          exchanges += 1;
+          return exchanges === 1
+            ? Promise.reject(new Error('offline'))
+            : Promise.resolve(new Response(JSON.stringify({ guestId })));
+        }
+        return Promise.resolve(new Response(JSON.stringify(context)));
+      }),
+    );
+    const { user } = renderApp('/guest');
+    await screen.findByText(/Could not reach Hostomat/);
+    expect(window.location.hash).toBe('');
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByLabelText('Surname');
+    expect(exchanges).toBe(2);
+  });
+
+  it('does not restore private context when a read completes after ending the session', async () => {
+    let resolveRead!: (response: Response) => void;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string) =>
+        url.endsWith('/sessions/guest')
+          ? Promise.resolve(new Response(null, { status: 204 }))
+          : new Promise<ReturnType<typeof json>>((resolve) => {
+              resolveRead = resolve;
+            }),
+      ),
+    );
+    const { user } = renderApp(`/guest/${guestId}`);
+    await user.click(
+      await screen.findByRole('button', { name: 'End guest session' }),
+    );
+    await screen.findByText(/Guest session ended/);
+    await act(async () => {
+      resolveRead(new Response(JSON.stringify({ ...context, details })));
+      await Promise.resolve();
+    });
+    expect(screen.queryByLabelText('Surname')).not.toBeInTheDocument();
+    expect(screen.queryByText('River Loft')).not.toBeInTheDocument();
+  });
+
+  it('clears the cookie after an exchange that was already pending when the session ended', async () => {
+    window.history.replaceState(null, '', '/guest#token=pending-invitation');
+    captureGuestInvitation();
+    let resolveExchange!: (response: Response) => void;
+    const calls: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        calls.push(`${init?.method} ${url}`);
+        return init?.method === 'POST'
+          ? new Promise<ReturnType<typeof json>>((resolve) => {
+              resolveExchange = resolve;
+            })
+          : Promise.resolve(new Response(null, { status: 204 }));
+      }),
+    );
+    const { user } = renderApp('/guest');
+    await user.click(
+      await screen.findByRole('button', { name: 'End guest session' }),
+    );
+    expect(calls).toEqual(['POST /api/public/sessions/guest']);
+    await act(async () => {
+      resolveExchange(new Response(JSON.stringify({ guestId })));
+      await Promise.resolve();
+    });
+    await waitFor(() =>
+      expect(calls).toEqual([
+        'POST /api/public/sessions/guest',
+        'DELETE /api/public/sessions/guest',
+      ]),
+    );
+    expect(screen.queryByLabelText('Surname')).not.toBeInTheDocument();
+  });
+
+  it('preserves a host draft while refreshing and reviewing a conflicting registration', async () => {
+    const onSave = vi.fn(() => Promise.reject(new ApiError('conflict', 409)));
+    const onReload = vi.fn(() => Promise.resolve());
+    const view = render(
+      <GuestForm details={details} onSave={onSave} onReload={onReload} />,
+    );
+    fireEvent.change(screen.getByLabelText('Surname'), {
+      target: { value: 'Draft' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save registration' }));
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Refresh and review latest saved details',
+      }),
+    );
+    await waitFor(() => expect(onReload).toHaveBeenCalledOnce());
+    view.rerender(
+      <GuestForm
+        details={{ ...details, surname: 'Saved elsewhere' }}
+        onSave={onSave}
+        onReload={onReload}
+      />,
+    );
+    await screen.findByText('Saved elsewhere');
+    expect(screen.getByLabelText('Surname')).toHaveValue('Draft');
+
+    // A second conflict hides the earlier review until the host reloads again.
+    fireEvent.click(screen.getByRole('button', { name: 'Save registration' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+    await screen.findByRole('button', {
+      name: 'Refresh and review latest saved details',
+    });
+    expect(screen.queryByText('Saved elsewhere')).not.toBeInTheDocument();
+  });
+
+  it('refreshes pristine cached fields but preserves dirty fields when new details arrive', () => {
+    const onSave = vi.fn(() => Promise.resolve());
+    const view = render(<GuestForm details={details} onSave={onSave} />);
+    expect(screen.getByLabelText('Surname')).toHaveValue('Smith');
+    view.rerender(
+      <GuestForm
+        details={{ ...details, surname: 'Refreshed' }}
+        onSave={onSave}
+      />,
+    );
+    expect(screen.getByLabelText('Surname')).toHaveValue('Refreshed');
+    fireEvent.change(screen.getByLabelText('Surname'), {
+      target: { value: 'Dirty draft' },
+    });
+    view.rerender(
+      <GuestForm
+        details={{ ...details, surname: 'Newer stored name' }}
+        onSave={onSave}
+      />,
+    );
+    expect(screen.getByLabelText('Surname')).toHaveValue('Dirty draft');
+  });
+
+  it('does not replace a just-saved draft with details that arrived during submission', async () => {
+    let resolveSave!: () => void;
+    const onSave = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    const view = render(<GuestForm details={details} onSave={onSave} />);
+    fireEvent.change(screen.getByLabelText('Surname'), {
+      target: { value: 'Saved draft' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save registration' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    view.rerender(
+      <GuestForm
+        details={{ ...details, surname: 'Older background response' }}
+        onSave={onSave}
+      />,
+    );
+    await act(async () => {
+      resolveSave();
+      await Promise.resolve();
+    });
+    expect(screen.getByLabelText('Surname')).toHaveValue('Saved draft');
+  });
+
+  it.each([401, 404])(
+    'shows a generic unavailable state for %s',
+    async (status) => {
+      mockApi({
+        'GET /public/guest-registration': () =>
+          nestError(status, 'Internal access reason'),
+      });
+      renderApp(`/guest/${guestId}`);
+      await screen.findByText(/This registration link is unavailable/);
+      expect(
+        screen.queryByText('Internal access reason'),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  it('offers explicit retry after 429 without automatic loops', async () => {
+    let limited = true;
+    const api = mockApi({
+      'GET /public/guest-registration': () =>
+        limited ? nestError(429, 'Limited') : json(context),
+    });
+    const { user } = renderApp(`/guest/${guestId}`);
+    await screen.findByText(/Too many attempts/);
+    expect(api.requests).toHaveLength(1);
+    limited = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByLabelText('Surname');
+  });
+
+  it('keeps the draft on a failed save and clears private data on end session', async () => {
+    const api = mockApi({
+      'GET /public/guest-registration': () => json({ ...context, details }),
+      'PUT /public/guest-registration': () => {
+        throw new Error('offline');
+      },
+      'DELETE /public/sessions/guest': () => ({ status: 204 }),
+    });
+    const { user, queryClient } = renderApp(`/guest/${guestId}`);
+    await screen.findByLabelText('Surname');
+    fireEvent.change(screen.getByLabelText('Surname'), {
+      target: { value: 'Unsaved' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Save registration' }));
+    await screen.findByText(/Could not reach Hostomat/);
+    expect(screen.getByLabelText('Surname')).toHaveValue('Unsaved');
+    await user.click(screen.getByRole('button', { name: 'End guest session' }));
+    await screen.findByText(/Guest session ended/);
+    expect(screen.queryByDisplayValue('Unsaved')).not.toBeInTheDocument();
+    expect(api.requests.some((request) => request.method === 'DELETE')).toBe(
+      true,
+    );
+    expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
+  });
+
+  it('prefills the host editor, saves through the host API, and refreshes booking progress', async () => {
+    const bookingId = 'c'.repeat(24);
+    const booking: BookingDetail = {
+      id: bookingId,
+      accommodationId: 'd'.repeat(24),
+      accommodationName: 'River Loft',
+      checkIn: '2030-01-01',
+      checkOut: '2030-01-03',
+      status: 'open',
+      guestCount: 1,
+      submittedGuestCount: 1,
+      createdAt: '2026-01-01',
+      guestRegistrations: [
+        {
+          id: guestId,
+          status: 'submitted',
+          details,
+          updatedAt: '2026-07-15T14:00:00.000Z',
+        },
+      ],
+    };
+    const api = mockApi({
+      'GET /auth/me': () => json(testHost),
+      [`GET /bookings/${bookingId}`]: () => json(booking),
+      [`GET /bookings/${bookingId}/guests/${guestId}`]: () =>
+        json(booking.guestRegistrations[0]),
+      [`PUT /bookings/${bookingId}/guests/${guestId}`]: (body: unknown) =>
+        json({ id: guestId, status: 'submitted', details: body }),
+    });
+    const { user, queryClient } = renderApp(
+      `/app/bookings/${bookingId}/guests/${guestId}`,
+    );
+    await screen.findByLabelText('Surname');
+    expect(screen.getByLabelText('Surname')).toHaveValue('Smith');
+    fireEvent.change(screen.getByLabelText('Surname'), {
+      target: { value: 'Host correction' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Save registration' }));
+    await screen.findByText('Your registration has been saved.');
+    expect(
+      api.requests.find((request) => request.method === 'PUT')?.body,
+    ).toEqual({
+      ...details,
+      surname: 'Host correction',
+      expectedUpdatedAt: '2026-07-15T14:00:00.000Z',
+    });
+    await waitFor(() =>
+      expect(
+        api.requests.filter(
+          (request) => request.path === `/bookings/${bookingId}`,
+        ),
+      ).toHaveLength(2),
+    );
+    expect(
+      queryClient.getQueryData(
+        queryKeys.host.guest(testHost.id, bookingId, guestId),
+      ),
+    ).toMatchObject({ details: { surname: 'Host correction' } });
+  });
+
+  it('shows a closed booking registration read-only', async () => {
+    const bookingId = 'c'.repeat(24);
+    mockApi({
+      'GET /auth/me': () => json(testHost),
+      [`GET /bookings/${bookingId}`]: () =>
+        json({
+          accommodationName: 'River Loft',
+          checkIn: '2030-01-01',
+          checkOut: '2030-01-03',
+          status: 'completed',
+        }),
+      [`GET /bookings/${bookingId}/guests/${guestId}`]: () =>
+        json({ id: guestId, status: 'submitted', details }),
+    });
+    renderApp(`/app/bookings/${bookingId}/guests/${guestId}`);
+    await screen.findByText(/Registration details are read-only/);
+    expect(screen.getByLabelText('Surname')).toHaveValue('Smith');
+    expect(screen.getByLabelText('Surname')).toBeDisabled();
+    expect(
+      screen.queryByRole('button', { name: 'Save registration' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('rejects a cookie switch between invitation exchange and the first context read', async () => {
+    window.history.replaceState(null, '', '/guest#token=guest-a-invitation');
+    captureGuestInvitation();
+    const requests: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init?: RequestInit) => {
+        requests.push(`${init?.method} ${url}`);
+        return Promise.resolve(
+          new Response(
+            JSON.stringify(
+              url.endsWith('/sessions/guest')
+                ? { guestId }
+                : {
+                    ...context,
+                    guestId: 'b'.repeat(24),
+                    details: {
+                      ...details,
+                      surname: 'Other guest private data',
+                    },
+                  },
+            ),
+          ),
+        );
+      }),
+    );
+    const { router } = renderApp('/guest');
+    await screen.findByText(/This registration link is unavailable/);
+    expect(router.state.location.pathname).toBe(`/guest/${guestId}`);
+    expect(screen.queryByLabelText('Surname')).not.toBeInTheDocument();
+    expect(
+      screen.queryByDisplayValue('Other guest private data'),
+    ).not.toBeInTheDocument();
+    expect(requests.some((request) => request.startsWith('PUT'))).toBe(false);
+  });
+
+  it('makes the host form read-only when a rejected save reveals the booking closed', async () => {
+    const bookingId = 'c'.repeat(24);
+    let closed = false;
+    mockApi({
+      'GET /auth/me': () => json(testHost),
+      [`GET /bookings/${bookingId}`]: () =>
+        json({
+          accommodationName: 'River Loft',
+          checkIn: '2030-01-01',
+          checkOut: '2030-01-03',
+          status: closed ? 'completed' : 'open',
+        }),
+      [`GET /bookings/${bookingId}/guests/${guestId}`]: () =>
+        json({ id: guestId, status: 'submitted', details }),
+      [`PUT /bookings/${bookingId}/guests/${guestId}`]: () => {
+        closed = true;
+        return nestError(404, 'Booking not found');
+      },
+    });
+    const { user } = renderApp(`/app/bookings/${bookingId}/guests/${guestId}`);
+    await screen.findByLabelText('Surname');
+    fireEvent.change(screen.getByLabelText('Surname'), {
+      target: { value: 'Draft' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Save registration' }));
+    await screen.findByText(/Registration details are read-only/);
+    expect(screen.getByLabelText('Surname')).toHaveValue('Draft');
+    expect(screen.getByLabelText('Surname')).toBeDisabled();
+  });
+
+  it('retries a guest save after a 409 with the version it reloaded', async () => {
+    const first = '2026-07-15T14:00:00.000Z';
+    const second = '2026-07-15T15:00:00.000Z';
+    let stored = {
+      ...context,
+      status: 'submitted' as const,
+      details,
+      updatedAt: first,
+    };
+    let puts = 0;
+    const api = mockApi({
+      'GET /public/guest-registration': () => json(stored),
+      'PUT /public/guest-registration': () => {
+        puts += 1;
+        if (puts === 1) {
+          // Someone else saved after this page loaded.
+          stored = {
+            ...stored,
+            details: { ...details, surname: 'Saved elsewhere' },
+            updatedAt: second,
+          };
+          return nestError(409, 'Modified');
+        }
+        return json({ id: guestId, status: 'submitted', updatedAt: 'next' });
+      },
+    });
+    const { user } = renderApp(`/guest/${guestId}`);
+    await user.click(
+      await screen.findByRole('button', { name: 'Correct details' }),
+    );
+    fireEvent.change(screen.getByLabelText('Surname'), {
+      target: { value: 'Draft' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Save registration' }));
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Refresh and review latest saved details',
+      }),
+    );
+    await screen.findByText('Saved elsewhere');
+    expect(screen.getByLabelText('Surname')).toHaveValue('Draft');
+    await user.click(screen.getByRole('button', { name: 'Save registration' }));
+    await screen.findByText('Your registration has been saved.');
+    const bodies = api.requests
+      .filter((request) => request.method === 'PUT')
+      .map((request) => request.body);
+    expect(bodies).toEqual([
+      expect.objectContaining({ surname: 'Draft', expectedUpdatedAt: first }),
+      expect.objectContaining({ surname: 'Draft', expectedUpdatedAt: second }),
+    ]);
+  });
+
+  it('retries a host save after a 409 with the version it reloaded', async () => {
+    const bookingId = 'c'.repeat(24);
+    const first = '2026-07-15T14:00:00.000Z';
+    const second = '2026-07-15T15:00:00.000Z';
+    let registration = {
+      id: guestId,
+      status: 'submitted',
+      details,
+      updatedAt: first,
+    };
+    let puts = 0;
+    const api = mockApi({
+      'GET /auth/me': () => json(testHost),
+      [`GET /bookings/${bookingId}`]: () =>
+        json({
+          id: bookingId,
+          accommodationName: 'River Loft',
+          checkIn: '2030-01-01',
+          checkOut: '2030-01-03',
+          status: 'open',
+          guestRegistrations: [registration],
+        }),
+      [`GET /bookings/${bookingId}/guests/${guestId}`]: () =>
+        json(registration),
+      [`PUT /bookings/${bookingId}/guests/${guestId}`]: (body: unknown) => {
+        puts += 1;
+        if (puts === 1) {
+          // The guest submitted a correction after the host page loaded.
+          registration = {
+            ...registration,
+            details: { ...details, surname: 'Guest correction' },
+            updatedAt: second,
+          };
+          return nestError(409, 'Modified');
+        }
+        return json({ ...registration, details: body, updatedAt: 'next' });
+      },
+    });
+    const { user } = renderApp(`/app/bookings/${bookingId}/guests/${guestId}`);
+    await screen.findByLabelText('Surname');
+    fireEvent.change(screen.getByLabelText('Surname'), {
+      target: { value: 'Host draft' },
+    });
+    await user.click(screen.getByRole('button', { name: 'Save registration' }));
+    await user.click(
+      await screen.findByRole('button', {
+        name: 'Refresh and review latest saved details',
+      }),
+    );
+    await screen.findByText('Guest correction');
+    expect(screen.getByLabelText('Surname')).toHaveValue('Host draft');
+    await user.click(screen.getByRole('button', { name: 'Save registration' }));
+    await screen.findByText('Your registration has been saved.');
+    const bodies = api.requests
+      .filter((request) => request.method === 'PUT')
+      .map((request) => request.body);
+    expect(bodies).toEqual([
+      expect.objectContaining({
+        surname: 'Host draft',
+        expectedUpdatedAt: first,
+      }),
+      expect.objectContaining({
+        surname: 'Host draft',
+        expectedUpdatedAt: second,
+      }),
+    ]);
+  });
+
+  it('shows the unavailable notice on a save 404 without another read', async () => {
+    const api = mockApi({
+      'GET /public/guest-registration': () => json(context),
+      'PUT /public/guest-registration': () => nestError(404, 'Gone'),
+    });
+    const { user } = renderApp(`/guest/${guestId}`);
+    await screen.findByLabelText('Surname');
+    fill();
+    await user.click(screen.getByRole('button', { name: 'Save registration' }));
+    await screen.findByText(/This registration link is unavailable/);
+    expect(screen.queryByLabelText('Surname')).not.toBeInTheDocument();
+    expect(api.requests.map((r) => r.method)).toEqual(['GET', 'PUT']);
+  });
+
+  it('saves against the version the draft was based on, not a later refresh', async () => {
+    const onSave = vi.fn(() => Promise.resolve(undefined));
+    const view = render(
+      <GuestForm details={details} version="T0" onSave={onSave} />,
+    );
+    fireEvent.change(screen.getByLabelText('Surname'), {
+      target: { value: 'Draft' },
+    });
+    view.rerender(
+      <GuestForm
+        details={{ ...details, surname: 'Newer' }}
+        version="T1"
+        onSave={onSave}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save registration' }));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ surname: 'Draft' }),
+        'T0',
+      ),
+    );
+  });
+
+  it('adopts a refreshed version while the form is pristine', async () => {
+    const onSave = vi.fn(() => Promise.resolve(undefined));
+    const view = render(
+      <GuestForm details={details} version="T0" onSave={onSave} />,
+    );
+    view.rerender(
+      <GuestForm
+        details={{ ...details, surname: 'Newer' }}
+        version="T1"
+        onSave={onSave}
+      />,
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText('Surname')).toHaveValue('Newer'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save registration' }));
+    await waitFor(() =>
+      expect(onSave).toHaveBeenCalledWith(
+        expect.objectContaining({ surname: 'Newer' }),
+        'T1',
+      ),
+    );
+  });
+
+  it('does not let a background host refetch move the save precondition forward', async () => {
+    const bookingId = 'c'.repeat(24);
+    const first = '2026-07-15T14:00:00.000Z';
+    let registration = {
+      id: guestId,
+      status: 'submitted',
+      details,
+      updatedAt: first,
+    };
+    const api = mockApi({
+      'GET /auth/me': () => json(testHost),
+      [`GET /bookings/${bookingId}`]: () =>
+        json({
+          id: bookingId,
+          accommodationName: 'River Loft',
+          checkIn: '2030-01-01',
+          checkOut: '2030-01-03',
+          status: 'open',
+          guestRegistrations: [registration],
+        }),
+      [`GET /bookings/${bookingId}/guests/${guestId}`]: () =>
+        json(registration),
+      [`PUT /bookings/${bookingId}/guests/${guestId}`]: () =>
+        nestError(409, 'Modified'),
+    });
+    const { user, queryClient } = renderApp(
+      `/app/bookings/${bookingId}/guests/${guestId}`,
+    );
+    await screen.findByLabelText('Surname');
+    fireEvent.change(screen.getByLabelText('Surname'), {
+      target: { value: 'Host draft' },
+    });
+    // The guest submits a correction, then a reconnect refetches the slot.
+    registration = {
+      ...registration,
+      details: { ...details, surname: 'Guest correction' },
+      updatedAt: '2026-07-15T15:00:00.000Z',
+    };
+    await act(() =>
+      queryClient.refetchQueries({
+        queryKey: queryKeys.host.guest(testHost.id, bookingId, guestId),
+      }),
+    );
+    expect(screen.getByLabelText('Surname')).toHaveValue('Host draft');
+    await user.click(screen.getByRole('button', { name: 'Save registration' }));
+    await screen.findByRole('button', {
+      name: 'Refresh and review latest saved details',
+    });
+    const put = api.requests.find((request) => request.method === 'PUT');
+    expect(put?.body).toMatchObject({
+      surname: 'Host draft',
+      expectedUpdatedAt: first,
+    });
+  });
+
+  it('clears the invitation when the exchange resolves after the page unmounted', async () => {
+    window.history.replaceState(null, '', '/guest#token=late-invitation');
+    captureGuestInvitation();
+    let resolveExchange!: (response: ReturnType<typeof json>) => void;
+    mockApi({
+      'POST /public/sessions/guest': () =>
+        new Promise((resolve) => {
+          resolveExchange = resolve;
+        }),
+    });
+    renderApp('/guest');
+    await waitFor(() => expect(resolveExchange).toBeDefined());
+    const pending = currentGuestInvitation()?.exchange;
+    cleanup();
+    await act(async () => {
+      resolveExchange(json({ guestId }));
+      await pending;
+    });
+    expect(currentGuestInvitation()).toBeUndefined();
+  });
+});

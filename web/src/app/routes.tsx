@@ -15,6 +15,13 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <Navigate to="/app/bookings" replace /> },
       {
+        path: 'guest/:guestId?',
+        lazy: async () => ({
+          Component: (await import('@/features/guest-registration/GuestPage'))
+            .GuestPage,
+        }),
+      },
+      {
         element: <AuthLayout />,
         children: [
           {
@@ -45,6 +52,14 @@ export const routes: RouteObject[] = [
         element: <HostLayout />,
         children: [
           { index: true, element: <Navigate to="bookings" replace /> },
+          {
+            path: 'bookings/:bookingId/guests/:guestId',
+            lazy: async () => ({
+              Component: (
+                await import('@/features/guest-registration/HostGuestPage')
+              ).HostGuestPage,
+            }),
+          },
           {
             path: 'bookings',
             lazy: async () => ({

@@ -152,6 +152,7 @@ export class BookingMapper {
     slot: GuestRegistration,
   ): PublicGuestRegistrationResponseDto {
     const response = Object.assign(new PublicGuestRegistrationResponseDto(), {
+      guestId: slot._id.toString(),
       accommodationName: booking.accommodationName,
       bookingCheckIn: booking.checkIn,
       bookingCheckOut: booking.checkOut,

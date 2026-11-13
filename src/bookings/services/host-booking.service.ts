@@ -179,6 +179,10 @@ export class HostBookingService {
 
     const slot = this.guestSlotService.findSlot(booking, guestId);
 
+    // Without this, a stale host draft would silently overwrite a guest
+    // submission made after the host loaded the page.
+    this.guestSlotService.assertExpectedUpdatedAt(slot, dto.expectedUpdatedAt);
+
     this.guestSlotService.applyGuestDetails(slot, dto, new Date());
 
     await this.repository.save(booking);

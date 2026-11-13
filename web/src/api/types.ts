@@ -96,6 +96,31 @@ export interface GuestRegistration {
   updatedAt?: IsoDateTime;
 }
 
+export interface GuestInput extends GuestDetails {
+  documentNumber: string;
+  permanentHomeAddress: string;
+}
+
+/**
+ * Guest save with its write precondition: the `updatedAt` the draft was based
+ * on, or null if the slot was never saved. A mismatch is rejected with a 409.
+ */
+export interface GuestSaveBody extends GuestInput {
+  expectedUpdatedAt: IsoDateTime | null;
+}
+
+export interface PublicGuestRegistration {
+  guestId: string;
+  accommodationName: string;
+  bookingCheckIn: DateOnly;
+  bookingCheckOut: DateOnly;
+  status: GuestRegistrationStatus;
+  details?: GuestDetails;
+  submittedAt?: IsoDateTime;
+  /** Sent back as `expectedUpdatedAt` on the next save. */
+  updatedAt?: IsoDateTime;
+}
+
 export interface BookingDetail extends Booking {
   submittedGuestCount: number;
   guestRegistrations: GuestRegistration[];

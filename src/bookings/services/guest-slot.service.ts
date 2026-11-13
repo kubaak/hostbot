@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -89,6 +90,38 @@ export class GuestSlotService {
   ): GuestRegistration | undefined {
     return booking.guestRegistrations.find(
       (guestRegistration) => guestRegistration.access?.tokenHash === tokenHash,
+    );
+  }
+
+  /**
+   * Checks the optional `expectedUpdatedAt` precondition and returns it parsed
+   * for the atomic write. `undefined` skips the check; `null` expects a slot
+   * that was never saved. A draft based on another save gets a 409, so it
+   * cannot silently overwrite the newer details.
+   */
+  assertExpectedUpdatedAt(
+    slot: GuestRegistration,
+    expectedUpdatedAt: string | null | undefined,
+  ): Date | null | undefined {
+    if (expectedUpdatedAt === undefined) return undefined;
+
+    const expected =
+      expectedUpdatedAt === null ? null : new Date(expectedUpdatedAt);
+    const matches =
+      expected === null
+        ? slot.updatedAt === undefined
+        : slot.updatedAt?.getTime() === expected.getTime();
+
+    if (!matches) {
+      throw this.registrationConflict();
+    }
+
+    return expected;
+  }
+
+  registrationConflict(): ConflictException {
+    return new ConflictException(
+      'Guest registration was modified by another request. Reload it and try again.',
     );
   }
 

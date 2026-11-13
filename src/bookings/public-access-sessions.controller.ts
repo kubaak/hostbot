@@ -10,6 +10,7 @@ import {
 import {
   ApiBearerAuth,
   ApiNoContentResponse,
+  ApiOkResponse,
   ApiNotFoundResponse,
   ApiOperation,
   ApiTags,
@@ -23,6 +24,7 @@ import { CoordinatorBookingService } from './services/coordinator-booking.servic
 import { GuestRegistrationService } from './services/guest-registration.service';
 import { PublicAccessCookieService } from './public-access/public-access-cookie.service';
 import { BearerAccessToken } from './public-access/decorators/bearer-access-token.decorator';
+import { GuestSessionResponseDto } from './dto/guest-response.dto';
 
 @ApiTags('Public access sessions')
 @ApiTooManyRequestsResponse({
@@ -83,15 +85,16 @@ export class PublicAccessSessionsController {
   }
 
   @Post('guest')
-  @HttpCode(HttpStatus.NO_CONTENT)
+  @HttpCode(HttpStatus.OK)
   @ApiBearerAuth('public-access')
   @ApiOperation({
     summary: 'Create guest access session',
     description:
       'Validates a guest bearer token and stores it in an HttpOnly access cookie.',
   })
-  @ApiNoContentResponse({
+  @ApiOkResponse({
     description: 'Guest access session was created successfully.',
+    type: GuestSessionResponseDto,
   })
   @ApiUnauthorizedResponse({
     description: 'The Authorization header is missing or malformed.',
@@ -103,10 +106,12 @@ export class PublicAccessSessionsController {
   async createGuestSession(
     @BearerAccessToken() rawToken: string,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<void> {
-    const expiresAt = await this.guestService.validateToken(rawToken);
+  ): Promise<GuestSessionResponseDto> {
+    const { guestId, expiresAt } =
+      await this.guestService.validateToken(rawToken);
 
     this.cookieService.setGuestAccess(response, rawToken, expiresAt);
+    return { guestId };
   }
 
   @Delete('guest')
