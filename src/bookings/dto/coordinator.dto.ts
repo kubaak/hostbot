@@ -15,7 +15,22 @@ export class CoordinatorGuestSlotResponseDto {
   hasActiveLink!: boolean;
 }
 
+export class CoordinatorSessionResponseDto {
+  @ApiProperty({
+    description: 'The booking this coordinator session gives access to',
+    example: '507f1f77bcf86cd799439011',
+  })
+  bookingId!: string;
+}
+
 export class CoordinatorBookingResponseDto {
+  @ApiProperty({
+    description:
+      'Lets the client check that the cookie still belongs to the booking it shows',
+    example: '507f1f77bcf86cd799439011',
+  })
+  bookingId!: string;
+
   @ApiProperty({ example: 'Apartment Plzeň' })
   accommodationName!: string;
 

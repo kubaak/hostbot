@@ -106,6 +106,7 @@ export class BookingMapper {
     );
 
     return Object.assign(new CoordinatorBookingResponseDto(), {
+      bookingId: booking._id.toString(),
       accommodationName: booking.accommodationName,
       checkIn: booking.checkIn,
       checkOut: booking.checkOut,

@@ -25,6 +25,7 @@ import { GuestRegistrationService } from './services/guest-registration.service'
 import { PublicAccessCookieService } from './public-access/public-access-cookie.service';
 import { BearerAccessToken } from './public-access/decorators/bearer-access-token.decorator';
 import { GuestSessionResponseDto } from './dto/guest-response.dto';
+import { CoordinatorSessionResponseDto } from './dto/coordinator.dto';
 
 @ApiTags('Public access sessions')
 @ApiTooManyRequestsResponse({
@@ -40,15 +41,16 @@ export class PublicAccessSessionsController {
   ) {}
 
   @Post('coordinator')
-  @HttpCode(HttpStatus.NO_CONTENT)
+  @HttpCode(HttpStatus.OK)
   @ApiBearerAuth('public-access')
   @ApiOperation({
     summary: 'Create coordinator access session',
     description:
       'Validates a coordinator bearer token and stores it in an HttpOnly access cookie.',
   })
-  @ApiNoContentResponse({
+  @ApiOkResponse({
     description: 'Coordinator access session was created successfully.',
+    type: CoordinatorSessionResponseDto,
   })
   @ApiUnauthorizedResponse({
     description: 'The Authorization header is missing or malformed.',
@@ -60,10 +62,12 @@ export class PublicAccessSessionsController {
   async createCoordinatorSession(
     @BearerAccessToken() rawToken: string,
     @Res({ passthrough: true }) response: Response,
-  ): Promise<void> {
-    const expiresAt = await this.coordinatorService.validateToken(rawToken);
+  ): Promise<CoordinatorSessionResponseDto> {
+    const { bookingId, expiresAt } =
+      await this.coordinatorService.validateToken(rawToken);
 
     this.cookieService.setCoordinatorAccess(response, rawToken, expiresAt);
+    return { bookingId };
   }
 
   // Clearing a cookie does no work worth limiting, and a 429 here would leave

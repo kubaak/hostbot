@@ -168,6 +168,7 @@ describe('BookingMapper', () => {
       const booking = createMockBooking({ guestRegistrations: slots });
       const result = mapper.toCoordinatorBookingResponse(booking, now);
 
+      expect(result.bookingId).toBe(booking._id.toString());
       expect(result.accommodationName).toBe('Test Apartment');
       expect(result.checkIn).toBe('2026-08-10');
       expect(result.checkOut).toBe('2026-08-14');

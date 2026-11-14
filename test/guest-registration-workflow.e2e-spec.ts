@@ -403,7 +403,8 @@ describe('Hostomat guest registration workflow (e2e)', () => {
       .post('/api/public/sessions/coordinator')
       .set('Authorization', `Bearer ${rawCoordinatorToken}`);
 
-    expect(createCoordinatorSessionResponse.status).toBe(204);
+    expect(createCoordinatorSessionResponse.status).toBe(200);
+    expect(createCoordinatorSessionResponse.body).toEqual({ bookingId });
 
     const coordinatorCookie = findCookieHeader(
       getSetCookieHeaders(
@@ -439,6 +440,7 @@ describe('Hostomat guest registration workflow (e2e)', () => {
     const coordinatorBookingBody =
       coordinatorBookingResponse.body as CoordinatorBookingResponseDto;
 
+    expect(coordinatorBookingBody.bookingId).toBe(bookingId);
     expect(coordinatorBookingBody.guestRegistrations).toHaveLength(1);
 
     expect(coordinatorBookingBody.guestRegistrations[0]).not.toHaveProperty(

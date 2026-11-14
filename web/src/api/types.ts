@@ -155,6 +155,27 @@ export interface CoordinatorTokenResponse {
   coordinatorToken: string;
 }
 
+export interface CoordinatorSession {
+  bookingId: string;
+}
+
+/** Coordinators never receive guest personal data, only slot state. */
+export interface CoordinatorGuestSlot {
+  id: string;
+  status: GuestRegistrationStatus;
+  hasActiveLink: boolean;
+}
+
+export interface CoordinatorBooking {
+  bookingId: string;
+  accommodationName: string;
+  checkIn: DateOnly;
+  checkOut: DateOnly;
+  guestCount: number;
+  submittedGuestCount: number;
+  guestRegistrations: CoordinatorGuestSlot[];
+}
+
 export interface GuestTokenResponse {
   guestToken: string;
 }

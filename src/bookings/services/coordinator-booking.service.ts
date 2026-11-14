@@ -31,15 +31,21 @@ export class CoordinatorBookingService {
   /**
    * Validates a coordinator token during public session exchange.
    *
-   * Returns the expiration used for the coordinator HttpOnly cookie.
+   * Returns the booking the token gives access to, and the expiration used
+   * for the coordinator HttpOnly cookie.
    */
-  async validateToken(coordinatorToken: string): Promise<Date> {
+  async validateToken(
+    coordinatorToken: string,
+  ): Promise<{ bookingId: string; expiresAt: Date }> {
     const { booking } = await this.findCoordinatorAccessContext(
       coordinatorToken,
       new Date(),
     );
 
-    return booking.coordinatorAccess.expiresAt;
+    return {
+      bookingId: booking._id.toString(),
+      expiresAt: booking.coordinatorAccess.expiresAt,
+    };
   }
 
   /**

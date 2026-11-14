@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { ErrorState, LoadingState } from '@/components/ui/states';
 import { formatStay } from '@/lib/dates';
 import { useDocumentTitle } from '@/lib/use-document-title';
+import { useNoReferrer } from '@/lib/use-no-referrer';
 import { strings } from '@/locales';
 import { GuestForm } from './GuestForm';
 import {
@@ -65,13 +66,7 @@ function GuestSession({ guestId }: { guestId?: string }) {
   useEffect(() => {
     heading.current?.focus();
   }, [confirmed, ended, accessUnavailable]);
-  useEffect(() => {
-    const meta = document.createElement('meta');
-    meta.name = 'referrer';
-    meta.content = 'no-referrer';
-    document.head.append(meta);
-    return () => meta.remove();
-  }, []);
+  useNoReferrer();
   useEffect(() => {
     if (ended) return;
     let active = true;

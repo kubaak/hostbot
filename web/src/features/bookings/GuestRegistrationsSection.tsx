@@ -23,7 +23,11 @@ function formatDateTime(value: string): string {
       }).format(date);
 }
 
-function GuestStatusBadge({ status }: { status: GuestRegistration['status'] }) {
+export function GuestStatusBadge({
+  status,
+}: {
+  status: GuestRegistration['status'];
+}) {
   return (
     <span
       className={cn(

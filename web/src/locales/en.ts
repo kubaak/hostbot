@@ -45,6 +45,46 @@ export const en = {
       isBusinessStay: 'This is a business stay',
     },
   },
+  coordinator: {
+    title: 'Booking coordination',
+    description:
+      'Send each guest their own registration link. Guests fill in their details themselves, and you never see them.',
+    stay: 'Stay',
+    progress: (submitted: number, total: number) =>
+      `${submitted} of ${total} guests submitted`,
+    deadline:
+      'Guest links stop working when the check-in day begins. After that, contact your host.',
+    guestsTitle: 'Guests',
+    empty: 'This booking has no guest slots.',
+    slot: (number: number) => `Guest ${number}`,
+    linkActive: 'Link active',
+    noLink: 'No active link',
+    generate: 'Generate guest link',
+    generating: 'Generating…',
+    replace: 'Create replacement link',
+    replaceConfirm:
+      'The link this guest has now stops working. Create a replacement link?',
+    replaceConfirmAction: 'Yes, replace',
+    revoke: 'Revoke guest link',
+    revoking: 'Revoking…',
+    revokeConfirm:
+      'The guest will no longer be able to open their registration with their current link. Revoke it?',
+    revokeConfirmAction: 'Yes, revoke',
+    revoked: 'Guest link revoked.',
+    nothingToRevoke:
+      'This guest has no active link to revoke. It may have been revoked already.',
+    issueFailed:
+      'A link could not be issued for this guest. The booking may have changed. Review the list and try again.',
+    refresh: 'Refresh',
+    refreshing: 'Refreshing…',
+    refreshFailed: 'The latest progress could not be loaded.',
+    end: 'End coordinator session',
+    ended: 'Coordinator session ended. Reopen your original link to continue.',
+    unavailable:
+      'This coordinator link is unavailable. Contact your host for a new link.',
+    unavailableDetail:
+      'If you opened a different coordinator link in this browser, only the most recent one stays active.',
+  },
   appName: 'Hostomat',
   common: {
     loading: 'Loading…',
