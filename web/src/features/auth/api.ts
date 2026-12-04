@@ -4,6 +4,7 @@ import {
   useQueryClient,
   type QueryClient,
 } from '@tanstack/react-query';
+import { useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { apiRequest } from '@/api/client';
 import { isApiError } from '@/api/errors';
@@ -103,19 +104,42 @@ export function useSignUp() {
   });
 }
 
+/**
+ * For the host layout (it must unmount with it). Leaves the layout before
+ * clearing the session: clearing first would make the layout redirect with a
+ * returnTo, as if the session had expired. `await navigate()` resolves when
+ * the router's state changes, but React may commit that later (a transition,
+ * once a lazy route has loaded), so the session is cleared only once this
+ * hook's component has unmounted.
+ */
 export function useSignOut() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const mounted = useRef(false);
+  const endOnUnmount = useRef(false);
+
+  const end = useCallback(() => {
+    endHostSession(queryClient);
+    announceHostSessionChange();
+  }, [queryClient]);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (!endOnUnmount.current) return;
+      endOnUnmount.current = false;
+      end();
+    };
+  }, [end]);
 
   return useMutation({
     mutationFn: () =>
       apiRequest<undefined>('/auth/signout', { method: 'POST' }),
-    // Leave the host layout before clearing the session. Clearing first would
-    // make the layout redirect with a returnTo, as if the session had expired.
     onSuccess: async () => {
       await navigate('/signin', { replace: true });
-      endHostSession(queryClient);
-      announceHostSessionChange();
+      if (mounted.current) endOnUnmount.current = true;
+      else end();
     },
   });
 }

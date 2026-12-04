@@ -9,6 +9,9 @@ export const queryKeys = {
     all: ['host'] as const,
     accommodations: (hostId: string) =>
       ['host', hostId, 'accommodations'] as const,
+    /** Nested under `accommodations`, so invalidating the list covers it. */
+    accommodation: (hostId: string, accommodationId: string) =>
+      ['host', hostId, 'accommodations', accommodationId] as const,
     bookings: (hostId: string) => ['host', hostId, 'bookings'] as const,
     /** Nested under `bookings`, so invalidating the list covers details too. */
     booking: (hostId: string, bookingId: string) =>

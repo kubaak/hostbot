@@ -50,6 +50,15 @@ export function isApiError(
   );
 }
 
+/**
+ * Public (guest and coordinator) access failures are uniform: a 401 for a
+ * missing credential, a 404 for any other reason. Both mean the link or
+ * session no longer works.
+ */
+export function isPublicAccessLost(error: unknown): boolean {
+  return isApiError(error, 'unauthorized') || isApiError(error, 'notFound');
+}
+
 function kindForStatus(status: number): ApiErrorKind {
   if (status === 400) return 'validation';
   if (status === 401) return 'unauthorized';

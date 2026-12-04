@@ -51,7 +51,11 @@ export class PublicGuestRegistrationResponseDto {
   @ApiProperty({ example: '2026-08-14', format: 'date' })
   bookingCheckOut!: string;
 
-  @ApiProperty({ example: GuestRegistrationStatus.Pending })
+  @ApiProperty({
+    enum: GuestRegistrationStatus,
+    enumName: 'GuestRegistrationStatus',
+    example: GuestRegistrationStatus.Pending,
+  })
   status!: GuestRegistrationStatus;
 
   @ApiPropertyOptional({ type: GuestDetailsResponseDto })
@@ -74,7 +78,11 @@ export class GuestRegistrationResponseDto {
   @ApiProperty({ example: '507f1f77bcf86cd799439015' })
   id!: string;
 
-  @ApiProperty({ example: GuestRegistrationStatus.Submitted })
+  @ApiProperty({
+    enum: GuestRegistrationStatus,
+    enumName: 'GuestRegistrationStatus',
+    example: GuestRegistrationStatus.Submitted,
+  })
   status!: GuestRegistrationStatus;
 
   @ApiPropertyOptional({ type: GuestDetailsResponseDto })

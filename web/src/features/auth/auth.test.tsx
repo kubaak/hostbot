@@ -101,23 +101,29 @@ describe('host authentication', () => {
     );
   });
 
-  it('signs out to a plain signin page and drops private data', async () => {
-    mockApi({
-      'GET /auth/me': () => json(testHost),
-      'GET /bookings': () => json([]),
-      'POST /auth/signout': () => ({ status: 204 }),
-    });
-    const { user, router, queryClient } = renderApp('/app/bookings');
+  it.each([false, true])(
+    'signs out to a plain signin page and drops private data (StrictMode: %s)',
+    async (strict) => {
+      mockApi({
+        'GET /auth/me': () => json(testHost),
+        'GET /bookings': () => json([]),
+        'POST /auth/signout': () => ({ status: 204 }),
+      });
+      const { user, router, queryClient } = renderApp('/app/bookings', {
+        strict,
+      });
 
-    await screen.findByText('No bookings yet');
-    await user.click(screen.getByRole('button', { name: 'Sign out' }));
+      await screen.findByText('No bookings yet');
+      await user.click(screen.getByRole('button', { name: 'Sign out' }));
 
-    await screen.findByRole('heading', { name: 'Sign in' });
-    expect(router.state.location.search).toBe('');
-    expect(queryClient.getQueryCache().findAll({ queryKey: ['host'] })).toEqual(
-      [],
-    );
-  });
+      await screen.findByRole('heading', { name: 'Sign in' });
+      expect(router.state.location.search).toBe('');
+      expect(queryClient.getQueryData(['host-session'])).toBeNull();
+      expect(
+        queryClient.getQueryCache().findAll({ queryKey: ['host'] }),
+      ).toEqual([]);
+    },
+  );
 });
 
 describe('host signup', () => {

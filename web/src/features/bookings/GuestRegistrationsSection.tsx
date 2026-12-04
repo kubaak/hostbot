@@ -4,13 +4,13 @@ import { isApiError } from '@/api/errors';
 import type { BookingDetail, GuestRegistration } from '@/api/types';
 import { Alert } from '@/components/ui/alert';
 import { ConfirmAction } from '@/components/ui/confirm-action';
-import { cn } from '@/lib/cn';
+import { GuestStatusBadge } from '@/components/GuestStatusBadge';
+import { TokenLinkPanel } from '@/components/TokenLinkPanel';
 import { strings } from '@/locales';
 import { guestName } from './booking-form';
 import { useGenerateGuestToken, useRevokeGuestAccess } from './api';
-import { describeAccessError } from './access-errors';
+import { describeAccessError } from '@/api/access-errors';
 import { IssueLinkError } from './LinkUnavailableAlert';
-import { TokenLinkPanel } from './TokenLinkPanel';
 
 function formatDateTime(value: string): string {
   const date = new Date(value);
@@ -21,25 +21,6 @@ function formatDateTime(value: string): string {
         dateStyle: 'medium',
         timeStyle: 'short',
       }).format(date);
-}
-
-export function GuestStatusBadge({
-  status,
-}: {
-  status: GuestRegistration['status'];
-}) {
-  return (
-    <span
-      className={cn(
-        'inline-flex rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset',
-        status === 'submitted'
-          ? 'bg-primary-subtle text-teal-900 ring-teal-200'
-          : 'bg-stone-100 text-stone-700 ring-stone-200',
-      )}
-    >
-      {strings.bookings.guests.status[status]}
-    </span>
-  );
 }
 
 export function GuestRegistrationsSection({

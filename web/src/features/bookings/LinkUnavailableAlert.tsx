@@ -1,7 +1,7 @@
 import { isApiError } from '@/api/errors';
 import { Alert } from '@/components/ui/alert';
 import { strings } from '@/locales';
-import { describeAccessError } from './access-errors';
+import { describeAccessError } from '@/api/access-errors';
 
 /**
  * Failure of a link-issuing call. The API answers 404 when the booking is

@@ -30,7 +30,6 @@ export class BookingMapper {
   toBookingResponse(booking: BookingDocument): BookingResponseDto {
     return Object.assign(new BookingResponseDto(), {
       id: booking._id.toString(),
-      hostId: booking.hostId.toString(),
       accommodationId: booking.accommodationId.toString(),
       accommodationName: booking.accommodationName,
       externalReference: booking.externalReference,
@@ -48,7 +47,6 @@ export class BookingMapper {
   toBookingDetailResponse(booking: BookingDocument): BookingDetailResponseDto {
     return Object.assign(new BookingDetailResponseDto(), {
       id: booking._id.toString(),
-      hostId: booking.hostId.toString(),
       accommodationId: booking.accommodationId.toString(),
       accommodationName: booking.accommodationName,
       externalReference: booking.externalReference,

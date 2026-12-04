@@ -22,6 +22,9 @@ npm run web:dev                       # SPA on 5173, proxies /api to 3000; start
 npm run web:build                     # tsc -b + vite build to web/dist
 npm run web:lint                      # ESLint for web/ (no --fix)
 npm run web:test                      # Vitest + React Testing Library; no API needed
+
+npm run contracts:generate            # nest build, write openapi.json, regenerate web/src/api/schema.gen.ts
+npm run contracts:check               # same, then fail if either generated file differs from git
 ```
 
 `web/` is an npm workspace, so the root `npm install` covers both. Backend ESLint ignores `web/**`, and the backend `tsconfig.json` only includes `src` and `test`.
@@ -41,7 +44,7 @@ E2E details:
 
 Feature modules live in `src/`: `auth`, `hosts`, `accommodations`, `bookings`. `common` holds shared utilities and validators; `config` holds env validation. Almost all domain logic is in `bookings`.
 
-**Global app setup.** `configureApplication()` in `src/app.setup.ts` sets the `api` prefix, cookie parser, and `ValidationPipe`. E2E tests call it directly, so request-handling setup they should exercise belongs there. Helmet and Swagger are configured only in `bootstrap()` in `src/main.ts`, which starts the server on import, so don't import that file from tests. The pipe uses `whitelist` and `forbidNonWhitelisted`, so a DTO property without a validation decorator is rejected with a 400.
+**Global app setup.** `configureApplication()` in `src/app.setup.ts` sets the `api` prefix, cookie parser, and `ValidationPipe`. E2E tests call it directly, so request-handling setup they should exercise belongs there. Helmet and Swagger UI are configured only in `bootstrap()` in `src/main.ts`, which starts the server on import, so don't import that file from tests. The document itself is built by `buildOpenApiDocument()` in `src/openapi/openapi.config.ts`, shared with `src/openapi/generate-openapi.ts`, which creates the app in preview mode (no providers, no database). The `@nestjs/swagger` CLI plugin (`nest-cli.json`) infers DTO properties and controller return types, but only in `nest build`, not ts-node or ts-jest, so the generator runs from `dist/`. Controller methods need an explicit `Promise<SomeDto>` return type for a response schema. The pipe uses `whitelist` and `forbidNonWhitelisted`, so a DTO property without a validation decorator is rejected with a 400.
 
 **Booking aggregate.** Guest registrations are embedded in the booking document, which is why transactions aren't needed. A booking snapshots the accommodation name and time zone, so later accommodation edits don't affect existing bookings. `checkIn` and `checkOut` are `YYYY-MM-DD` strings. Accommodations are soft-deleted through `isActive`.
 
@@ -77,7 +80,7 @@ Public tokens are returned once when generated, then exchanged through `POST /ap
 - Private host query keys are `['host', hostId, ...]` (get the ID from `useCurrentHost()`), and the session lives under `host-session`. A 401 from a `host` query, or from a mutation with `meta: { hostId }`, doesn't sign out directly: if that host ID is still the current session, it rechecks `/auth/me`, because someone may have signed in again since the request was sent. If nobody is signed in, the session fetch drops all host data and `HostLayout` redirects to signin. A late 401 sent as an earlier host just drops that host's cache. `endHostSession` is for explicit signout. Don't set that meta on signin, where a 401 means wrong credentials. `HostLayout` shows its error state only before any session has loaded, so a failed background recheck keeps the page and its draft.
 - Another tab can switch the shared cookie to a different host. Each session fetch drops cached data for any other host ID, signin and signout broadcast on a `BroadcastChannel` so other tabs recheck, and `HostLayout` keys the page outlet by host ID, so a draft typed as one host is discarded rather than submitted as the next one.
 - Queries retry only network and 5xx errors, never 429.
-- Types in `src/api/types.ts` are hand-written mirrors of the DTOs until OpenAPI generation (plan Phase 1). Don't import backend DTO classes.
+- API types come from the OpenAPI document. `src/api/schema.gen.ts` is generated from the checked-in `openapi.json`; `src/api/types.ts` aliases its schemas to short names, plus a few frontend-only narrowings (`GuestInput`, `GuestSaveBody`). After changing a DTO or controller return type, run `npm run contracts:generate` and commit both files. Don't edit the generated files or import backend DTO classes.
 - UI text lives in `src/locales/en.ts`.
 - Public links (`/guest#token=…`, `/coordinator#token=…`) are captured in `main.tsx` before the router starts, via `createInvitationStore` in `src/lib/public-invitation.ts`, which removes the fragment and keeps the token in memory only. The bare route exchanges it and replaces navigation with the identity-scoped route (`/guest/:guestId`, `/coordinator/:bookingId`); a context whose ID differs from the route is treated as unavailable.
 - Coordinator data lives under `['coordinator', bookingId]` (no personal data, so it uses the query cache; guest data stays in component state). A 404 from a coordinator write refetches the booking first: only if that read fails too does the page show the unavailable notice.
@@ -97,4 +100,4 @@ Public tokens are returned once when generated, then exchanged through `POST /ap
 
 - CORS is commented out in `main.ts`. `FRONTEND_ORIGIN` is still required by env validation, and `PUBLIC_WEB_URL` is validated but currently unused.
 - `autoIndex` is off in production, so index changes need a separate rollout there.
-- `docs/spa-ui-plan.md` is the SPA plan. Built so far: the Phase 2 foundation (host auth, the bookings list, and accommodation list and create), booking create and detail, guest registration (the public `/guest/:guestId?` page and the host guest editor), and the coordinator pages (`/coordinator/:bookingId?`). Most Phase 1 API changes don't exist yet, so don't treat the rest of the plan as current behavior.
+- `docs/spa-ui-plan.md` is the SPA plan. Built so far: the Phase 2 foundation (host auth, the bookings list, and accommodation list and create), accommodation edit and delete (`/app/accommodations/:accommodationId`), booking create and detail, guest registration (the public `/guest/:guestId?` page and the host guest editor), and the coordinator pages (`/coordinator/:bookingId?`). Most Phase 1 API changes don't exist yet, so don't treat the rest of the plan as current behavior.

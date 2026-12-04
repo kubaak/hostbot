@@ -24,7 +24,11 @@
     "web:dev": "npm run dev -w web",
     "web:build": "npm run build -w web",
     "web:lint": "npm run lint -w web",
-    "web:test": "npm run test -w web"
+    "web:test": "npm run test -w web",
+    "web:types": "npm run types -w web",
+    "openapi:generate": "nest build && node dist/openapi/generate-openapi.js",
+    "contracts:generate": "npm run openapi:generate && npm run web:types",
+    "contracts:check": "npm run contracts:generate && git diff --exit-code -- openapi.json web/src/api/schema.gen.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

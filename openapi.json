@@ -1,0 +1,2035 @@
+{
+  "components": {
+    "schemas": {
+      "AccommodationResponseDto": {
+        "properties": {
+          "address": {
+            "example": "Main Street 10, Prague",
+            "type": "string"
+          },
+          "createdAt": {
+            "example": "2026-07-14T15:00:00.000Z",
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "example": "507f1f77bcf86cd799439011",
+            "type": "string"
+          },
+          "isActive": {
+            "example": true,
+            "type": "boolean"
+          },
+          "name": {
+            "example": "Apartments XYZ",
+            "type": "string"
+          },
+          "timeZone": {
+            "example": "Europe/Prague",
+            "type": "string"
+          },
+          "ubyportConfig": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UbyportConfigResponseDto"
+              }
+            ],
+            "description": "UbyPort integration configuration"
+          },
+          "updatedAt": {
+            "example": "2026-07-14T15:00:00.000Z",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "timeZone",
+          "isActive",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "BookingDetailResponseDto": {
+        "properties": {
+          "accommodationId": {
+            "example": "507f1f77bcf86cd799439012",
+            "type": "string"
+          },
+          "accommodationName": {
+            "description": "Snapshot taken when the booking was created",
+            "example": "Apartment Plzeň",
+            "type": "string"
+          },
+          "checkIn": {
+            "example": "2026-08-10",
+            "format": "date",
+            "type": "string"
+          },
+          "checkOut": {
+            "example": "2026-08-14",
+            "format": "date",
+            "type": "string"
+          },
+          "createdAt": {
+            "example": "2026-07-01T09:00:00.000Z",
+            "format": "date-time",
+            "type": "string"
+          },
+          "externalReference": {
+            "example": "BOOKING-2026-001",
+            "type": "string"
+          },
+          "guestCount": {
+            "example": 3,
+            "type": "number"
+          },
+          "guestRegistrations": {
+            "items": {
+              "$ref": "#/components/schemas/GuestRegistrationResponseDto"
+            },
+            "type": "array"
+          },
+          "id": {
+            "example": "507f1f77bcf86cd799439013",
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BookingStatus"
+              }
+            ]
+          },
+          "submittedGuestCount": {
+            "example": 2,
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "accommodationId",
+          "accommodationName",
+          "checkIn",
+          "checkOut",
+          "status",
+          "guestCount",
+          "createdAt",
+          "submittedGuestCount",
+          "guestRegistrations"
+        ],
+        "type": "object"
+      },
+      "BookingResponseDto": {
+        "properties": {
+          "accommodationId": {
+            "example": "507f1f77bcf86cd799439012",
+            "type": "string"
+          },
+          "accommodationName": {
+            "description": "Snapshot taken when the booking was created",
+            "example": "Apartment Plzeň",
+            "type": "string"
+          },
+          "checkIn": {
+            "example": "2026-08-10",
+            "format": "date",
+            "type": "string"
+          },
+          "checkOut": {
+            "example": "2026-08-14",
+            "format": "date",
+            "type": "string"
+          },
+          "createdAt": {
+            "example": "2026-07-01T09:00:00.000Z",
+            "format": "date-time",
+            "type": "string"
+          },
+          "externalReference": {
+            "example": "BOOKING-2026-001",
+            "type": "string"
+          },
+          "guestCount": {
+            "example": 3,
+            "type": "number"
+          },
+          "id": {
+            "example": "507f1f77bcf86cd799439013",
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BookingStatus"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "accommodationId",
+          "accommodationName",
+          "checkIn",
+          "checkOut",
+          "status",
+          "guestCount",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "BookingStatus": {
+        "enum": [
+          "open",
+          "completed",
+          "cancelled"
+        ],
+        "type": "string"
+      },
+      "CoordinatorBookingResponseDto": {
+        "properties": {
+          "accommodationName": {
+            "example": "Apartment Plzeň",
+            "type": "string"
+          },
+          "bookingId": {
+            "description": "Lets the client check that the cookie still belongs to the booking it shows",
+            "example": "507f1f77bcf86cd799439011",
+            "type": "string"
+          },
+          "checkIn": {
+            "example": "2026-08-10",
+            "format": "date",
+            "type": "string"
+          },
+          "checkOut": {
+            "example": "2026-08-14",
+            "format": "date",
+            "type": "string"
+          },
+          "guestCount": {
+            "example": 3,
+            "type": "number"
+          },
+          "guestRegistrations": {
+            "items": {
+              "$ref": "#/components/schemas/CoordinatorGuestSlotResponseDto"
+            },
+            "type": "array"
+          },
+          "submittedGuestCount": {
+            "example": 2,
+            "type": "number"
+          }
+        },
+        "required": [
+          "bookingId",
+          "accommodationName",
+          "checkIn",
+          "checkOut",
+          "guestCount",
+          "submittedGuestCount",
+          "guestRegistrations"
+        ],
+        "type": "object"
+      },
+      "CoordinatorGuestSlotResponseDto": {
+        "properties": {
+          "hasActiveLink": {
+            "description": "Whether this guest slot has an active access link",
+            "example": true,
+            "type": "boolean"
+          },
+          "id": {
+            "example": "507f1f77bcf86cd799439015",
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuestRegistrationStatus"
+              }
+            ],
+            "example": "pending"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "hasActiveLink"
+        ],
+        "type": "object"
+      },
+      "CoordinatorSessionResponseDto": {
+        "properties": {
+          "bookingId": {
+            "description": "The booking this coordinator session gives access to",
+            "example": "507f1f77bcf86cd799439011",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bookingId"
+        ],
+        "type": "object"
+      },
+      "CreateAccommodationDto": {
+        "properties": {
+          "address": {
+            "description": "Address of the accommodation",
+            "example": "Main Street 10, Prague",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "name": {
+            "description": "Name of the accommodation",
+            "example": "Apartments XYZ",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "timeZone": {
+            "description": "Timezone of the accommodation (IANA timezone string)",
+            "example": "Europe/Prague",
+            "type": "string"
+          },
+          "ubyportConfig": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UbyportConfigDto"
+              }
+            ],
+            "description": "UbyPort integration configuration"
+          }
+        },
+        "required": [
+          "name",
+          "timeZone"
+        ],
+        "type": "object"
+      },
+      "CreateBookingDto": {
+        "properties": {
+          "checkIn": {
+            "description": "Check-in date in YYYY-MM-DD format",
+            "example": "2026-08-10",
+            "type": "string"
+          },
+          "checkOut": {
+            "description": "Check-out date in YYYY-MM-DD format",
+            "example": "2026-08-14",
+            "type": "string"
+          },
+          "externalReference": {
+            "description": "External reference for the booking",
+            "example": "BOOKING-2026-001",
+            "type": "string"
+          },
+          "guestCount": {
+            "description": "Number of guest registration slots to create",
+            "example": 3,
+            "maximum": 50,
+            "minimum": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "checkIn",
+          "checkOut",
+          "guestCount"
+        ],
+        "type": "object"
+      },
+      "CreateBookingResponseDto": {
+        "properties": {
+          "accommodationId": {
+            "example": "507f1f77bcf86cd799439012",
+            "type": "string"
+          },
+          "accommodationName": {
+            "description": "Snapshot taken when the booking was created",
+            "example": "Apartment Plzeň",
+            "type": "string"
+          },
+          "checkIn": {
+            "example": "2026-08-10",
+            "format": "date",
+            "type": "string"
+          },
+          "checkOut": {
+            "example": "2026-08-14",
+            "format": "date",
+            "type": "string"
+          },
+          "coordinatorToken": {
+            "description": "Returned only once, when the booking is created",
+            "type": "string"
+          },
+          "createdAt": {
+            "example": "2026-07-01T09:00:00.000Z",
+            "format": "date-time",
+            "type": "string"
+          },
+          "externalReference": {
+            "example": "BOOKING-2026-001",
+            "type": "string"
+          },
+          "guestCount": {
+            "example": 3,
+            "type": "number"
+          },
+          "id": {
+            "example": "507f1f77bcf86cd799439013",
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BookingStatus"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "accommodationId",
+          "accommodationName",
+          "checkIn",
+          "checkOut",
+          "status",
+          "guestCount",
+          "createdAt",
+          "coordinatorToken"
+        ],
+        "type": "object"
+      },
+      "GuestDetailsResponseDto": {
+        "properties": {
+          "citizenshipCode": {
+            "example": "USA",
+            "type": "string"
+          },
+          "dateOfBirth": {
+            "example": "1988-05-12",
+            "format": "date",
+            "type": "string"
+          },
+          "documentNumber": {
+            "example": "123456789",
+            "type": "string"
+          },
+          "givenNames": {
+            "example": "John Michael",
+            "type": "string"
+          },
+          "hasPermanentResidenceInCzechRepublic": {
+            "example": false,
+            "type": "boolean"
+          },
+          "isBusinessStay": {
+            "example": false,
+            "type": "boolean"
+          },
+          "permanentHomeAddress": {
+            "example": "123 Main Street, Boston, USA",
+            "type": "string"
+          },
+          "purposeCode": {
+            "example": "10",
+            "type": "string"
+          },
+          "surname": {
+            "example": "Smith",
+            "type": "string"
+          },
+          "visaNumber": {
+            "example": "V12345678",
+            "type": "string"
+          }
+        },
+        "required": [
+          "surname",
+          "givenNames",
+          "dateOfBirth",
+          "citizenshipCode",
+          "purposeCode",
+          "hasPermanentResidenceInCzechRepublic",
+          "isBusinessStay"
+        ],
+        "type": "object"
+      },
+      "GuestDto": {
+        "properties": {
+          "citizenshipCode": {
+            "description": "Citizenship country code (3 uppercase letters)",
+            "example": "USA",
+            "maxLength": 3,
+            "minLength": 3,
+            "pattern": "^[A-Z]{3}$",
+            "type": "string"
+          },
+          "dateOfBirth": {
+            "description": "Date of birth in YYYY-MM-DD format",
+            "example": "1988-05-12",
+            "type": "string"
+          },
+          "documentNumber": {
+            "description": "Passport or ID document number",
+            "example": "123456789",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "expectedUpdatedAt": {
+            "description": "Precondition: the registration updatedAt the draft was based on, or null if it was never saved. A mismatch is rejected with 409. Omit to skip the check.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "givenNames": {
+            "description": "Guest given names",
+            "example": "John Michael",
+            "maxLength": 150,
+            "type": "string"
+          },
+          "hasPermanentResidenceInCzechRepublic": {
+            "description": "Has permanent residence in Czech Republic",
+            "example": false,
+            "type": "boolean"
+          },
+          "isBusinessStay": {
+            "description": "Is this a business stay",
+            "example": false,
+            "type": "boolean"
+          },
+          "permanentHomeAddress": {
+            "description": "Permanent home address",
+            "example": "123 Main Street, Boston, USA",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "purposeCode": {
+            "description": "Purpose code (2 digits)",
+            "example": "10",
+            "maxLength": 2,
+            "minLength": 2,
+            "pattern": "^\\d{2}$",
+            "type": "string"
+          },
+          "surname": {
+            "description": "Guest surname",
+            "example": "Smith",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "visaNumber": {
+            "description": "Visa number if applicable",
+            "example": null,
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "required": [
+          "surname",
+          "givenNames",
+          "dateOfBirth",
+          "citizenshipCode",
+          "purposeCode",
+          "documentNumber",
+          "permanentHomeAddress",
+          "hasPermanentResidenceInCzechRepublic",
+          "isBusinessStay"
+        ],
+        "type": "object"
+      },
+      "GuestRegistrationResponseDto": {
+        "properties": {
+          "details": {
+            "$ref": "#/components/schemas/GuestDetailsResponseDto"
+          },
+          "id": {
+            "example": "507f1f77bcf86cd799439015",
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuestRegistrationStatus"
+              }
+            ],
+            "example": "submitted"
+          },
+          "submittedAt": {
+            "example": "2026-07-15T10:30:00.000Z",
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "example": "2026-07-15T14:00:00.000Z",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "type": "object"
+      },
+      "GuestRegistrationStatus": {
+        "enum": [
+          "pending",
+          "submitted"
+        ],
+        "type": "string"
+      },
+      "GuestSessionResponseDto": {
+        "properties": {
+          "guestId": {
+            "example": "507f1f77bcf86cd799439015",
+            "type": "string"
+          }
+        },
+        "required": [
+          "guestId"
+        ],
+        "type": "object"
+      },
+      "HostResponseDto": {
+        "properties": {
+          "createdAt": {
+            "example": "2026-07-15T12:00:00.000Z",
+            "format": "date-time",
+            "type": "string"
+          },
+          "displayName": {
+            "example": "Apartments XYZ",
+            "type": "string"
+          },
+          "email": {
+            "example": "host@example.com",
+            "type": "string"
+          },
+          "id": {
+            "example": "6877bc22d42d9bdc133e78a1",
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "email",
+          "isActive",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "PublicGuestRegistrationResponseDto": {
+        "properties": {
+          "accommodationName": {
+            "example": "Apartment Plzeň",
+            "type": "string"
+          },
+          "bookingCheckIn": {
+            "example": "2026-08-10",
+            "format": "date",
+            "type": "string"
+          },
+          "bookingCheckOut": {
+            "example": "2026-08-14",
+            "format": "date",
+            "type": "string"
+          },
+          "details": {
+            "$ref": "#/components/schemas/GuestDetailsResponseDto"
+          },
+          "guestId": {
+            "example": "507f1f77bcf86cd799439015",
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuestRegistrationStatus"
+              }
+            ],
+            "example": "pending"
+          },
+          "submittedAt": {
+            "example": "2026-07-15T10:30:00.000Z",
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "example": "2026-07-15T14:00:00.000Z",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "guestId",
+          "accommodationName",
+          "bookingCheckIn",
+          "bookingCheckOut",
+          "status"
+        ],
+        "type": "object"
+      },
+      "PublicGuestSubmissionDto": {
+        "properties": {
+          "citizenshipCode": {
+            "description": "Citizenship country code (3 uppercase letters)",
+            "example": "USA",
+            "maxLength": 3,
+            "minLength": 3,
+            "pattern": "^[A-Z]{3}$",
+            "type": "string"
+          },
+          "dateOfBirth": {
+            "description": "Date of birth in YYYY-MM-DD format",
+            "example": "1988-05-12",
+            "type": "string"
+          },
+          "documentNumber": {
+            "description": "Passport or ID document number",
+            "example": "123456789",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "expectedUpdatedAt": {
+            "description": "Precondition: the registration updatedAt the draft was based on, or null if it was never saved. A mismatch is rejected with 409. Omit to skip the check.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "givenNames": {
+            "description": "Guest given names",
+            "example": "John Michael",
+            "maxLength": 150,
+            "type": "string"
+          },
+          "guestId": {
+            "description": "Registration identity from the guest context",
+            "type": "string"
+          },
+          "hasPermanentResidenceInCzechRepublic": {
+            "description": "Has permanent residence in Czech Republic",
+            "example": false,
+            "type": "boolean"
+          },
+          "isBusinessStay": {
+            "description": "Is this a business stay",
+            "example": false,
+            "type": "boolean"
+          },
+          "permanentHomeAddress": {
+            "description": "Permanent home address",
+            "example": "123 Main Street, Boston, USA",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "purposeCode": {
+            "description": "Purpose code (2 digits)",
+            "example": "10",
+            "maxLength": 2,
+            "minLength": 2,
+            "pattern": "^\\d{2}$",
+            "type": "string"
+          },
+          "surname": {
+            "description": "Guest surname",
+            "example": "Smith",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "visaNumber": {
+            "description": "Visa number if applicable",
+            "example": null,
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "required": [
+          "surname",
+          "givenNames",
+          "dateOfBirth",
+          "citizenshipCode",
+          "purposeCode",
+          "documentNumber",
+          "permanentHomeAddress",
+          "hasPermanentResidenceInCzechRepublic",
+          "isBusinessStay",
+          "guestId"
+        ],
+        "type": "object"
+      },
+      "RegenerateCoordinatorTokenResponseDto": {
+        "properties": {
+          "coordinatorToken": {
+            "description": "New coordinator bearer token - shown only once",
+            "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+            "type": "string"
+          }
+        },
+        "required": [
+          "coordinatorToken"
+        ],
+        "type": "object"
+      },
+      "RegenerateGuestTokenResponseDto": {
+        "properties": {
+          "guestToken": {
+            "description": "New guest access token - shown only once",
+            "example": "abc123xyz...",
+            "type": "string"
+          }
+        },
+        "required": [
+          "guestToken"
+        ],
+        "type": "object"
+      },
+      "RevokeAccessResponseDto": {
+        "properties": {
+          "revoked": {
+            "example": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "revoked"
+        ],
+        "type": "object"
+      },
+      "SignInDto": {
+        "properties": {
+          "email": {
+            "description": "Email address",
+            "example": "host@example.com",
+            "format": "email",
+            "type": "string"
+          },
+          "password": {
+            "description": "Password",
+            "example": "SecurePassword123!",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "type": "object"
+      },
+      "SignInResponseDto": {
+        "properties": {
+          "host": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HostResponseDto"
+              }
+            ],
+            "description": "Authenticated host information"
+          }
+        },
+        "required": [
+          "host"
+        ],
+        "type": "object"
+      },
+      "SignUpDto": {
+        "properties": {
+          "displayName": {
+            "description": "Display name for the host",
+            "example": "John Doe",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "email": {
+            "description": "Email address (must be unique)",
+            "example": "host@example.com",
+            "format": "email",
+            "maxLength": 320,
+            "type": "string"
+          },
+          "password": {
+            "description": "Password (min 8 characters)",
+            "example": "SecurePassword123!",
+            "minLength": 8,
+            "type": "string"
+          }
+        },
+        "required": [
+          "email",
+          "password"
+        ],
+        "type": "object"
+      },
+      "UbyportConfigDto": {
+        "properties": {
+          "accommodationCode": {
+            "description": "UbyPort accommodation code",
+            "example": "ABC123",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "accommodationId": {
+            "description": "UbyPort accommodation identifier",
+            "example": "12345",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "email": {
+            "description": "UbyPort reporting email address",
+            "example": "reports@example.com",
+            "format": "email",
+            "maxLength": 320,
+            "type": "string"
+          }
+        },
+        "required": [
+          "accommodationId",
+          "accommodationCode",
+          "email"
+        ],
+        "type": "object"
+      },
+      "UbyportConfigResponseDto": {
+        "properties": {
+          "accommodationCode": {
+            "example": "ABC123",
+            "type": "string"
+          },
+          "accommodationId": {
+            "example": "12345",
+            "type": "string"
+          },
+          "email": {
+            "example": "reports@example.com",
+            "type": "string"
+          }
+        },
+        "required": [
+          "accommodationId",
+          "accommodationCode",
+          "email"
+        ],
+        "type": "object"
+      },
+      "UpdateAccommodationDto": {
+        "properties": {
+          "address": {
+            "description": "Address of the accommodation",
+            "example": "Main Street 10, Prague",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "name": {
+            "description": "Name of the accommodation",
+            "example": "Apartments XYZ",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "timeZone": {
+            "description": "Timezone of the accommodation (IANA timezone string)",
+            "example": "Europe/Prague",
+            "type": "string"
+          },
+          "ubyportConfig": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UbyportConfigDto"
+              }
+            ],
+            "description": "UbyPort integration configuration"
+          }
+        },
+        "type": "object"
+      },
+      "UpdateBookingDto": {
+        "properties": {
+          "checkIn": {
+            "description": "Require both booking dates whenever either one is changed.",
+            "example": "2026-08-10",
+            "format": "date",
+            "type": "string"
+          },
+          "checkOut": {
+            "example": "2026-08-15",
+            "format": "date",
+            "type": "string"
+          },
+          "externalReference": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "guestCount": {
+            "maximum": 50,
+            "minimum": 1,
+            "type": "number"
+          },
+          "guestRegistrationIds": {
+            "description": "When supplied, this is the desired set of existing registration slots.\nOmitted slots are deleted.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          }
+        },
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "cookie": {
+        "in": "cookie",
+        "name": "hostomat_host_access",
+        "type": "apiKey"
+      },
+      "public-access": {
+        "bearerFormat": "JWT",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "contact": {},
+    "description": "Guest registration, UNL export, and accommodation city-tax API",
+    "title": "Hostomat API",
+    "version": "1.0"
+  },
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/accommodations": {
+      "get": {
+        "operationId": "AccommodationsController_findAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AccommodationResponseDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "List of active accommodations"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Get all accommodations for the authenticated host",
+        "tags": [
+          "accommodations"
+        ]
+      },
+      "post": {
+        "operationId": "AccommodationsController_create",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAccommodationDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccommodationResponseDto"
+                }
+              }
+            },
+            "description": "Accommodation created successfully"
+          },
+          "400": {
+            "description": "Invalid request body"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Create a new accommodation",
+        "tags": [
+          "accommodations"
+        ]
+      }
+    },
+    "/api/accommodations/{accommodationId}/bookings": {
+      "post": {
+        "operationId": "BookingsController_createBooking",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "accommodationId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBookingDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateBookingResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Bookings"
+        ]
+      }
+    },
+    "/api/accommodations/{id}": {
+      "delete": {
+        "operationId": "AccommodationsController_remove",
+        "parameters": [
+          {
+            "description": "Accommodation ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "example": "507f1f77bcf86cd799439011",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Accommodation deleted successfully"
+          },
+          "400": {
+            "description": "Invalid accommodation ID"
+          },
+          "404": {
+            "description": "Accommodation not found"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Delete an accommodation (soft delete)",
+        "tags": [
+          "accommodations"
+        ]
+      },
+      "get": {
+        "operationId": "AccommodationsController_findOne",
+        "parameters": [
+          {
+            "description": "Accommodation ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "example": "507f1f77bcf86cd799439011",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccommodationResponseDto"
+                }
+              }
+            },
+            "description": "Accommodation details"
+          },
+          "400": {
+            "description": "Invalid accommodation ID"
+          },
+          "404": {
+            "description": "Accommodation not found"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Get an accommodation by ID",
+        "tags": [
+          "accommodations"
+        ]
+      },
+      "patch": {
+        "operationId": "AccommodationsController_update",
+        "parameters": [
+          {
+            "description": "Accommodation ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "example": "507f1f77bcf86cd799439011",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAccommodationDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccommodationResponseDto"
+                }
+              }
+            },
+            "description": "Accommodation updated successfully"
+          },
+          "400": {
+            "description": "Invalid request body or accommodation ID"
+          },
+          "404": {
+            "description": "Accommodation not found"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Update an accommodation",
+        "tags": [
+          "accommodations"
+        ]
+      }
+    },
+    "/api/auth/google": {
+      "get": {
+        "operationId": "AuthController_googleStart",
+        "parameters": [
+          {
+            "description": "Same-origin relative path to open after sign-in",
+            "in": "query",
+            "name": "returnTo",
+            "required": false,
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to Google, or to /signin?error=google when Google sign-in is not configured"
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "summary": "Start Google sign-in (redirects to Google)",
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
+    "/api/auth/google/callback": {
+      "get": {
+        "operationId": "AuthController_googleCallback",
+        "parameters": [],
+        "responses": {
+          "302": {
+            "description": "Sets the session cookie and redirects to /signin/google/complete, or to /signin?error=google on any failure"
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "summary": "Google OAuth callback (redirects into the SPA)",
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "operationId": "AuthController_getCurrentHost",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostResponseDto"
+                }
+              }
+            },
+            "description": "Current host information"
+          },
+          "401": {
+            "description": "Not authenticated"
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Get current authenticated host",
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
+    "/api/auth/signin": {
+      "post": {
+        "operationId": "AuthController_signin",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignInDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInResponseDto"
+                }
+              }
+            },
+            "description": "Sign-in successful"
+          },
+          "401": {
+            "description": "Invalid email or password"
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "summary": "Sign in a host",
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
+    "/api/auth/signout": {
+      "post": {
+        "operationId": "AuthController_signout",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Sign-out successful"
+          }
+        },
+        "summary": "Sign out a host",
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
+    "/api/auth/signup": {
+      "post": {
+        "operationId": "AuthController_signup",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignUpDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HostResponseDto"
+                }
+              }
+            },
+            "description": "Host registered successfully"
+          },
+          "409": {
+            "description": "A host with this email already exists"
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "summary": "Register a new host",
+        "tags": [
+          "authentication"
+        ]
+      }
+    },
+    "/api/bookings": {
+      "get": {
+        "operationId": "BookingsController_listBookings",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BookingResponseDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Bookings"
+        ]
+      }
+    },
+    "/api/bookings/{bookingId}": {
+      "get": {
+        "operationId": "BookingsController_getBooking",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingDetailResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Bookings"
+        ]
+      },
+      "patch": {
+        "operationId": "BookingsController_updateBooking",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBookingDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingDetailResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Bookings"
+        ]
+      }
+    },
+    "/api/bookings/{bookingId}/coordinator-access": {
+      "delete": {
+        "operationId": "BookingsController_revokeCoordinatorAccess",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeAccessResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Bookings"
+        ]
+      }
+    },
+    "/api/bookings/{bookingId}/guests/{guestId}": {
+      "get": {
+        "operationId": "BookingsController_getGuestRegistration",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "guestId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestRegistrationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Bookings"
+        ]
+      },
+      "put": {
+        "operationId": "BookingsController_updateGuestRegistration",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "guestId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestRegistrationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Bookings"
+        ]
+      }
+    },
+    "/api/bookings/{bookingId}/guests/{guestId}/access": {
+      "delete": {
+        "operationId": "BookingsController_revokeGuestAccess",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "guestId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeAccessResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Bookings"
+        ]
+      }
+    },
+    "/api/bookings/{bookingId}/guests/{guestId}/token": {
+      "post": {
+        "operationId": "BookingsController_generateGuestToken",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "guestId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegenerateGuestTokenResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Bookings"
+        ]
+      }
+    },
+    "/api/bookings/{bookingId}/regenerate-coordinator-token": {
+      "post": {
+        "operationId": "BookingsController_regenerateCoordinatorToken",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegenerateCoordinatorTokenResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Bookings"
+        ]
+      }
+    },
+    "/api/public/coordinator/booking": {
+      "get": {
+        "operationId": "PublicBookingsController_getCoordinatorBooking",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinatorBookingResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "summary": "Coordinator cookie required.",
+        "tags": [
+          "PublicBookings"
+        ]
+      }
+    },
+    "/api/public/coordinator/guests/{guestId}/access": {
+      "delete": {
+        "operationId": "PublicBookingsController_revokeGuestAccess",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guestId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeAccessResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "tags": [
+          "PublicBookings"
+        ]
+      }
+    },
+    "/api/public/coordinator/guests/{guestId}/token": {
+      "post": {
+        "operationId": "PublicBookingsController_generateGuestToken",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guestId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegenerateGuestTokenResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "summary": "Every call creates a new token and invalidates the previous guest link.",
+        "tags": [
+          "PublicBookings"
+        ]
+      }
+    },
+    "/api/public/guest-registration": {
+      "get": {
+        "operationId": "PublicBookingsController_getGuestRegistration",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicGuestRegistrationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "summary": "Guest cookie required.",
+        "tags": [
+          "PublicBookings"
+        ]
+      },
+      "put": {
+        "operationId": "PublicBookingsController_updateGuestRegistration",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicGuestSubmissionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestRegistrationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "tags": [
+          "PublicBookings"
+        ]
+      }
+    },
+    "/api/public/sessions/coordinator": {
+      "delete": {
+        "description": "Clears the coordinator access cookie.",
+        "operationId": "PublicAccessSessionsController_clearCoordinatorSession",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Coordinator access session was cleared successfully."
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "summary": "Clear coordinator access session",
+        "tags": [
+          "Public access sessions"
+        ]
+      },
+      "post": {
+        "description": "Validates a coordinator bearer token and stores it in an HttpOnly access cookie.",
+        "operationId": "PublicAccessSessionsController_createCoordinatorSession",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CoordinatorSessionResponseDto"
+                }
+              }
+            },
+            "description": "Coordinator access session was created successfully."
+          },
+          "401": {
+            "description": "The Authorization header is missing or malformed."
+          },
+          "404": {
+            "description": "The coordinator access token is invalid, expired, or revoked, or the booking is closed."
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "security": [
+          {
+            "public-access": []
+          }
+        ],
+        "summary": "Create coordinator access session",
+        "tags": [
+          "Public access sessions"
+        ]
+      }
+    },
+    "/api/public/sessions/guest": {
+      "delete": {
+        "description": "Clears the guest access cookie.",
+        "operationId": "PublicAccessSessionsController_clearGuestSession",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Guest access session was cleared successfully."
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "summary": "Clear guest access session",
+        "tags": [
+          "Public access sessions"
+        ]
+      },
+      "post": {
+        "description": "Validates a guest bearer token and stores it in an HttpOnly access cookie.",
+        "operationId": "PublicAccessSessionsController_createGuestSession",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestSessionResponseDto"
+                }
+              }
+            },
+            "description": "Guest access session was created successfully."
+          },
+          "401": {
+            "description": "The Authorization header is missing or malformed."
+          },
+          "404": {
+            "description": "The guest access token is invalid, expired, or revoked, or the booking is closed."
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "security": [
+          {
+            "public-access": []
+          }
+        ],
+        "summary": "Create guest access session",
+        "tags": [
+          "Public access sessions"
+        ]
+      }
+    }
+  },
+  "servers": [],
+  "tags": []
+}

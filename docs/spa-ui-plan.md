@@ -1,6 +1,6 @@
 # Hostomat SPA implementation plan
 
-Status: in progress. The SPA foundation, host authentication, accommodation list/create, booking list/create/edit and access controls, and shared host/public guest registration are implemented in `web/`. Guest token exchange, identity-scoped restoration, submission/correction, and session clearing are implemented. Coordinator pages (token exchange, booking-scoped route, progress, guest-link generation/replacement/revocation, refresh on focus, session clearing) are implemented. Accommodation settings, remaining API readiness work, and release verification remain planned.
+Status: in progress. The SPA foundation, host authentication, accommodation list/create/edit/delete, booking list/create/edit and access controls, and shared host/public guest registration are implemented in `web/`. Guest token exchange, identity-scoped restoration, submission/correction, and session clearing are implemented. Coordinator pages (token exchange, booking-scoped route, progress, guest-link generation/replacement/revocation, refresh on focus, session clearing) are implemented. Remaining API readiness work and release verification remain planned.
 
 ## 1. Product scope
 
@@ -27,7 +27,7 @@ Working assumptions: React is acceptable, the SPA lives in this repository, and 
 - **TanStack Query** for API reads, invalidation, and request state. Keep form state local; a global state store is unnecessary initially.
 - **React Hook Form + Zod** for accessible form validation. Match API rules; the server remains authoritative.
 - **Tailwind CSS + a small set of shadcn/ui components** for consistent inputs, dialogs, tables, and alerts. Use semantic HTML and avoid unnecessary component dependencies.
-- **A small fetch wrapper** for credentials, JSON/204 handling, normalized errors, and request cancellation. Generate API types from OpenAPI once the missing schemas are fixed; do not import NestJS DTO classes into the browser bundle.
+- **A small fetch wrapper** for credentials, JSON/204 handling, normalized errors, and request cancellation. API types are generated from the checked-in OpenAPI document (`npm run contracts:generate`); do not import NestJS DTO classes into the browser bundle.
 - **Vitest + React Testing Library** for behavior tests, **Playwright** for browser workflows, and **axe** for automated accessibility checks.
 
 Proposed structure:
@@ -124,7 +124,7 @@ These changes are planned dependencies unless noted as implemented. The Phase co
 
 | Phase | Priority                       | Gap in the current implementation                                                                                                                                                                                                                                   | Planned resolution                                                                                                                                                                                                     |
 | ----- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | Before generated client        | Booking controllers and several DTOs lack explicit Swagger response/property schemas. Responses also carry undeclared fields: `BookingMapper.toBookingResponse` and `toBookingDetailResponse` add `hostId`, which `BookingResponseDto` does not declare             | Add complete request/response/error metadata; remove `hostId` from host booking responses (or declare it deliberately); verify generated types against actual responses                                                |
+| 1     | Before generated client        | Implemented: the Swagger CLI plugin and explicit booking response schemas give every route a response schema, `hostId` is no longer sent in host booking responses, and `openapi.json` plus `web/src/api/schema.gen.ts` are generated and checked in | Optionally validate real e2e responses against the generated schema |
 | 1     | Before coordinator pages       | Implemented: coordinator exchange and context both return `bookingId`                                                                                                                                                                                               | —                                                                                                                                                                                                                      |
 | 1     | Before access controls         | Host detail responses omit active-link state and access expiry; public responses omit exact expiry/time zone                                                                                                                                                        | Return safe access status, `expiresAt`, and booking snapshot time zone where needed, without hashes/raw tokens; keep host/coordinator/guest response boundaries                                                        |
 | 1     | Remaining input contracts      | Guest text validation and optional updatedAt metadata are aligned. CreateBookingDto externalReference still lacks the schema MaxLength(100)/Trim validation                                                                                                         | Align booking creation reference validation; retain optional legacy guest response fields                                                                                                                              |
@@ -162,7 +162,7 @@ Normalize API validation failures, host 401s, public access errors, 409 conflict
 
 ### Phase 1 — Contracts and interaction design
 
-- Resolve the Phase 1 API gaps in §6, document exact error behavior, and generate a checked-in OpenAPI type contract.
+- Resolve the Phase 1 API gaps in §6 and document exact error behavior. The checked-in OpenAPI type contract is implemented.
 - Sketch the booking detail, share dialog, coordinator slots, and guest form at desktop/mobile widths.
 - Specify empty, invalid-link, session-expired, conflict, submitted, and correction states alongside the main screens.
 

@@ -4,6 +4,8 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import { ConfigKey } from './config/config-key.constants';
 
+export const API_PREFIX = 'api';
+
 /**
  * Request-handling setup shared by the running server and e2e tests.
  * Importing this file has no side effects, unlike main.ts.
@@ -17,7 +19,7 @@ export function configureApplication(app: NestExpressApplication): void {
     app.set('trust proxy', trustProxyHops);
   }
 
-  app.setGlobalPrefix('api');
+  app.setGlobalPrefix(API_PREFIX);
   app.use(cookieParser());
 
   app.useGlobalPipes(

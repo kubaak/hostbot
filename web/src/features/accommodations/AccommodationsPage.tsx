@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router';
+import type { Accommodation } from '@/api/types';
 import { Alert } from '@/components/ui/alert';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { PageHeader } from '@/components/ui/page-header';
@@ -7,9 +8,10 @@ import { useDocumentTitle } from '@/lib/use-document-title';
 import { strings } from '@/locales';
 import { useAccommodations } from './api';
 
-/** Set by the create page so this page can confirm the new accommodation. */
+/** Set by the create and detail pages so this page can confirm the change. */
 export interface AccommodationsLocationState {
   createdName?: string;
+  deletedName?: string;
 }
 
 export function AccommodationsPage() {
@@ -34,6 +36,13 @@ export function AccommodationsPage() {
         <Alert
           variant="success"
           title={text.created(locationState.createdName)}
+          className="mb-4"
+        />
+      )}
+      {locationState?.deletedName && (
+        <Alert
+          variant="success"
+          title={text.deleted(locationState.deletedName)}
           className="mb-4"
         />
       )}
@@ -73,7 +82,7 @@ export function AccommodationsPage() {
                 {accommodations.data.map((accommodation) => (
                   <tr key={accommodation.id}>
                     <td className="px-4 py-3 font-medium">
-                      {accommodation.name}
+                      <AccommodationLink accommodation={accommodation} />
                     </td>
                     <td className="px-4 py-3 text-stone-700">
                       {accommodation.address ?? (
@@ -95,7 +104,9 @@ export function AccommodationsPage() {
                 key={accommodation.id}
                 className="rounded-lg border border-stone-200 bg-white p-4 shadow-sm"
               >
-                <p className="font-medium">{accommodation.name}</p>
+                <p className="font-medium">
+                  <AccommodationLink accommodation={accommodation} />
+                </p>
                 <p className="mt-1 text-sm text-stone-700">
                   {accommodation.address ?? text.noAddress}
                 </p>
@@ -108,5 +119,20 @@ export function AccommodationsPage() {
         </>
       )}
     </>
+  );
+}
+
+function AccommodationLink({
+  accommodation,
+}: {
+  accommodation: Accommodation;
+}) {
+  return (
+    <Link
+      to={`/app/accommodations/${encodeURIComponent(accommodation.id)}`}
+      className="text-primary underline-offset-2 hover:underline"
+    >
+      {accommodation.name}
+    </Link>
   );
 }

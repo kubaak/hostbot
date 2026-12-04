@@ -7,9 +7,9 @@ import {
   useRegenerateCoordinatorToken,
   useRevokeCoordinatorAccess,
 } from './api';
-import { describeAccessError } from './access-errors';
+import { describeAccessError } from '@/api/access-errors';
 import { IssueLinkError } from './LinkUnavailableAlert';
-import { TokenLinkPanel } from './TokenLinkPanel';
+import { TokenLinkPanel } from '@/components/TokenLinkPanel';
 
 export function CoordinatorAccessSection({
   bookingId,

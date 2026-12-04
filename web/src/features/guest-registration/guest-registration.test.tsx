@@ -8,7 +8,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import { createMemoryRouter } from 'react-router';
+import { createBrowserRouter, createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
@@ -22,11 +22,7 @@ import { routes } from '@/app/routes';
 import { createQueryClient } from '@/app/query-client';
 import { json, mockApi, nestError } from '@/test/mock-api';
 import { renderApp, testHost } from '@/test/render-app';
-import {
-  captureGuestInvitation,
-  clearGuestInvitation,
-  currentGuestInvitation,
-} from './guest-session';
+import { guestInvitations } from './guest-session';
 import { GuestForm } from './GuestForm';
 import { GUEST_RECHECK_INTERVAL_MS } from './GuestPage';
 import { guestSchema } from './guest-schema';
@@ -53,7 +49,7 @@ const context: PublicGuestRegistration = {
 };
 
 afterEach(() => {
-  clearGuestInvitation();
+  guestInvitations.clear();
   window.history.replaceState(null, '', '/');
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -86,9 +82,39 @@ function fill() {
 }
 
 describe('Guest registration', () => {
+  it('captures a new invitation when only the fragment changes on the unavailable page', async () => {
+    window.history.replaceState(null, '', '/guest');
+    mockApi({
+      'POST /public/sessions/guest': () => {
+        expect(window.location.hash).toBe('');
+        return json({ guestId });
+      },
+      'GET /public/guest-registration': () => json(context),
+    });
+    const router = createBrowserRouter(routes);
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    try {
+      await screen.findByText(/This registration link is unavailable/);
+
+      act(() => {
+        window.location.hash = '#token=new-invitation';
+      });
+
+      expect(await screen.findByText('River Loft')).toBeInTheDocument();
+      expect(window.location.hash).toBe('');
+      expect(window.location.pathname).toBe(`/guest/${guestId}`);
+    } finally {
+      router.dispose();
+    }
+  });
+
   it('scrubs the fragment before exchange and exchanges once under StrictMode', async () => {
     window.history.replaceState(null, '', '/guest#token=private-invitation');
-    captureGuestInvitation();
+    guestInvitations.capture();
     expect(window.location.hash).toBe('');
     const exchange = vi.fn();
     const fetchMock = vi.fn((url: string, init?: RequestInit) => {
@@ -175,7 +201,7 @@ describe('Guest registration', () => {
     'restores the exchanged identity on reload after the first context read fails with %s',
     async (failure) => {
       window.history.replaceState(null, '', '/guest#token=reload-invitation');
-      captureGuestInvitation();
+      guestInvitations.capture();
       let failed = true;
       const api = mockApi({
         'POST /public/sessions/guest': () => json({ guestId }),
@@ -193,7 +219,7 @@ describe('Guest registration', () => {
 
       const reloadPath = router.state.location.pathname;
       cleanup();
-      clearGuestInvitation();
+      guestInvitations.clear();
       failed = false;
       renderApp(reloadPath);
       expect(await screen.findByLabelText('Surname')).toHaveValue('Smith');
@@ -506,9 +532,26 @@ describe('Guest registration', () => {
     expect(screen.queryByLabelText('Surname')).not.toBeInTheDocument();
   });
 
+  it('shows the unavailable notice and drops the token when the exchange is rejected', async () => {
+    window.history.replaceState(null, '', '/guest#token=revoked');
+    guestInvitations.capture();
+    const api = mockApi({
+      'POST /public/sessions/guest': () =>
+        nestError(404, 'Registration not found'),
+    });
+    renderApp('/guest');
+
+    expect(
+      await screen.findByText(/This registration link is unavailable/),
+    ).toBeInTheDocument();
+    expect(window.location.hash).toBe('');
+    expect(guestInvitations.current()?.token ?? null).toBeNull();
+    expect(api.requests).toHaveLength(1);
+  });
+
   it('retries an exchange network failure from memory after the fragment is removed', async () => {
     window.history.replaceState(null, '', '/guest#token=retry-invitation');
-    captureGuestInvitation();
+    guestInvitations.capture();
     let exchanges = 0;
     vi.stubGlobal(
       'fetch',
@@ -560,7 +603,7 @@ describe('Guest registration', () => {
 
   it('clears the cookie after an exchange that was already pending when the session ended', async () => {
     window.history.replaceState(null, '', '/guest#token=pending-invitation');
-    captureGuestInvitation();
+    guestInvitations.capture();
     let resolveExchange!: (response: Response) => void;
     const calls: string[] = [];
     vi.stubGlobal(
@@ -816,7 +859,7 @@ describe('Guest registration', () => {
 
   it('rejects a cookie switch between invitation exchange and the first context read', async () => {
     window.history.replaceState(null, '', '/guest#token=guest-a-invitation');
-    captureGuestInvitation();
+    guestInvitations.capture();
     const requests: string[] = [];
     vi.stubGlobal(
       'fetch',
@@ -1119,7 +1162,7 @@ describe('Guest registration', () => {
 
   it('clears the invitation when the exchange resolves after the page unmounted', async () => {
     window.history.replaceState(null, '', '/guest#token=late-invitation');
-    captureGuestInvitation();
+    guestInvitations.capture();
     let resolveExchange!: (response: ReturnType<typeof json>) => void;
     mockApi({
       'POST /public/sessions/guest': () =>
@@ -1129,12 +1172,12 @@ describe('Guest registration', () => {
     });
     renderApp('/guest');
     await waitFor(() => expect(resolveExchange).toBeDefined());
-    const pending = currentGuestInvitation()?.exchange;
+    const pending = guestInvitations.current()?.exchange;
     cleanup();
     await act(async () => {
       resolveExchange(json({ guestId }));
       await pending;
     });
-    expect(currentGuestInvitation()).toBeUndefined();
+    expect(guestInvitations.current()).toBeUndefined();
   });
 });

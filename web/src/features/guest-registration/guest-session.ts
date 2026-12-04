@@ -1,11 +1,9 @@
+import type { GuestSession } from '@/api/types';
 import { createInvitationStore } from '@/lib/public-invitation';
+import { hasIdField } from '@/lib/public-context';
 
-const store = createInvitationStore<{ guestId: string }>({
+export const guestInvitations = createInvitationStore<GuestSession>({
   path: '/guest',
   exchangePath: '/public/sessions/guest',
+  isSession: hasIdField('guestId'),
 });
-
-export const captureGuestInvitation = store.capture;
-export const currentGuestInvitation = store.current;
-export const exchangeGuestInvitation = store.exchange;
-export const clearGuestInvitation = store.clear;

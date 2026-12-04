@@ -20,7 +20,7 @@ import {
   toCreateBookingRequest,
   type CreateBookingFormValues,
 } from './booking-form';
-import { TokenLinkPanel } from './TokenLinkPanel';
+import { TokenLinkPanel } from '@/components/TokenLinkPanel';
 
 export function NewBookingPage() {
   const text = strings.bookings.form;

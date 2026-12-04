@@ -1,32 +1,30 @@
-import { useEffect, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router';
+import { useEffect, useState } from 'react';
+import { useParams } from 'react-router';
 import { apiRequest } from '@/api/client';
-import { ApiError, isApiError } from '@/api/errors';
+import { ApiError, isPublicAccessLost } from '@/api/errors';
 import type {
   GuestInput,
   GuestRegistration,
   GuestSaveBody,
+  GuestSession as GuestSessionBody,
   IsoDateTime,
   PublicGuestRegistration,
 } from '@/api/types';
+import {
+  PublicAccessStatus,
+  PublicSessionPage,
+} from '@/components/PublicSessionPage';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { ErrorState, LoadingState } from '@/components/ui/states';
 import { formatStay } from '@/lib/dates';
-import { useDocumentTitle } from '@/lib/use-document-title';
-import { useNoReferrer } from '@/lib/use-no-referrer';
-import { strings } from '@/locales';
-import { GuestForm } from './GuestForm';
+import { readScopedPublicContext } from '@/lib/public-context';
 import {
-  clearGuestInvitation,
-  currentGuestInvitation,
-  exchangeGuestInvitation,
-} from './guest-session';
+  useInvitationGeneration,
+  usePublicSession,
+} from '@/lib/use-public-session';
+import { GuestForm } from './GuestForm';
+import { guestInvitations } from './guest-session';
 import { guestText as text } from './text';
-
-function unavailable(error: unknown) {
-  return isApiError(error, 'unauthorized') || isApiError(error, 'notFound');
-}
 
 /** Minimum gap between background identity checks while the form is shown. */
 export const GUEST_RECHECK_INTERVAL_MS = 30_000;
@@ -35,57 +33,66 @@ export const GUEST_RECHECK_INTERVAL_MS = 30_000;
  * Reads the registration the guest cookie authorizes. Another tab can replace
  * the cookie, so a different slot is treated as unavailable and never shown.
  */
-async function readGuestContext(guestId: string, signal?: AbortSignal) {
-  const value = await apiRequest<PublicGuestRegistration>(
+function readGuestContext(guestId: string, signal?: AbortSignal) {
+  return readScopedPublicContext<PublicGuestRegistration, 'guestId'>(
     '/public/guest-registration',
-    { signal },
+    'guestId',
+    guestId,
+    signal,
   );
-  if (value.guestId !== guestId) throw new ApiError('notFound', 404);
-  return value;
 }
+
+const routeForSession = (session: GuestSessionBody) =>
+  `/guest/${encodeURIComponent(session.guestId)}`;
 
 export function GuestPage() {
   const { guestId } = useParams();
-  // Force drafts and transient errors to be discarded on an identity change.
-  return <GuestSession key={guestId ?? 'invitation'} guestId={guestId} />;
+  const generation = useInvitationGeneration(guestInvitations);
+  // Force drafts and transient errors to be discarded on an identity change,
+  // and start over on the bare route when a new link arrives.
+  return (
+    <GuestSession
+      key={guestId ?? `invitation-${generation}`}
+      guestId={guestId}
+    />
+  );
 }
 
 function GuestSession({ guestId }: { guestId?: string }) {
-  useDocumentTitle(text.title);
-  const navigate = useNavigate();
-  const [invitation] = useState(currentGuestInvitation);
   const [context, setContext] = useState<PublicGuestRegistration | null>(null);
-  const [error, setError] = useState<unknown>(null);
+  const [loadError, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
   const [confirmed, setConfirmed] = useState(false);
-  const [ended, setEnded] = useState(false);
-  const [ending, setEnding] = useState(false);
-  const [endError, setEndError] = useState<unknown>(null);
-  const accessUnavailable = unavailable(error);
-  const heading = useRef<HTMLHeadingElement>(null);
+  const session = usePublicSession({
+    invitations: guestInvitations,
+    hasIdentity: Boolean(guestId),
+    routeFor: routeForSession,
+    sessionPath: '/public/sessions/guest',
+    // Discard personal data even if clearing the cookie fails.
+    onEnd: () => setContext(null),
+  });
+  const { ended, exchange } = session;
+  const error = guestId ? loadError : exchange.error;
+  const accessUnavailable = isPublicAccessLost(error);
+
+  /**
+   * If `cause` is lost access, drops the guest's personal data and shows the
+   * uniform notice instead of the form. Returns whether it was.
+   */
+  function loseAccess(cause: unknown) {
+    if (!isPublicAccessLost(cause)) return false;
+    setContext(null);
+    setError(cause);
+    return true;
+  }
   useEffect(() => {
-    heading.current?.focus();
-  }, [confirmed, ended, accessUnavailable]);
-  useNoReferrer();
-  useEffect(() => {
-    if (ended) return;
+    if (!guestId || ended) return;
+    const id = guestId;
     let active = true;
     const controller = new AbortController();
     async function load() {
       try {
-        if (!guestId) {
-          if (!invitation) throw new ApiError('notFound', 404);
-          const session = await exchangeGuestInvitation(invitation);
-          // Clear even if this effect was torn down meanwhile, so a later
-          // visit to /guest cannot reuse the resolved exchange.
-          clearGuestInvitation();
-          if (!active) return;
-          await navigate(`/guest/${encodeURIComponent(session.guestId)}`, {
-            replace: true,
-          });
-          return;
-        }
-        const value = await readGuestContext(guestId, controller.signal);
+        const value = await readGuestContext(id, controller.signal);
         if (!active) return;
         setContext(value);
         setConfirmed(value.status === 'submitted');
@@ -102,7 +109,7 @@ function GuestSession({ guestId }: { guestId?: string }) {
       active = false;
       controller.abort();
     };
-  }, [guestId, invitation, navigate, attempt, ended]);
+  }, [guestId, attempt, ended]);
 
   // A different tab can replace the cookie. Verify identity on return, without
   // writing refreshed details over a draft or exposing the other slot's data.
@@ -130,17 +137,12 @@ function GuestSession({ guestId }: { guestId?: string }) {
             setConfirmed(value.status === 'submitted');
           }
           setError((previous: unknown) =>
-            unavailable(previous) ? previous : null,
+            isPublicAccessLost(previous) ? previous : null,
           );
         })
         .catch((cause: unknown) => {
           if (request.signal.aborted) return;
-          if (unavailable(cause)) {
-            setContext(null);
-            setError(cause);
-          } else if (!hasContext) {
-            setError(cause);
-          }
+          if (!loseAccess(cause) && !hasContext) setError(cause);
           // With the form shown, a transient failure (network, 5xx, 429) is
           // not worth a banner; the next check or the save surfaces it.
         })
@@ -165,10 +167,7 @@ function GuestSession({ guestId }: { guestId?: string }) {
     try {
       return await readGuestContext(id);
     } catch (cause) {
-      if (unavailable(cause)) {
-        setContext(null);
-        setError(cause);
-      }
+      loseAccess(cause);
       throw cause;
     }
   }
@@ -201,104 +200,60 @@ function GuestSession({ guestId }: { guestId?: string }) {
     } catch (cause) {
       // The server answers a concurrent change with 409, so a 404 or 401 here
       // means access ended: show the notice instead of the form.
-      if (unavailable(cause)) {
-        setContext(null);
-        setError(cause);
-      }
+      loseAccess(cause);
       throw cause;
     }
   }
 
-  async function endSession() {
-    setEnding(true);
-    setEndError(null);
-    // Discard personal data immediately, including if clearing the cookie fails.
-    setContext(null);
-    setEnded(true);
-    clearGuestInvitation();
-    try {
-      // An exchange already in flight may still set a cookie. Clear it last.
-      await invitation?.exchange?.catch(() => undefined);
-      await apiRequest('/public/sessions/guest', { method: 'DELETE' });
-    } catch (cause) {
-      setEndError(cause);
-    } finally {
-      setEnding(false);
-    }
-  }
-
   return (
-    <main
-      id="main-content"
-      className="mx-auto flex min-h-screen max-w-xl flex-col gap-6 px-4 py-8"
+    <PublicSessionPage
+      text={text}
+      session={session}
+      unavailable={accessUnavailable}
+      confirmed={confirmed}
     >
-      <header>
-        <p className="text-sm text-stone-600">{strings.appName}</p>
-        <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold">
-          {text.title}
-        </h1>
-      </header>
-      {ended ? (
+      {(Boolean(error) || !context) && (
+        <PublicAccessStatus
+          text={text}
+          error={error}
+          onRetry={() => {
+            if (!guestId) {
+              exchange.retry();
+              return;
+            }
+            setError(null);
+            setAttempt((value) => value + 1);
+          }}
+        />
+      )}
+      {context && (
         <>
-          <Alert title={text.ended} />
-          {endError && (
-            <ErrorState error={endError} onRetry={() => void endSession()} />
-          )}
-        </>
-      ) : (
-        <>
-          {error &&
-            (unavailable(error) ? (
-              <Alert variant="error" title={text.unavailable} />
-            ) : (
-              <ErrorState
-                error={error}
-                onRetry={() => {
-                  setError(null);
-                  setAttempt((value) => value + 1);
-                }}
-              />
-            ))}
-          {!error && !context && <LoadingState />}
-          {context && (
+          <section aria-label={text.stay}>
+            <h2 className="font-semibold">{context.accommodationName}</h2>
+            <p>{formatStay(context.bookingCheckIn, context.bookingCheckOut)}</p>
+          </section>
+          {confirmed ? (
             <>
-              <section aria-label={text.stay}>
-                <h2 className="font-semibold">{context.accommodationName}</h2>
-                <p>
-                  {formatStay(context.bookingCheckIn, context.bookingCheckOut)}
-                </p>
-              </section>
-              {confirmed ? (
-                <>
-                  <Alert variant="success" title={text.saved} />
-                  <Button onClick={() => setConfirmed(false)}>
-                    {text.correct}
-                  </Button>
-                </>
-              ) : (
-                <GuestForm
-                  details={context.details}
-                  version={context.updatedAt ?? null}
-                  onSave={save}
-                  onReload={async () => {
-                    if (!guestId) return;
-                    const value = await refreshContext(guestId);
-                    setContext(value);
-                    return value.updatedAt ?? null;
-                  }}
-                />
-              )}
+              <Alert variant="success" title={text.saved} />
+              <Button onClick={() => setConfirmed(false)}>
+                {text.correct}
+              </Button>
             </>
+          ) : (
+            <GuestForm
+              details={context.details}
+              version={context.updatedAt ?? null}
+              onSave={save}
+              onReload={async () => {
+                if (!guestId) return;
+                const value = await refreshContext(guestId);
+                setContext(value);
+                return value.updatedAt ?? null;
+              }}
+            />
           )}
-          <Button
-            variant="secondary"
-            pending={ending}
-            onClick={() => void endSession()}
-          >
-            {text.end}
-          </Button>
         </>
       )}
-    </main>
+    </PublicSessionPage>
   );
 }

@@ -1,12 +1,12 @@
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { configureApplication } from './app.setup';
-import { AUTH_COOKIE_NAME } from './auth/auth.constants';
 import { ConfigKey } from './config/config-key.constants';
+import { buildOpenApiDocument } from './openapi/openapi.config';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -25,23 +25,7 @@ async function bootstrap(): Promise<void> {
   //   credentials: true,
   // });
 
-  const swaggerConfig = new DocumentBuilder()
-    .setTitle('Hostomat API')
-    .setDescription(
-      'Guest registration, UNL export, and accommodation city-tax API',
-    )
-    .setVersion('1.0')
-    .addCookieAuth(AUTH_COOKIE_NAME)
-    .addBearerAuth(
-      {
-        type: 'http',
-        scheme: 'bearer',
-      },
-      'public-access',
-    )
-    .build();
-
-  const openApiDocument = SwaggerModule.createDocument(app, swaggerConfig);
+  const openApiDocument = buildOpenApiDocument(app);
 
   SwaggerModule.setup('api/docs', app, openApiDocument);
 

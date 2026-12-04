@@ -24,6 +24,8 @@ export const en = {
     ended: 'Guest session ended. Reopen your original link to continue.',
     unavailable:
       'This registration link is unavailable. Contact your host for a new link.',
+    unavailableDetail:
+      'If you opened a different registration link in this browser, only the most recent one stays active.',
     required: 'This field is required.',
     invalid: 'Review the highlighted fields.',
     readOnly: 'This booking is closed. Registration details are read-only.',
@@ -149,6 +151,7 @@ export const en = {
     title: 'Accommodations',
     add: 'Add accommodation',
     created: (name: string) => `${name} was added.`,
+    deleted: (name: string) => `${name} was deleted.`,
     emptyTitle: 'No accommodations yet',
     emptyDescription:
       'Add the places you rent out. Every booking belongs to an accommodation.',
@@ -173,9 +176,38 @@ export const en = {
         toggle: 'Configure UbyPort reporting',
         description:
           'UbyPort export is not available yet. These details are saved for when it is.',
+        heading: 'UbyPort reporting',
+        cannotRemove:
+          'Removing saved UbyPort details is not supported yet. You can change them.',
         accommodationId: 'UbyPort accommodation ID',
         accommodationCode: 'UbyPort accommodation code',
         email: 'UbyPort reporting email',
+      },
+    },
+    detail: {
+      title: 'Edit accommodation',
+      backToAccommodations: 'Back to accommodations',
+      notFoundTitle: 'Accommodation not found',
+      notFoundDescription: 'It may have been deleted, or the link is wrong.',
+      timeZoneHint:
+        'Existing bookings keep the name and time zone they were created with. Changes apply to new bookings.',
+      addressCannotClear:
+        'Clearing the address is not supported yet. Enter a new address instead.',
+      save: 'Save changes',
+      saving: 'Saving…',
+      saved: 'Accommodation updated.',
+      notSavedGone:
+        'Your changes were not saved. This accommodation could not be found, and may have been deleted.',
+      unchanged: 'Change something to enable saving.',
+      delete: {
+        title: 'Delete accommodation',
+        description:
+          'Deleting only hides this accommodation from your list and from new bookings. Existing bookings stay open, and their guest and coordinator links keep working.',
+        action: 'Delete accommodation',
+        confirm: 'Delete',
+        message: (name: string) =>
+          `Delete ${name}? Existing bookings stay open and their links keep working. This cannot be undone from Hostomat.`,
+        pending: 'Deleting…',
       },
     },
   },

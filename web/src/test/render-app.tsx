@@ -1,3 +1,4 @@
+import { StrictMode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -17,19 +18,21 @@ export const testHost: Host = {
 
 /**
  * Renders the real route table at `path`, with the app's own query client so
- * the central 401 handling is exercised too.
+ * the central 401 handling is exercised too. `strict` adds StrictMode, as in
+ * the real entry point, which replays effects.
  */
-export function renderApp(path: string) {
+export function renderApp(path: string, { strict = false } = {}) {
   const queryClient = createQueryClient();
   const router = createMemoryRouter(routes, { initialEntries: [path] });
 
   const user = userEvent.setup();
 
-  render(
+  const app = (
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  render(strict ? <StrictMode>{app}</StrictMode> : app);
 
   return { user, router, queryClient };
 }

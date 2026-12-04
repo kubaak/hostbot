@@ -104,6 +104,14 @@ export const routes: RouteObject[] = [
               ).NewAccommodationPage,
             }),
           },
+          {
+            path: 'accommodations/:accommodationId',
+            lazy: async () => ({
+              Component: (
+                await import('@/features/accommodations/AccommodationDetailPage')
+              ).AccommodationDetailPage,
+            }),
+          },
         ],
       },
       { path: '*', element: <NotFoundPage /> },

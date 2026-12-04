@@ -2,11 +2,11 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
 import './index.css';
-import { captureCoordinatorInvitation } from './features/coordinator/coordinator-session';
-import { captureGuestInvitation } from './features/guest-registration/guest-session';
+import { coordinatorInvitations } from './features/coordinator/coordinator-session';
+import { guestInvitations } from './features/guest-registration/guest-session';
 
-captureCoordinatorInvitation();
-captureGuestInvitation();
+coordinatorInvitations.capture();
+guestInvitations.capture();
 
 const rootElement = document.getElementById('root');
 
