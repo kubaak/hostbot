@@ -101,3 +101,17 @@ Public tokens are returned once when generated, then exchanged through `POST /ap
 - CORS is commented out in `main.ts`. `FRONTEND_ORIGIN` is still required by env validation, and `PUBLIC_WEB_URL` is validated but currently unused.
 - `autoIndex` is off in production, so index changes need a separate rollout there.
 - `docs/spa-ui-plan.md` is the SPA plan. Built so far: the Phase 2 foundation (host auth, the bookings list, and accommodation list and create), accommodation edit and delete (`/app/accommodations/:accommodationId`), booking create and detail, guest registration (the public `/guest/:guestId?` page and the host guest editor), and the coordinator pages (`/coordinator/:bookingId?`). Most Phase 1 API changes don't exist yet, so don't treat the rest of the plan as current behavior.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues on kubaak/hostomat-api (gh CLI). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default vocabulary: needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
