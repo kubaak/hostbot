@@ -436,6 +436,7 @@ Formatting and validation happen at the HTTP boundary. Application services focu
 - Accommodation city-tax calculation
 - Booking completion and cancellation workflow
 - Email or SMS guest-link delivery
+- Host email verification (notification emails currently go to unverified addresses)
 - Production deployment and observability
 
 ## What this project demonstrates
