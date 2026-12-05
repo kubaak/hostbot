@@ -38,6 +38,17 @@ export interface CreateBookingData {
   guestRegistrations: NewGuestRegistration[];
 }
 
+/**
+ * A submission moves a pending guest registration to submitted; a
+ * correction changes an already submitted one.
+ */
+export type GuestRegistrationWriteOutcome = 'submission' | 'correction';
+
+export interface GuestRegistrationWriteResult {
+  booking: BookingDocument;
+  outcome: GuestRegistrationWriteOutcome;
+}
+
 interface GuestAccessMatch {
   'access.tokenHash': string;
   'access.revokedAt': {
@@ -320,6 +331,8 @@ export class BookingRepository {
    * Submits a pending registration or corrects an already submitted one.
    *
    * All guest-token conditions are repeated during the atomic write.
+   * The outcome says which of the two conditional updates matched, so it
+   * is a submission at most once even under concurrent saves.
    */
   async updateGuestRegistrationByToken(
     bookingId: Types.ObjectId,
@@ -328,7 +341,7 @@ export class BookingRepository {
     details: GuestDetails,
     now: Date,
     expectedUpdatedAt?: Date | null,
-  ): Promise<BookingDocument | null> {
+  ): Promise<GuestRegistrationWriteResult | null> {
     const submittedBooking = await this.tryUpdateGuestRegistrationByToken(
       bookingId,
       tokenHash,
@@ -340,10 +353,10 @@ export class BookingRepository {
     );
 
     if (submittedBooking) {
-      return submittedBooking;
+      return { booking: submittedBooking, outcome: 'submission' };
     }
 
-    return this.tryUpdateGuestRegistrationByToken(
+    const correctedBooking = await this.tryUpdateGuestRegistrationByToken(
       bookingId,
       tokenHash,
       guestId,
@@ -352,6 +365,10 @@ export class BookingRepository {
       now,
       expectedUpdatedAt,
     );
+
+    return correctedBooking
+      ? { booking: correctedBooking, outcome: 'correction' }
+      : null;
   }
 
   private async tryUpdateGuestRegistrationByToken(

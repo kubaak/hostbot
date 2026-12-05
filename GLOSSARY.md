@@ -34,6 +34,6 @@ _Avoid_: Resubmission, update
 
 ### Notifications
 
-**Submission notification**:
-The email a host receives when a guest registration in one of their bookings has a submission.
-_Avoid_: Alert, guest-submitted email
+**Guest registration notification**:
+The email a host receives each time a guest makes a submission or a correction to their own guest registration in one of the host's bookings.
+_Avoid_: Submission notification, alert, guest-submitted email

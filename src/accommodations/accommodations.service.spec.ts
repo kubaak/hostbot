@@ -24,6 +24,7 @@ describe('AccommodationsService', () => {
       hostId: Types.ObjectId;
       name: string;
       address?: string;
+      timeZone: string;
       isActive: boolean;
       ubyportConfig?: {
         accommodationId: string;
@@ -38,6 +39,7 @@ describe('AccommodationsService', () => {
     hostId: new Types.ObjectId(mockHostId),
     name: 'Test Accommodation',
     address: '123 Main Street',
+    timeZone: 'Europe/Prague',
     isActive: true,
     ubyportConfig: {
       accommodationId: '12345',
@@ -79,6 +81,7 @@ describe('AccommodationsService', () => {
       const createDto = {
         name: 'New Accommodation',
         address: '456 Side Street',
+        timeZone: 'Europe/Prague',
         ubyportConfig: {
           accommodationId: '67890',
           accommodationCode: 'XYZ789',
@@ -153,6 +156,7 @@ describe('AccommodationsService', () => {
       const createDto = {
         name: 'Test Accommodation',
         address: '123 Test St',
+        timeZone: 'Europe/Prague',
         ubyportConfig: {
           accommodationId: '12345',
           accommodationCode: 'ABC123',

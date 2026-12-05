@@ -16,6 +16,7 @@ describe('AccommodationsController', () => {
     id: mockAccommodationId,
     name: 'Test Accommodation',
     address: '123 Main Street',
+    timeZone: 'Europe/Prague',
     isActive: true,
     ubyportConfig: {
       accommodationId: '12345',
@@ -58,6 +59,7 @@ describe('AccommodationsController', () => {
       const createDto = {
         name: 'New Accommodation',
         address: '456 Side Street',
+        timeZone: 'Europe/Prague',
       };
 
       service.create.mockResolvedValue(mockResponseDto);

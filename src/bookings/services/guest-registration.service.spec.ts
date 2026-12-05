@@ -35,7 +35,10 @@ describe('Public guest identity precondition', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     repository.findByGuestToken.mockResolvedValue(booking);
-    repository.updateGuestRegistrationByToken.mockResolvedValue(booking);
+    repository.updateGuestRegistrationByToken.mockResolvedValue({
+      booking,
+      outcome: 'submission',
+    });
     const module = await Test.createTestingModule({
       providers: [
         GuestRegistrationService,
@@ -68,7 +71,7 @@ describe('Public guest identity precondition', () => {
 
   it('rejects a draft for another slot without invoking the atomic write', async () => {
     await expect(
-      service.submitRegistration('token', {
+      service.writeRegistration('token', {
         guestId: new Types.ObjectId().toString(),
       } as PublicGuestSubmissionDto),
     ).rejects.toThrow('Registration not found');
@@ -84,7 +87,7 @@ describe('Public guest identity precondition', () => {
       ],
     });
     await expect(
-      service.submitRegistration('new-cookie-token', {
+      service.writeRegistration('new-cookie-token', {
         guestId: id.toString(),
       } as PublicGuestSubmissionDto),
     ).rejects.toThrow('Registration not found');
@@ -92,7 +95,7 @@ describe('Public guest identity precondition', () => {
   });
 
   it('preserves the slot and token conditions on an authorized atomic write', async () => {
-    await service.submitRegistration('token', dto);
+    await service.writeRegistration('token', dto);
     expect(repository.updateGuestRegistrationByToken).toHaveBeenCalledWith(
       booking._id,
       'hash',
@@ -118,7 +121,7 @@ describe('Public guest identity precondition', () => {
 
   it('rejects a draft based on an older save with 409, without writing', async () => {
     await expect(
-      service.submitRegistration('token', {
+      service.writeRegistration('token', {
         ...dto,
         expectedUpdatedAt: '2026-01-01T00:00:00.000Z',
       }),
@@ -127,7 +130,7 @@ describe('Public guest identity precondition', () => {
   });
 
   it('passes the precondition to the atomic write', async () => {
-    await service.submitRegistration('token', {
+    await service.writeRegistration('token', {
       ...dto,
       expectedUpdatedAt: null,
     });
@@ -144,7 +147,7 @@ describe('Public guest identity precondition', () => {
   it('reports a lost write race as 409 while the same slot is still accessible', async () => {
     repository.updateGuestRegistrationByToken.mockResolvedValue(null);
     await expect(
-      service.submitRegistration('token', dto),
+      service.writeRegistration('token', dto),
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
@@ -154,13 +157,11 @@ describe('Public guest identity precondition', () => {
     repository.findByGuestToken
       .mockResolvedValueOnce(booking)
       .mockRejectedValueOnce(failure);
-    await expect(service.submitRegistration('token', dto)).rejects.toBe(
-      failure,
-    );
+    await expect(service.writeRegistration('token', dto)).rejects.toBe(failure);
   });
 
   it('accepts the slot identity in uppercase hex', async () => {
-    await service.submitRegistration('token', {
+    await service.writeRegistration('token', {
       ...dto,
       guestId: id.toString().toUpperCase(),
     });
@@ -172,7 +173,7 @@ describe('Public guest identity precondition', () => {
     repository.findByGuestToken
       .mockResolvedValueOnce(booking)
       .mockResolvedValueOnce(null);
-    await expect(service.submitRegistration('token', dto)).rejects.toThrow(
+    await expect(service.writeRegistration('token', dto)).rejects.toThrow(
       'Registration not found',
     );
   });
