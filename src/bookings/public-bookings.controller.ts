@@ -86,6 +86,6 @@ export class PublicBookingsController {
     @GuestAccessToken() guestToken: string,
     @Body() dto: PublicGuestSubmissionDto,
   ): Promise<GuestRegistrationResponseDto> {
-    return this.guestService.submitRegistration(guestToken, dto);
+    return this.guestService.writeRegistration(guestToken, dto);
   }
 }

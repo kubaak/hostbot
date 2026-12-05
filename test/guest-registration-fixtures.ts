@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict';
+import type { Server } from 'node:http';
+import { INestApplication } from '@nestjs/common';
+import { addDays, format } from 'date-fns';
+import { Types } from 'mongoose';
+import request from 'supertest';
+
+import type { BookingDocument } from '../src/bookings/schemas/booking.schema';
+import type { RegenerateGuestTokenResponseDto } from '../src/bookings/dto/coordinator.dto';
+import type { CreateBookingResponseDto } from '../src/bookings/dto/booking-response.dto';
+import type { AccommodationResponseDto } from '../src/accommodations/dto/accommodation-response.dto';
+import { getConnection } from './e2e-app';
+
+export const GUEST_DETAILS = {
+  surname: 'Novak',
+  givenNames: 'Jan',
+  dateOfBirth: '1990-05-12',
+  citizenshipCode: 'CZE',
+  purposeCode: '10',
+  documentNumber: 'AB123456',
+  permanentHomeAddress: 'Prague, Czech Republic',
+  hasPermanentResidenceInCzechRepublic: true,
+  isBusinessStay: false,
+};
+
+export type TestAgent = ReturnType<typeof request.agent>;
+
+export interface BookingWithGuestToken {
+  hostAgent: TestAgent;
+  bookingId: string;
+  guestId: string;
+  rawGuestToken: string;
+}
+
+export async function findBooking(
+  app: INestApplication<Server>,
+  id: string,
+): Promise<BookingDocument> {
+  const booking = await getConnection(app)
+    .collection<BookingDocument>('bookings')
+    .findOne({ _id: new Types.ObjectId(id) });
+  assert(booking);
+  return booking;
+}
+
+/**
+ * Signs up a host, creates an accommodation and a booking with one pending
+ * guest registration, and issues that guest registration's token.
+ */
+export async function createBookingWithGuestToken(
+  app: INestApplication<Server>,
+  hostEmail: string,
+): Promise<BookingWithGuestToken> {
+  const hostAgent = request.agent(app.getHttpServer());
+  const credentials = { email: hostEmail, password: 'SecurePassword123!' };
+
+  expect(
+    (
+      await hostAgent
+        .post('/api/auth/signup')
+        .send({ ...credentials, displayName: 'Host' })
+    ).status,
+  ).toBe(201);
+  expect(
+    (await hostAgent.post('/api/auth/signin').send(credentials)).status,
+  ).toBe(200);
+
+  const accommodation = await hostAgent
+    .post('/api/accommodations')
+    .send({ name: 'Apartment', timeZone: 'Europe/Prague' });
+  expect(accommodation.status).toBe(201);
+  const accommodationId = (accommodation.body as AccommodationResponseDto).id;
+
+  const now = new Date();
+  const booking = await hostAgent
+    .post(`/api/accommodations/${accommodationId}/bookings`)
+    .send({
+      checkIn: format(addDays(now, 30), 'yyyy-MM-dd'),
+      checkOut: format(addDays(now, 35), 'yyyy-MM-dd'),
+      guestCount: 1,
+    });
+  expect(booking.status).toBe(201);
+  const bookingId = (booking.body as CreateBookingResponseDto).id;
+
+  const guestId = (
+    await findBooking(app, bookingId)
+  ).guestRegistrations[0]._id.toString();
+
+  const token = await hostAgent.post(
+    `/api/bookings/${bookingId}/guests/${guestId}/token`,
+  );
+  expect(token.status).toBe(200);
+
+  return {
+    hostAgent,
+    bookingId,
+    guestId,
+    rawGuestToken: (token.body as RegenerateGuestTokenResponseDto).guestToken,
+  };
+}

@@ -6,6 +6,7 @@ import type {
   GuestRegistration,
 } from '../schemas/booking.schema';
 import { BookingRepository } from '../repositories/booking.repository';
+import type { GuestRegistrationWriteOutcome } from '../repositories/booking.repository';
 import { BookingMapper } from '../mappers/booking.mapper';
 import { BookingAccessService } from './booking-access.service';
 import { GuestSlotService } from './guest-slot.service';
@@ -20,6 +21,12 @@ interface GuestAccessContext {
   booking: BookingDocument;
   /** A token-matched slot always has access. */
   slot: GuestRegistration & { access: GuestAccess };
+}
+
+/** A guest's write through their guest link, with its outcome. */
+export interface GuestRegistrationWrite {
+  registration: GuestRegistrationResponseDto;
+  outcome: GuestRegistrationWriteOutcome;
 }
 
 /**
@@ -67,17 +74,36 @@ export class GuestRegistrationService {
   }
 
   /**
-   * Submits a pending registration or updates an already submitted one.
+   * Writes the guest's details: a submission for a pending guest
+   * registration, a correction for an already submitted one.
    *
    * The repository repeats all token authorization conditions during the
    * atomic write, protecting against concurrent expiration or revocation.
-   * With `expectedUpdatedAt`, a draft based on an older save gets a 409
+   * With `expectedUpdatedAt`, a draft based on an older write gets a 409
    * instead of overwriting newer details.
    */
-  async submitRegistration(
+  async writeRegistration(
     guestToken: string,
     dto: PublicGuestSubmissionDto,
   ): Promise<GuestRegistrationResponseDto> {
+    const { registration } = await this.writeRegistrationWithOutcome(
+      guestToken,
+      dto,
+    );
+
+    return registration;
+  }
+
+  /**
+   * Same write as `writeRegistration`, also reporting whether it was a
+   * submission or a correction. For internal callers such as the
+   * guest registration notification; HTTP responses carry only the
+   * registration.
+   */
+  async writeRegistrationWithOutcome(
+    guestToken: string,
+    dto: PublicGuestSubmissionDto,
+  ): Promise<GuestRegistrationWrite> {
     const { booking, slot, tokenHash } = await this.findGuestAccessContext(
       guestToken,
       new Date(),
@@ -102,7 +128,7 @@ export class GuestRegistrationService {
      */
     const writeTime = new Date();
 
-    const updatedBooking = await this.repository.updateGuestRegistrationByToken(
+    const result = await this.repository.updateGuestRegistrationByToken(
       booking._id,
       tokenHash,
       slot._id,
@@ -111,16 +137,19 @@ export class GuestRegistrationService {
       expectedUpdatedAt,
     );
 
-    if (!updatedBooking) {
+    if (!result) {
       throw await this.explainFailedWrite(guestToken, slot._id);
     }
 
     const updatedSlot = this.guestSlotService.findSlot(
-      updatedBooking,
+      result.booking,
       slot._id.toString(),
     );
 
-    return this.mapper.toGuestRegistrationResponse(updatedSlot);
+    return {
+      registration: this.mapper.toGuestRegistrationResponse(updatedSlot),
+      outcome: result.outcome,
+    };
   }
 
   /**
