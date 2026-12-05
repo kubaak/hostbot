@@ -28,10 +28,8 @@ jobs:
     runs-on: ubuntu-latest
     services:
       mongodb:
-        # Not compose.yaml's 8.3.4: current MongoDB 8.x exits at startup on the
-        # runner's Ubuntu 26.04 kernel (SERVER-121912, SERVER-136848). 7.0 runs
-        # on every kernel. Move back to 8.x once SERVER-136848 is fixed.
-        image: mongo:7.0
+        # Keep in sync with compose.yaml.
+        image: mongo:9.0.8
         ports:
           - 27017:27017
         # test/setup-e2e.ts hardcodes these root credentials.
