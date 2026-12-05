@@ -76,6 +76,8 @@ Public tokens are returned once when generated, then exchanged through `POST /ap
 - Coordinator and guest writes are conditional atomic updates in `BookingRepository`. The update filter repeats every authorization condition: booking open, token hash match, not revoked, not expired.
 - Guest slot writes from both actors take an optional `expectedUpdatedAt` precondition (`GuestSlotService.assertExpectedUpdatedAt`); a mismatch is a 409. The SPA sends the version the draft started from, tracked in `GuestForm`, not the latest fetched one. A public write that loses a race while access is still valid is also a 409; only lost access is the uniform 404.
 
+**Notifications.** `src/notifications/` sends the guest registration notification after a guest's write. Delivery is best-effort and in-process: the guest registration service doesn't await the notifier, the notifier catches and logs its own errors, and there's no queue or retry. `EmailSender` is Resend-backed when `RESEND_API_KEY` and `EMAIL_FROM` are set, otherwise a no-op; e2e tests replace it through `createE2eApp({ emailSender })`.
+
 **Frontend (`web/`).** React SPA on the same origin as the API, relying on its HttpOnly cookies. Conventions are in `web/CLAUDE.md`, which loads when you work under `web/`.
 
 ## Invariants
@@ -90,7 +92,7 @@ Public tokens are returned once when generated, then exchanged through `POST /ap
 
 ## Repository notes
 
-- CORS is commented out in `main.ts`. `FRONTEND_ORIGIN` is still required by env validation, and `PUBLIC_WEB_URL` is validated but currently unused.
+- CORS is commented out in `main.ts`. `FRONTEND_ORIGIN` is still required by env validation. `PUBLIC_WEB_URL` is only used for links in emails, and is required when email is configured.
 - `autoIndex` is off in production, so index changes need a separate rollout there.
 - `docs/spa-ui-plan.md` is the SPA plan. Built so far: the Phase 2 foundation (host auth, the bookings list, and accommodation list and create), accommodation edit and delete (`/app/accommodations/:accommodationId`), booking create and detail, guest registration (the public `/guest/:guestId?` page and the host guest editor), and the coordinator pages (`/coordinator/:bookingId?`). Most Phase 1 API changes don't exist yet, so don't treat the rest of the plan as current behavior.
 

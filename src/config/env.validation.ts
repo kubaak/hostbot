@@ -92,6 +92,18 @@ export class EnvironmentVariables {
     { message: 'GOOGLE_REDIRECT_URI must be a valid HTTP or HTTPS URL' },
   )
   GOOGLE_REDIRECT_URI?: string;
+
+  /**
+   * Email through Resend. Both are required together or not at all; without
+   * them no email is sent. EMAIL_FROM must be on a domain verified in Resend.
+   */
+  @IsOptional()
+  @IsString()
+  RESEND_API_KEY?: string;
+
+  @IsOptional()
+  @IsString()
+  EMAIL_FROM?: string;
 }
 
 const GOOGLE_CALLBACK_PATH = '/api/auth/google/callback';
@@ -102,12 +114,14 @@ const GOOGLE_KEYS = [
   'GOOGLE_REDIRECT_URI',
 ] as const;
 
+const EMAIL_KEYS = ['RESEND_API_KEY', 'EMAIL_FROM'] as const;
+
 export function validateEnvironment(
   config: Record<string, unknown>,
 ): EnvironmentVariables {
   // Blank values (e.g. from compose files) count as unset.
   const normalizedConfig: Record<string, unknown> = { ...config };
-  for (const key of GOOGLE_KEYS) {
+  for (const key of [...GOOGLE_KEYS, ...EMAIL_KEYS]) {
     const value = normalizedConfig[key];
     if (typeof value === 'string' && value.trim() === '') {
       delete normalizedConfig[key];
@@ -141,6 +155,22 @@ export function validateEnvironment(
   if (googleKeysSet.length > 0 && googleKeysSet.length < GOOGLE_KEYS.length) {
     throw new Error(
       `Google sign-in requires all of ${GOOGLE_KEYS.join(', ')} or none of them`,
+    );
+  }
+
+  const emailKeysSet = EMAIL_KEYS.filter(
+    (key) => validatedConfig[key] !== undefined,
+  );
+
+  if (emailKeysSet.length > 0 && emailKeysSet.length < EMAIL_KEYS.length) {
+    throw new Error(
+      `Email requires all of ${EMAIL_KEYS.join(', ')} or none of them`,
+    );
+  }
+
+  if (emailKeysSet.length > 0 && validatedConfig.PUBLIC_WEB_URL === undefined) {
+    throw new Error(
+      'PUBLIC_WEB_URL is required when email is configured, for the links in emails',
     );
   }
 

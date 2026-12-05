@@ -10,6 +10,7 @@ import type { GuestRegistrationWriteOutcome } from '../repositories/booking.repo
 import { BookingMapper } from '../mappers/booking.mapper';
 import { BookingAccessService } from './booking-access.service';
 import { GuestSlotService } from './guest-slot.service';
+import { GuestRegistrationNotifier } from '../../notifications/guest-registration-notifier';
 import { PublicGuestSubmissionDto } from '../dto/guest.dto';
 import {
   GuestRegistrationResponseDto,
@@ -43,6 +44,7 @@ export class GuestRegistrationService {
     private readonly mapper: BookingMapper,
     private readonly accessService: BookingAccessService,
     private readonly guestSlotService: GuestSlotService,
+    private readonly notifier: GuestRegistrationNotifier,
   ) {}
 
   /**
@@ -140,6 +142,14 @@ export class GuestRegistrationService {
     if (!result) {
       throw await this.explainFailedWrite(guestToken, slot._id);
     }
+
+    // Best-effort and not awaited: the guest's response never waits for or
+    // fails because of the email. The notifier handles its own errors.
+    void this.notifier.notify({
+      booking: result.booking,
+      guestId: slot._id,
+      outcome: result.outcome,
+    });
 
     const updatedSlot = this.guestSlotService.findSlot(
       result.booking,

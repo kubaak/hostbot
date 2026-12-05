@@ -13,6 +13,7 @@ import { GuestSlotService } from './services/guest-slot.service';
 import { HostBookingService } from './services/host-booking.service';
 import { CoordinatorBookingService } from './services/coordinator-booking.service';
 import { GuestRegistrationService } from './services/guest-registration.service';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { GuestRegistrationService } from './services/guest-registration.service'
       },
     ]),
     AccommodationsModule,
+    NotificationsModule,
   ],
   controllers: [
     BookingsController,
