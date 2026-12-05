@@ -1,0 +1,22 @@
+#!/bin/sh
+# Fast checks on staged changes. Enabled by `npm install` (the prepare script
+# sets core.hooksPath). The full suite is `npm run check`, which CI runs.
+set -e
+
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+
+backend_ts=$(printf '%s\n' "$staged" | grep -E '^(src|test)/.*\.ts$' || true)
+web_ts=$(printf '%s\n' "$staged" | grep -E '^web/.*\.tsx?$' || true)
+
+if [ -n "$backend_ts" ]; then
+  echo "pre-commit: eslint on staged backend files"
+  # shellcheck disable=SC2086
+  npx eslint $backend_ts
+  echo "pre-commit: backend typecheck"
+  npm run --silent typecheck
+fi
+
+if [ -n "$web_ts" ]; then
+  echo "pre-commit: web typecheck"
+  npm run --silent typecheck -w web
+fi

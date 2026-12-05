@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    # contracts:check boots AppModule in preview mode, which still runs env
+    # validation. Placeholders only; nothing connects to them.
+    env:
+      MONGODB_URI: mongodb://localhost:27017/hostomat-ci
+      JWT_SECRET: ci-placeholder-jwt-secret-that-is-long-enough
+      JWT_EXPIRES_IN_SECONDS: '3600'
+      FRONTEND_ORIGIN: http://localhost:5173
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      mongodb:
+        # Keep in sync with compose.yaml.
+        image: mongo:9.0.8
+        ports:
+          - 27017:27017
+        # test/setup-e2e.ts hardcodes these root credentials.
+        env:
+          MONGO_INITDB_ROOT_USERNAME: root
+          MONGO_INITDB_ROOT_PASSWORD: local-development-password
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 })'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run test:e2e
