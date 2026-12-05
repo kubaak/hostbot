@@ -1,0 +1,13 @@
+# Frontend (`web/`)
+
+React SPA served on the same origin as the API, so it relies on the API's HttpOnly cookies and needs no CORS. Notes:
+
+- `src/api/client.ts` is the only place that calls `fetch`. Every failure becomes an `ApiError` with a `kind`, and components branch on `kind`, not status codes.
+- Private host query keys are `['host', hostId, ...]` (get the ID from `useCurrentHost()`), and the session lives under `host-session`. A 401 from a `host` query, or from a mutation with `meta: { hostId }`, doesn't sign out directly: if that host ID is still the current session, it rechecks `/auth/me`, because someone may have signed in again since the request was sent. If nobody is signed in, the session fetch drops all host data and `HostLayout` redirects to signin. A late 401 sent as an earlier host just drops that host's cache. `endHostSession` is for explicit signout. Don't set that meta on signin, where a 401 means wrong credentials. `HostLayout` shows its error state only before any session has loaded, so a failed background recheck keeps the page and its draft.
+- Another tab can switch the shared cookie to a different host. Each session fetch drops cached data for any other host ID, signin and signout broadcast on a `BroadcastChannel` so other tabs recheck, and `HostLayout` keys the page outlet by host ID, so a draft typed as one host is discarded rather than submitted as the next one.
+- Queries retry only network and 5xx errors, never 429.
+- API types come from the OpenAPI document. `src/api/schema.gen.ts` is generated from the checked-in `openapi.json`; `src/api/types.ts` aliases its schemas to short names, plus a few frontend-only narrowings (`GuestInput`, `GuestSaveBody`). After changing a DTO or controller return type, run `npm run contracts:generate` and commit both files. Don't edit the generated files or import backend DTO classes.
+- UI text lives in `src/locales/en.ts`.
+- Public links (`/guest#token=…`, `/coordinator#token=…`) are captured in `main.tsx` before the router starts, via `createInvitationStore` in `src/lib/public-invitation.ts`, which removes the fragment and keeps the token in memory only. The bare route exchanges it and replaces navigation with the identity-scoped route (`/guest/:guestId`, `/coordinator/:bookingId`); a context whose ID differs from the route is treated as unavailable.
+- Coordinator data lives under `['coordinator', bookingId]` (no personal data, so it uses the query cache; guest data stays in component state). A 404 from a coordinator write refetches the booking first: only if that read fails too does the page show the unavailable notice.
+- Tests render the real route table through `src/test/render-app.tsx`, and `mockApi` fails on any request without a declared handler.
