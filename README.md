@@ -328,7 +328,16 @@ JWT_EXPIRES_IN_SECONDS=3600
 # GOOGLE_CLIENT_ID=
 # GOOGLE_CLIENT_SECRET=
 # GOOGLE_REDIRECT_URI=http://localhost:5173/api/auth/google/callback
+
+# Optional. Email hosts through Resend. Set both or none (startup fails
+# otherwise); PUBLIC_WEB_URL is then required for the links in emails.
+# RESEND_API_KEY=
+# EMAIL_FROM=Hostomat <notifications@example.com>
 ```
+
+#### Email notifications (optional)
+
+When a guest submits or corrects their guest registration through their guest link, the booking's host gets a guest registration notification: an email with the guest's position, the booking's submitted count and a link to the booking, and no guest personal data. Host edits in the guest editor send nothing. Sending goes through [Resend](https://resend.com): verify a sending domain there and use an address on it for `EMAIL_FROM`. Without `RESEND_API_KEY` and `EMAIL_FROM`, nothing is sent and startup logs one line saying email is disabled. Delivery is best-effort: the guest's save never waits for the email, and a failed send is logged, not retried.
 
 #### Sign in with Google (optional)
 

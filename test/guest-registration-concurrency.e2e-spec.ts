@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import type { Server } from 'node:http';
 import { INestApplication } from '@nestjs/common';
 import { Types } from 'mongoose';
-import request from 'supertest';
 
 import { BookingRepository } from '../src/bookings/repositories/booking.repository';
 import type { BookingDocument } from '../src/bookings/schemas/booking.schema';
@@ -15,6 +14,7 @@ import { clearTestDatabase, createE2eApp } from './e2e-app';
 import {
   type BookingWithGuestToken,
   createBookingWithGuestToken,
+  createGuestSession,
   findBooking as findPersistedBooking,
   GUEST_DETAILS,
   type TestAgent,
@@ -54,15 +54,7 @@ describe('Guest registration write preconditions (e2e)', () => {
       app,
       'preconditions@hostomat.test',
     );
-    const guestAgent = request.agent(app.getHttpServer());
-
-    expect(
-      (
-        await guestAgent
-          .post('/api/public/sessions/guest')
-          .set('Authorization', `Bearer ${booking.rawGuestToken}`)
-      ).status,
-    ).toBe(200);
+    const guestAgent = await createGuestSession(app, booking.rawGuestToken);
 
     return {
       ...booking,

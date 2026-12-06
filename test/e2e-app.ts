@@ -8,12 +8,14 @@ import { Connection } from 'mongoose';
 import { AppModule } from '../src/app.module';
 import { configureApplication } from '../src/app.setup';
 import { GoogleOAuthClient } from '../src/auth/google/google-oauth.client';
+import { EmailSender } from '../src/notifications/email-sender';
 
 export interface E2eAppOverrides {
   googleClient?: Pick<
     GoogleOAuthClient,
     'isConfigured' | 'buildAuthorizationUrl' | 'exchangeCode'
   >;
+  emailSender?: EmailSender;
 }
 
 const TEST_DATABASE_NAME = 'hostomat-test';
@@ -53,6 +55,10 @@ export async function createE2eApp(
     builder
       .overrideProvider(GoogleOAuthClient)
       .useValue(overrides.googleClient);
+  }
+
+  if (overrides.emailSender) {
+    builder.overrideProvider(EmailSender).useValue(overrides.emailSender);
   }
 
   const moduleFixture: TestingModule = await builder.compile();

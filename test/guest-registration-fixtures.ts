@@ -44,13 +44,16 @@ export async function findBooking(
 }
 
 /**
- * Signs up a host, creates an accommodation and a booking with one pending
- * guest registration, and issues that guest registration's token.
+ * Signs up a host, creates an accommodation and a booking with pending
+ * guest registrations (one by default), and issues the token of the guest
+ * registration at `guestIndex`.
  */
 export async function createBookingWithGuestToken(
   app: INestApplication<Server>,
   hostEmail: string,
+  options: { guestCount?: number; guestIndex?: number } = {},
 ): Promise<BookingWithGuestToken> {
+  const { guestCount = 1, guestIndex = 0 } = options;
   const hostAgent = request.agent(app.getHttpServer());
   const credentials = { email: hostEmail, password: 'SecurePassword123!' };
 
@@ -77,14 +80,14 @@ export async function createBookingWithGuestToken(
     .send({
       checkIn: format(addDays(now, 30), 'yyyy-MM-dd'),
       checkOut: format(addDays(now, 35), 'yyyy-MM-dd'),
-      guestCount: 1,
+      guestCount,
     });
   expect(booking.status).toBe(201);
   const bookingId = (booking.body as CreateBookingResponseDto).id;
 
-  const guestId = (
-    await findBooking(app, bookingId)
-  ).guestRegistrations[0]._id.toString();
+  const guestId = (await findBooking(app, bookingId)).guestRegistrations[
+    guestIndex
+  ]._id.toString();
 
   const token = await hostAgent.post(
     `/api/bookings/${bookingId}/guests/${guestId}/token`,
@@ -97,4 +100,22 @@ export async function createBookingWithGuestToken(
     guestId,
     rawGuestToken: (token.body as RegenerateGuestTokenResponseDto).guestToken,
   };
+}
+
+/** Exchanges a guest token for a guest session cookie on a new agent. */
+export async function createGuestSession(
+  app: INestApplication<Server>,
+  rawGuestToken: string,
+): Promise<TestAgent> {
+  const guestAgent = request.agent(app.getHttpServer());
+
+  expect(
+    (
+      await guestAgent
+        .post('/api/public/sessions/guest')
+        .set('Authorization', `Bearer ${rawGuestToken}`)
+    ).status,
+  ).toBe(200);
+
+  return guestAgent;
 }

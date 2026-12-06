@@ -6,6 +6,7 @@ import { BookingRepository } from '../repositories/booking.repository';
 import { BookingMapper } from '../mappers/booking.mapper';
 import { BookingAccessService } from './booking-access.service';
 import { GuestSlotService } from './guest-slot.service';
+import { GuestRegistrationNotifier } from '../../notifications/guest-registration-notifier';
 import {
   BookingDocument,
   GuestRegistrationStatus,
@@ -48,6 +49,10 @@ describe('Public guest identity precondition', () => {
         {
           provide: BookingAccessService,
           useValue: { hashToken: () => 'hash' },
+        },
+        {
+          provide: GuestRegistrationNotifier,
+          useValue: { notify: () => Promise.resolve() },
         },
       ],
     }).compile();

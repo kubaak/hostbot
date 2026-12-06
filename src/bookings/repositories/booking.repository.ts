@@ -427,7 +427,9 @@ export class BookingRepository {
           ],
         },
       )
-      .select('accommodationName checkIn checkOut status guestRegistrations')
+      .select(
+        'hostId accommodationName checkIn checkOut status guestRegistrations',
+      )
       .exec();
   }
 

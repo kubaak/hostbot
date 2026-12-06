@@ -82,3 +82,44 @@ describe('validateEnvironment Google settings', () => {
     ).not.toThrow();
   });
 });
+
+const email = {
+  RESEND_API_KEY: 're_test_key',
+  EMAIL_FROM: 'Hostomat <notifications@example.com>',
+};
+
+describe('validateEnvironment email settings', () => {
+  it('treats blank values as unset', () => {
+    expect(() =>
+      validateEnvironment({ ...base, RESEND_API_KEY: ' ', EMAIL_FROM: '' }),
+    ).not.toThrow();
+  });
+
+  it.each(Object.keys(email))('rejects when only %s is missing', (key) => {
+    const partial: Record<string, string> = {
+      ...email,
+      PUBLIC_WEB_URL: 'https://app.example.com',
+    };
+    delete partial[key];
+
+    expect(() => validateEnvironment({ ...base, ...partial })).toThrow(
+      /all of/,
+    );
+  });
+
+  it('accepts both of them with PUBLIC_WEB_URL', () => {
+    expect(() =>
+      validateEnvironment({
+        ...base,
+        ...email,
+        PUBLIC_WEB_URL: 'https://app.example.com',
+      }),
+    ).not.toThrow();
+  });
+
+  it('requires PUBLIC_WEB_URL when they are set', () => {
+    expect(() => validateEnvironment({ ...base, ...email })).toThrow(
+      /PUBLIC_WEB_URL/,
+    );
+  });
+});
