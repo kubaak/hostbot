@@ -89,17 +89,26 @@ export async function createBookingWithGuestToken(
     guestIndex
   ]._id.toString();
 
+  return {
+    hostAgent,
+    bookingId,
+    guestId,
+    rawGuestToken: await issueGuestToken(hostAgent, bookingId, guestId),
+  };
+}
+
+/** Issues a new guest token for one guest registration, as its host. */
+export async function issueGuestToken(
+  hostAgent: TestAgent,
+  bookingId: string,
+  guestId: string,
+): Promise<string> {
   const token = await hostAgent.post(
     `/api/bookings/${bookingId}/guests/${guestId}/token`,
   );
   expect(token.status).toBe(200);
 
-  return {
-    hostAgent,
-    bookingId,
-    guestId,
-    rawGuestToken: (token.body as RegenerateGuestTokenResponseDto).guestToken,
-  };
+  return (token.body as RegenerateGuestTokenResponseDto).guestToken;
 }
 
 /** Exchanges a guest token for a guest session cookie on a new agent. */
