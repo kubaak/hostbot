@@ -1134,7 +1134,7 @@ describe('Coordinator page', () => {
     );
     const { user } = renderApp('/coordinator');
 
-    await screen.findByText(/Could not reach Hostomat/);
+    await screen.findByText(/Could not reach Hostbot/);
     expect(window.location.hash).toBe('');
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 

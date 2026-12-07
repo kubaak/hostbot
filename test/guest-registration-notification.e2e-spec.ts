@@ -1,7 +1,7 @@
 import { GUEST_DETAILS } from './guest-registration-fixtures';
 import { useNotificationTestContext } from './guest-registration-notification-fixtures';
 
-const HOST_EMAIL = 'notified-host@hostomat.test';
+const HOST_EMAIL = 'notified-host@hostbot.test';
 const PUBLIC_WEB_URL = 'http://localhost:5173';
 
 /**

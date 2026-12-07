@@ -32,7 +32,7 @@ describe('Guest registration write outcome (e2e)', () => {
   it('reports the first write as a submission and a later write as a correction', async () => {
     const { guestId, rawGuestToken } = await createBookingWithGuestToken(
       app,
-      'write-outcome@hostomat.test',
+      'write-outcome@hostbot.test',
     );
     const service = app.get(GuestRegistrationService);
     const dto = { ...GUEST_DETAILS, guestId };

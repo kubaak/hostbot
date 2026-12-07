@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Hostomat is a NestJS + MongoDB (Mongoose) API. Hosts manage accommodations and bookings; coordinators and guests reach one booking or registration through shareable links, without accounts. See [README.md](README.md) for the product overview and diagrams.
+Hostbot is a NestJS + MongoDB (Mongoose) API. Hosts manage accommodations and bookings; coordinators and guests reach one booking or registration through shareable links, without accounts. See [README.md](README.md) for the product overview and diagrams.
 
 ## Commands
 
@@ -39,8 +39,8 @@ docker compose --env-file .env.development.local up -d
 
 E2E details:
 
-- `test/setup-e2e.ts` hardcodes `root:local-development-password@localhost:27017/hostomat-test`, so the Mongo volume must have been initialized with those root credentials.
-- Boot apps with `createE2eApp()` from `test/e2e-app.ts`, which checks `NODE_ENV=test` and refuses to run against any database other than `hostomat-test`. The workflow suite wipes the database before each test.
+- `test/setup-e2e.ts` hardcodes `root:local-development-password@localhost:27017/hostbot-test`, so the Mongo volume must have been initialized with those root credentials.
+- Boot apps with `createE2eApp()` from `test/e2e-app.ts`, which checks `NODE_ENV=test` and refuses to run against any database other than `hostbot-test`. The workflow suite wipes the database before each test.
 
 ## Architecture
 
@@ -62,9 +62,9 @@ Feature modules live in `src/`: `auth`, `hosts`, `accommodations`, `bookings`. `
 
 | Actor       | Credential                                     | Read through                                   |
 | ----------- | ---------------------------------------------- | ---------------------------------------------- |
-| Host        | JWT in `hostomat_host_access` cookie (password or Google sign-in) | `JwtAuthGuard` + `@CurrentHostId()` |
-| Coordinator | Raw token in `hostomat_coordinator_access`     | `@CoordinatorAccessToken()`                    |
-| Guest       | Raw token in `hostomat_guest_access`           | `@GuestAccessToken()`                          |
+| Host        | JWT in `hostbot_host_access` cookie (password or Google sign-in) | `JwtAuthGuard` + `@CurrentHostId()` |
+| Coordinator | Raw token in `hostbot_coordinator_access`     | `@CoordinatorAccessToken()`                    |
+| Guest       | Raw token in `hostbot_guest_access`           | `@GuestAccessToken()`                          |
 
 Public tokens are returned once when generated, then exchanged through `POST /api/public/sessions/{coordinator,guest}` with `Authorization: Bearer`, which sets the cookie. Guest exchange returns 200 with `{ guestId }`; coordinator exchange returns 200 with `{ bookingId }`, and the coordinator context repeats that `bookingId` so the SPA can check the cookie still belongs to the booking it shows. Exchange doesn't consume the token. Only SHA-256 hashes are stored. Generating a new token replaces the hash, which invalidates the old link and any cookie holding it.
 
@@ -100,7 +100,7 @@ Public tokens are returned once when generated, then exchanged through `POST /ap
 
 ### Issue tracker
 
-Issues live in GitHub Issues on kubaak/hostomat-api (gh CLI). See `docs/agents/issue-tracker.md`.
+Issues live in GitHub Issues on kubaak/hostbot (gh CLI). See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

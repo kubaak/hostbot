@@ -10,7 +10,7 @@ import { routes } from '@/app/routes';
 
 export const testHost: Host = {
   id: '6877bc22d42d9bdc133e78a1',
-  email: 'host@hostomat.test',
+  email: 'host@hostbot.test',
   displayName: 'Test Host',
   isActive: true,
   createdAt: '2026-01-01T00:00:00.000Z',

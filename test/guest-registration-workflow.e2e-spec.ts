@@ -33,11 +33,11 @@ import { Accommodation } from '../src/accommodations/schemas/accommodation.schem
 import { HostDocument } from '../src/hosts/schemas/host.schema';
 import { clearTestDatabase, createE2eApp, getConnection } from './e2e-app';
 
-const TEST_HOST_EMAIL = 'e2e-host@hostomat.test';
+const TEST_HOST_EMAIL = 'e2e-host@hostbot.test';
 const TEST_HOST_PASSWORD = 'SecurePassword123!';
 const TEST_HOST_DISPLAY_NAME = 'E2E Host';
 
-const TEST_ACCOMMODATION_NAME = 'Hostomat E2E Apartment';
+const TEST_ACCOMMODATION_NAME = 'Hostbot E2E Apartment';
 
 const TEST_ACCOMMODATION_TIME_ZONE = 'Europe/Prague';
 
@@ -167,7 +167,7 @@ function expectRawTokenNotPersisted(
   expect(JSON.stringify(booking)).not.toContain(rawToken);
 }
 
-describe('Hostomat guest registration workflow (e2e)', () => {
+describe('Hostbot guest registration workflow (e2e)', () => {
   let app: INestApplication<Server>;
   let hostAgent: TestAgent;
   let coordinatorAgent: TestAgent;

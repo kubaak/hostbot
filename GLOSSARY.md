@@ -8,7 +8,7 @@ Hosts manage accommodations and bookings; coordinators and guests reach one book
 
 **Hostbot**:
 The public name of the product for managing accommodations, bookings and guest registrations.
-_Avoid_: Hostomat in public-facing copy
+_Avoid_: Hostomat (former name)
 
 ### Actors
 

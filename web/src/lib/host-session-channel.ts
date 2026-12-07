@@ -1,4 +1,4 @@
-export const HOST_SESSION_CHANNEL = 'hostomat:host-session';
+export const HOST_SESSION_CHANNEL = 'hostbot:host-session';
 
 const SESSION_CHANGED = 'changed';
 

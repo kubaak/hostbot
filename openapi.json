@@ -988,7 +988,7 @@
     "securitySchemes": {
       "cookie": {
         "in": "cookie",
-        "name": "hostomat_host_access",
+        "name": "hostbot_host_access",
         "type": "apiKey"
       },
       "public-access": {
@@ -1001,7 +1001,7 @@
   "info": {
     "contact": {},
     "description": "Guest registration, UNL export, and accommodation city-tax API",
-    "title": "Hostomat API",
+    "title": "Hostbot API",
     "version": "1.0"
   },
   "openapi": "3.0.0",

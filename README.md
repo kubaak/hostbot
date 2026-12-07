@@ -1,10 +1,10 @@
-# Hostomat
+# Hostbot
 
-Hostomat is a NestJS API for accommodation providers to manage bookings and collect guest registration details through secure shareable links.
+Hostbot is a NestJS API for accommodation providers to manage bookings and collect guest registration details through secure shareable links.
 
 It is a project focused on production-minded backend development: clear application boundaries, tenant isolation, secure browser sessions, MongoDB aggregate design, atomic updates, validation, concurrency control, testing, and containerized local development.
 
-## What Hostomat does
+## What Hostbot does
 
 A host creates a booking and specifies how many guests are expected. The host can share booking-level access with a coordinator, who then creates an individual registration link for each guest. Guests submit their details without creating an account, while the host retains full administrative access.
 
@@ -36,7 +36,7 @@ flowchart LR
 
 ## Architecture
 
-Hostomat follows a feature-oriented NestJS structure. The bookings feature is divided by actor and responsibility rather than being implemented in one large service.
+Hostbot follows a feature-oriented NestJS structure. The bookings feature is divided by actor and responsibility rather than being implemented in one large service.
 
 ```mermaid
 flowchart TB
@@ -169,7 +169,7 @@ A generated guest or coordinator token is returned once to the sender in the res
 ```mermaid
 sequenceDiagram
     participant F as Frontend
-    participant A as Hostomat API
+    participant A as Hostbot API
     participant D as MongoDB
 
     Note over A,F: Guest or coordinator token is returned in a previous API response
@@ -295,7 +295,7 @@ It implements host signin/signup/signout, accommodation list/create, booking lis
 
 ```bash
 git clone <repository-url>
-cd hostomat
+cd hostbot
 npm install
 ```
 
@@ -307,12 +307,12 @@ Create `.env.development.local` in the project root.
 NODE_ENV=development
 PORT=3000
 
-MONGODB_URI=mongodb://root:local-development-password@localhost:27017/hostomat?authSource=admin
+MONGODB_URI=mongodb://root:local-development-password@localhost:27017/hostbot?authSource=admin
 
 # Used by Docker Compose to initialize MongoDB. The e2e tests expect these credentials.
 MONGO_ROOT_USERNAME=root
 MONGO_ROOT_PASSWORD=local-development-password
-MONGO_DATABASE=hostomat
+MONGO_DATABASE=hostbot
 
 PUBLIC_WEB_URL=http://localhost:5173
 FRONTEND_ORIGIN=http://localhost:5173
@@ -332,7 +332,7 @@ JWT_EXPIRES_IN_SECONDS=3600
 # Optional. Email hosts through Resend. Set both or none (startup fails
 # otherwise); PUBLIC_WEB_URL is then required for the links in emails.
 # RESEND_API_KEY=
-# EMAIL_FROM=Hostomat <notifications@example.com>
+# EMAIL_FROM=Hostbot <notifications@example.com>
 ```
 
 #### Email notifications (optional)
@@ -450,7 +450,7 @@ Formatting and validation happen at the HTTP boundary. Application services focu
 
 ## What this project demonstrates
 
-Hostomat goes beyond basic CRUD and demonstrates:
+Hostbot goes beyond basic CRUD and demonstrates:
 
 - feature-oriented NestJS architecture;
 - explicit application and persistence boundaries;

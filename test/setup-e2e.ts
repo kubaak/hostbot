@@ -7,7 +7,7 @@ process.env.FRONTEND_ORIGIN = 'http://localhost:3000';
 process.env.PUBLIC_WEB_URL = 'http://localhost:5173';
 // Use credentials for MongoDB authentication (matches docker compose environment variables)
 process.env.MONGODB_URI =
-  'mongodb://root:local-development-password@localhost:27017/hostomat-test?authSource=admin';
+  'mongodb://root:local-development-password@localhost:27017/hostbot-test?authSource=admin';
 process.env.GOOGLE_CLIENT_ID =
   'test-google-client-id.apps.googleusercontent.com';
 process.env.GOOGLE_CLIENT_SECRET = 'test-google-client-secret';

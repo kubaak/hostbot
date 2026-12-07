@@ -16,7 +16,7 @@ const hostA = testHost;
 const hostB: Host = {
   ...testHost,
   id: '6877bc22d42d9bdc133e78b2',
-  email: 'other@hostomat.test',
+  email: 'other@hostbot.test',
   displayName: 'Other Host',
 };
 

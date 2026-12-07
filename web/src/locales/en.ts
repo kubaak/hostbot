@@ -87,7 +87,7 @@ export const en = {
     unavailableDetail:
       'If you opened a different coordinator link in this browser, only the most recent one stays active.',
   },
-  appName: 'Hostomat',
+  appName: 'Hostbot',
   common: {
     loading: 'Loading…',
     retry: 'Try again',
@@ -97,7 +97,7 @@ export const en = {
   },
   errors: {
     validation: 'Some of the information needs fixing.',
-    network: 'Could not reach Hostomat. Check your connection and try again.',
+    network: 'Could not reach Hostbot. Check your connection and try again.',
     rateLimited: 'Too many attempts. Wait a minute, then try again.',
     conflict:
       'Someone else changed this at the same time. Reload to see the latest version.',
@@ -133,7 +133,7 @@ export const en = {
       pending: 'Signing in…',
       invalidCredentials: 'The email or password is incorrect.',
       accountCreated: 'Your account was created. Sign in to continue.',
-      noAccount: 'New to Hostomat?',
+      noAccount: 'New to Hostbot?',
       signUpLink: 'Create an account',
     },
     signUp: {
@@ -141,7 +141,7 @@ export const en = {
       submit: 'Create account',
       pending: 'Creating account…',
       passwordHint: 'At least 8 characters.',
-      displayNameHint: 'Shown to you in Hostomat.',
+      displayNameHint: 'Shown to you in Hostbot.',
       emailTaken: 'An account with this email already exists.',
       hasAccount: 'Already have an account?',
       signInLink: 'Sign in',
@@ -206,7 +206,7 @@ export const en = {
         action: 'Delete accommodation',
         confirm: 'Delete',
         message: (name: string) =>
-          `Delete ${name}? Existing bookings stay open and their links keep working. This cannot be undone from Hostomat.`,
+          `Delete ${name}? Existing bookings stay open and their links keep working. This cannot be undone from Hostbot.`,
         pending: 'Deleting…',
       },
     },

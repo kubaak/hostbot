@@ -52,7 +52,7 @@ describe('Guest registration write preconditions (e2e)', () => {
   async function setUp(): Promise<Fixture> {
     const booking = await createBookingWithGuestToken(
       app,
-      'preconditions@hostomat.test',
+      'preconditions@hostbot.test',
     );
     const guestAgent = await createGuestSession(app, booking.rawGuestToken);
 

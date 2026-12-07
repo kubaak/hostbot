@@ -1,7 +1,9 @@
+name: hostbot
+
 services:
   mongodb:
     image: mongo:9.0.8
-    container_name: hostomat-mongodb
+    container_name: hostbot-mongodb
     restart: unless-stopped
 
     ports:
@@ -13,7 +15,7 @@ services:
       MONGO_INITDB_DATABASE: ${MONGO_DATABASE}
 
     volumes:
-      - hostomat_mongodb_data:/data/db
+      - hostbot_mongodb_data:/data/db
 
 volumes:
-  hostomat_mongodb_data:
+  hostbot_mongodb_data:

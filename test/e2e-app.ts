@@ -18,7 +18,7 @@ export interface E2eAppOverrides {
   emailSender?: EmailSender;
 }
 
-const TEST_DATABASE_NAME = 'hostomat-test';
+const TEST_DATABASE_NAME = 'hostbot-test';
 
 export function getConnection(app: INestApplication): Connection {
   return app.get<Connection>(getConnectionToken());
