@@ -1,45 +1,8 @@
-import type { Server } from 'node:http';
-import { INestApplication } from '@nestjs/common';
-
-import type {
-  EmailMessage,
-  EmailSender,
-} from '../src/notifications/email-sender';
-import { clearTestDatabase, createE2eApp } from './e2e-app';
-import {
-  type BookingWithGuestToken,
-  createBookingWithGuestToken,
-  createGuestSession,
-  findBooking,
-  GUEST_DETAILS,
-  type TestAgent,
-} from './guest-registration-fixtures';
+import { GUEST_DETAILS } from './guest-registration-fixtures';
+import { useNotificationTestContext } from './guest-registration-notification-fixtures';
 
 const HOST_EMAIL = 'notified-host@hostomat.test';
 const PUBLIC_WEB_URL = 'http://localhost:5173';
-/** How long to wait for an email that should not be sent. */
-const SETTLE_MS = 200;
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-/** Records every email instead of sending it. */
-class RecordingEmailSender implements EmailSender {
-  readonly sent: EmailMessage[] = [];
-  /** When set, sends record the email and then never settle. */
-  hang = false;
-
-  send(message: EmailMessage): Promise<void> {
-    this.sent.push(message);
-    return this.hang ? new Promise<void>(() => {}) : Promise.resolve();
-  }
-}
-
-interface Fixture extends BookingWithGuestToken {
-  guestAgent: TestAgent;
-  stay: string;
-}
 
 /**
  * The guest registration notification: the email a host gets when a guest
@@ -47,61 +10,8 @@ interface Fixture extends BookingWithGuestToken {
  * awaited by the guest's request, so tests wait for the email to appear.
  */
 describe('Guest registration notification (e2e)', () => {
-  let app: INestApplication<Server>;
-  const emailSender = new RecordingEmailSender();
-
-  beforeAll(async () => {
-    app = await createE2eApp({ emailSender });
-  });
-
-  beforeEach(async () => {
-    await clearTestDatabase(app);
-    emailSender.sent.length = 0;
-    emailSender.hang = false;
-  });
-
-  afterAll(async () => {
-    await clearTestDatabase(app);
-    await app.close();
-  });
-
-  async function setUp(
-    options: { guestCount?: number; guestIndex?: number } = {},
-  ): Promise<Fixture> {
-    const booking = await createBookingWithGuestToken(app, HOST_EMAIL, options);
-    const guestAgent = await createGuestSession(app, booking.rawGuestToken);
-
-    const { checkIn, checkOut } = await findBooking(app, booking.bookingId);
-
-    return { ...booking, guestAgent, stay: `${checkIn}–${checkOut}` };
-  }
-
-  async function guestWrite(
-    fixture: Fixture,
-    details: Record<string, unknown> = {},
-  ): Promise<void> {
-    const response = await fixture.guestAgent
-      .put('/api/public/guest-registration')
-      .send({ ...GUEST_DETAILS, guestId: fixture.guestId, ...details });
-
-    expect(response.status).toBe(200);
-  }
-
-  /**
-   * Waits for `count` emails, then gives a stray extra send time to land, so
-   * the length check means exactly `count`.
-   */
-  async function waitForEmails(count: number): Promise<EmailMessage[]> {
-    const deadline = Date.now() + 2_000;
-
-    while (emailSender.sent.length < count && Date.now() < deadline) {
-      await sleep(10);
-    }
-    await sleep(SETTLE_MS);
-
-    expect(emailSender.sent).toHaveLength(count);
-    return emailSender.sent;
-  }
+  const { emailSender, setUp, guestWrite, hostWrite, waitForEmails } =
+    useNotificationTestContext(HOST_EMAIL);
 
   it("emails the host once on a guest's first submission", async () => {
     const fixture = await setUp({ guestCount: 3, guestIndex: 1 });
@@ -189,7 +99,7 @@ describe('Guest registration notification (e2e)', () => {
 
   it('responds to the guest without waiting for the email to be sent', async () => {
     const fixture = await setUp();
-    emailSender.hang = true;
+    emailSender.failure = 'hang';
 
     const response = await fixture.guestAgent
       .put('/api/public/guest-registration')
@@ -199,15 +109,4 @@ describe('Guest registration notification (e2e)', () => {
     expect(response.status).toBe(200);
     await waitForEmails(1);
   });
-
-  async function hostWrite(
-    fixture: Fixture,
-    details: Record<string, unknown> = {},
-  ): Promise<void> {
-    const response = await fixture.hostAgent
-      .put(`/api/bookings/${fixture.bookingId}/guests/${fixture.guestId}`)
-      .send({ ...GUEST_DETAILS, ...details });
-
-    expect(response.status).toBe(200);
-  }
 });
