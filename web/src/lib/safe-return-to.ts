@@ -10,7 +10,7 @@ export function safeReturnTo(value: string | null): string {
     return DEFAULT_HOST_ROUTE;
   }
 
-  const base = 'http://hostomat.invalid';
+  const base = 'http://hostbot.invalid';
   let url: URL;
 
   try {

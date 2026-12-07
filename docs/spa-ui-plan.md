@@ -1,4 +1,4 @@
-# Hostomat SPA implementation plan
+# Hostbot SPA implementation plan
 
 Status: in progress. The SPA foundation, host authentication, accommodation list/create/edit/delete, booking list/create/edit and access controls, and shared host/public guest registration are implemented in `web/`. Guest token exchange, identity-scoped restoration, submission/correction, and session clearing are implemented. Coordinator pages (token exchange, booking-scoped route, progress, guest-link generation/replacement/revocation, refresh on focus, session clearing) are implemented. Remaining API readiness work and release verification remain planned.
 

@@ -10,7 +10,7 @@ import {
   useNotificationTestContext,
 } from './guest-registration-notification-fixtures';
 
-const HOST_EMAIL = 'edge-case-host@hostomat.test';
+const HOST_EMAIL = 'edge-case-host@hostbot.test';
 
 /**
  * The guest registration notification when the host can't be emailed or

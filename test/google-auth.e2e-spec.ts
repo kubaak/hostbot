@@ -39,7 +39,7 @@ describe('Google sign-in (e2e)', () => {
       if (identity.exchangeError) return Promise.reject(new Error('bad code'));
       return Promise.resolve({
         sub: 'google-sub-1',
-        email: 'google-host@hostomat.test',
+        email: 'google-host@hostbot.test',
         emailVerified: true,
         name: 'Google Host',
         ...identity,
@@ -167,12 +167,12 @@ describe('Google sign-in (e2e)', () => {
       .set('Cookie', `${AUTH_COOKIE_NAME}=${session}`)
       .expect(200);
     expect(me.body).toMatchObject({
-      email: 'google-host@hostomat.test',
+      email: 'google-host@hostbot.test',
       displayName: 'Google Host',
     });
 
     const stored = await hosts().findOne({
-      email: 'google-host@hostomat.test',
+      email: 'google-host@hostbot.test',
     });
     expect(stored?.googleSub).toBe('google-sub-1');
     expect(stored?.passwordHash).toBeUndefined();
@@ -185,7 +185,7 @@ describe('Google sign-in (e2e)', () => {
 
     await request(server)
       .post('/api/auth/signin')
-      .send({ email: 'google-host@hostomat.test', password: 'Whatever123!' })
+      .send({ email: 'google-host@hostbot.test', password: 'Whatever123!' })
       .expect(401);
   });
 
@@ -372,7 +372,7 @@ describe('Google sign-in (e2e)', () => {
 
   it('refuses an inactive host', async () => {
     await hosts().insertOne({
-      email: 'google-host@hostomat.test',
+      email: 'google-host@hostbot.test',
       isActive: false,
       googleSub: 'google-sub-1',
     });

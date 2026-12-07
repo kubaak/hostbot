@@ -265,7 +265,7 @@ describe('Guest registration', () => {
     });
     // A transient background failure leaves the loaded form alone.
     expect(
-      screen.queryByText(/Could not reach Hostomat/),
+      screen.queryByText(/Could not reach Hostbot/),
     ).not.toBeInTheDocument();
     expect(surname).toHaveFocus();
     expect(surname).toHaveValue('Unsaved draft');
@@ -333,7 +333,7 @@ describe('Guest registration', () => {
       failure: 'network',
       status: 'pending',
       event: 'focus',
-      message: /Could not reach Hostomat/,
+      message: /Could not reach Hostbot/,
     },
     {
       failure: 500,
@@ -569,7 +569,7 @@ describe('Guest registration', () => {
       }),
     );
     const { user } = renderApp('/guest');
-    await screen.findByText(/Could not reach Hostomat/);
+    await screen.findByText(/Could not reach Hostbot/);
     expect(window.location.hash).toBe('');
     await user.click(screen.getByRole('button', { name: 'Try again' }));
     await screen.findByLabelText('Surname');
@@ -763,7 +763,7 @@ describe('Guest registration', () => {
       target: { value: 'Unsaved' },
     });
     await user.click(screen.getByRole('button', { name: 'Save registration' }));
-    await screen.findByText(/Could not reach Hostomat/);
+    await screen.findByText(/Could not reach Hostbot/);
     expect(screen.getByLabelText('Surname')).toHaveValue('Unsaved');
     await user.click(screen.getByRole('button', { name: 'End guest session' }));
     await screen.findByText(/Guest session ended/);

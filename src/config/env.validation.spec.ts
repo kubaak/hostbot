@@ -85,7 +85,7 @@ describe('validateEnvironment Google settings', () => {
 
 const email = {
   RESEND_API_KEY: 're_test_key',
-  EMAIL_FROM: 'Hostomat <notifications@example.com>',
+  EMAIL_FROM: 'Hostbot <notifications@example.com>',
 };
 
 describe('validateEnvironment email settings', () => {

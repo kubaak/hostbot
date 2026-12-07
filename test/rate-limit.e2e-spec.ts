@@ -43,7 +43,7 @@ describe('Rate limiting (e2e)', () => {
   it('blocks repeated signin attempts after the auth limit', async () => {
     const signin: TestRequest = (target) =>
       request(target).post('/api/auth/signin').send({
-        email: 'rate-limit@hostomat.test',
+        email: 'rate-limit@hostbot.test',
         password: 'WrongPassword123!',
       });
 

@@ -19,7 +19,7 @@ describe('host authentication', () => {
       `?returnTo=${encodeURIComponent('/app/accommodations')}`,
     );
 
-    await user.type(screen.getByLabelText('Email'), ' host@hostomat.test ');
+    await user.type(screen.getByLabelText('Email'), ' host@hostbot.test ');
     await user.type(screen.getByLabelText('Password'), 'SecurePassword123!');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
@@ -27,7 +27,7 @@ describe('host authentication', () => {
     expect(requests).toContainEqual({
       method: 'POST',
       path: '/auth/signin',
-      body: { email: 'host@hostomat.test', password: 'SecurePassword123!' },
+      body: { email: 'host@hostbot.test', password: 'SecurePassword123!' },
     });
   });
 
@@ -48,10 +48,7 @@ describe('host authentication', () => {
     });
     const { user, router } = renderApp('/signin');
 
-    await user.type(
-      await screen.findByLabelText('Email'),
-      'host@hostomat.test',
-    );
+    await user.type(await screen.findByLabelText('Email'), 'host@hostbot.test');
     await user.type(screen.getByLabelText('Password'), 'wrong-password');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
@@ -59,7 +56,7 @@ describe('host authentication', () => {
       'The email or password is incorrect.',
     );
     expect(router.state.location.pathname).toBe('/signin');
-    expect(screen.getByLabelText('Email')).toHaveValue('host@hostomat.test');
+    expect(screen.getByLabelText('Email')).toHaveValue('host@hostbot.test');
   });
 
   it('shows a wait message when signin is rate limited', async () => {
@@ -68,10 +65,7 @@ describe('host authentication', () => {
     });
     const { user } = renderApp('/signin');
 
-    await user.type(
-      await screen.findByLabelText('Email'),
-      'host@hostomat.test',
-    );
+    await user.type(await screen.findByLabelText('Email'), 'host@hostbot.test');
     await user.type(screen.getByLabelText('Password'), 'SecurePassword123!');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
 
@@ -128,7 +122,7 @@ describe('host authentication', () => {
 
 describe('host signup', () => {
   async function fillSignUpForm(user: ReturnType<typeof renderApp>['user']) {
-    await user.type(await screen.findByLabelText('Email'), 'new@hostomat.test');
+    await user.type(await screen.findByLabelText('Email'), 'new@hostbot.test');
     await user.type(screen.getByLabelText(/Display name/), 'New Host');
     await user.type(screen.getByLabelText('Password'), 'SecurePassword123!');
     await user.click(screen.getByRole('button', { name: 'Create account' }));
@@ -164,7 +158,7 @@ describe('host signup', () => {
     expect(
       await screen.findByText('Your account was created. Sign in to continue.'),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText('Email')).toHaveValue('new@hostomat.test');
+    expect(screen.getByLabelText('Email')).toHaveValue('new@hostbot.test');
   });
 
   it('explains when the email is already registered', async () => {

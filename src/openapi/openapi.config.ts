@@ -8,7 +8,7 @@ import { AUTH_COOKIE_NAME } from '../auth/auth.constants';
 
 export function buildOpenApiDocument(app: INestApplication): OpenAPIObject {
   const config = new DocumentBuilder()
-    .setTitle('Hostomat API')
+    .setTitle('Hostbot API')
     .setDescription(
       'Guest registration, UNL export, and accommodation city-tax API',
     )
