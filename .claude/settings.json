@@ -1,0 +1,30 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(resend --version)",
+      "Bash(resend whoami *)",
+      "Bash(resend doctor *)",
+      "Bash(resend templates list *)",
+      "Bash(resend templates get *)",
+      "Bash(resend templates create *)",
+      "Bash(resend templates update *)",
+      "Bash(resend templates duplicate *)",
+      "Bash(resend templates open *)"
+    ],
+    "ask": [
+      "Bash(resend templates publish *)",
+      "Bash(resend emails send *)"
+    ],
+    "deny": [
+      "Bash(resend * delete *)",
+      "Bash(resend * rm *)",
+      "Bash(resend * --api-key *)",
+      "Bash(resend api-keys *)",
+      "Bash(resend auth *)",
+      "Bash(resend login *)",
+      "Bash(resend logout *)",
+      "Bash(resend domains *)",
+      "Bash(resend broadcasts *)"
+    ]
+  }
+}
