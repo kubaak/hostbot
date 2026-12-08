@@ -28,7 +28,7 @@ a pull credential in the cluster, or explicitly make this static image public.
 
 Deployment is owned by the platform-infra repository's
 `deploy-hostbot-coming-soon.yml` workflow. It accepts the published SHA tag and
-deploys only the holding page in the `hostomat` namespace. Follow that repository's
+deploys only the holding page in the `hostbot` namespace. Follow that repository's
 Hostbot runbook for registry access, DNS, HTTPS and rollout verification.
 
 The Docker base image is pinned by digest. Update it deliberately and rerun the
