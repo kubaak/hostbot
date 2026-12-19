@@ -1,0 +1,7 @@
+Guest {{{GUEST_POSITION}}} of {{{GUEST_COUNT}}} has {{{ACTION}}} their registration for {{{ACCOMMODATION_NAME}}}, {{{CHECK_IN}}}–{{{CHECK_OUT}}}.
+
+{{{SUBMITTED_COUNT}}} of {{{GUEST_COUNT}}} guest registrations are submitted for this booking.
+
+Open the booking: {{{BOOKING_URL}}}
+
+You're receiving this because you host this booking in Hostbot.

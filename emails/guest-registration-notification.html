@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="x-apple-disable-message-reformatting" />
+    <meta name="format-detection" content="telephone=no,address=no,email=no,date=no,url=no" />
+    <title>Guest registration {{{ACTION}}}</title>
+  </head>
+  <body style="margin: 0; padding: 0; background-color: #fafaf9">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #fafaf9">
+      <tr>
+        <td align="center" style="padding: 32px 16px">
+          <table
+            role="presentation"
+            width="100%"
+            cellpadding="0"
+            cellspacing="0"
+            border="0"
+            style="max-width: 560px; background-color: #ffffff; border: 1px solid #e7e5e4; border-radius: 8px"
+          >
+            <tr>
+              <td
+                style="
+                  padding: 32px;
+                  font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', Arial, sans-serif;
+                  font-size: 16px;
+                  line-height: 1.55;
+                  color: #134e4a;
+                "
+              >
+                <p style="margin: 0 0 24px; font-size: 20px; font-weight: 650; letter-spacing: -0.03em">Hostbot</p>
+
+                <h1 style="margin: 0 0 16px; font-size: 22px; line-height: 1.3; font-weight: 650; color: #134e4a">
+                  Guest registration {{{ACTION}}}
+                </h1>
+
+                <p style="margin: 0 0 16px; color: #292524">
+                  Guest {{{GUEST_POSITION}}} of {{{GUEST_COUNT}}} has {{{ACTION}}} their registration for
+                  <strong>{{{ACCOMMODATION_NAME}}}</strong>, {{{CHECK_IN}}}&ndash;{{{CHECK_OUT}}}.
+                </p>
+
+                <p style="margin: 0 0 24px; color: #57534e">
+                  {{{SUBMITTED_COUNT}}} of {{{GUEST_COUNT}}} guest registrations are submitted for this booking.
+                </p>
+
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 24px">
+                  <tr>
+                    <td style="border-radius: 6px; background-color: #134e4a">
+                      <a
+                        href="{{{BOOKING_URL}}}"
+                        style="
+                          display: inline-block;
+                          padding: 12px 20px;
+                          font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, 'Helvetica Neue', Arial, sans-serif;
+                          font-size: 16px;
+                          font-weight: 600;
+                          color: #ffffff;
+                          text-decoration: none;
+                          border-radius: 6px;
+                        "
+                        >Open the booking</a
+                      >
+                    </td>
+                  </tr>
+                </table>
+
+                <p style="margin: 0; font-size: 13px; color: #78716c">
+                  You're receiving this because you host this booking in Hostbot. If the button doesn't work, copy this
+                  link into your browser:<br />
+                  <a href="{{{BOOKING_URL}}}" style="color: #134e4a; word-break: break-all">{{{BOOKING_URL}}}</a>
+                </p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
