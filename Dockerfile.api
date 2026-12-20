@@ -1,0 +1,31 @@
+# Hostbot API image. Build from the repository root:
+#   docker build -f Dockerfile.api -t hostbot-api .
+# node:24-alpine, pinned to the multi-arch index digest.
+ARG NODE_IMAGE=node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
+
+FROM ${NODE_IMAGE} AS build
+WORKDIR /app
+# Root workspace only: the API build does not need the web/ dependencies.
+COPY package.json package-lock.json ./
+COPY web/package.json web/package.json
+RUN npm ci --workspaces=false --no-audit --no-fund
+COPY nest-cli.json tsconfig.json tsconfig.build.json ./
+COPY src src
+RUN npm run build
+
+FROM ${NODE_IMAGE} AS dependencies
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY web/package.json web/package.json
+# bcrypt loads its bundled musl prebuild at runtime, so install scripts are not needed.
+RUN npm ci --omit=dev --workspaces=false --ignore-scripts --no-audit --no-fund
+
+FROM ${NODE_IMAGE}
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=dependencies --chown=root:root /app/node_modules node_modules
+COPY --from=build --chown=root:root /app/dist dist
+COPY --chown=root:root package.json ./
+USER node
+EXPOSE 3000
+CMD ["node", "dist/main"]

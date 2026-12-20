@@ -399,6 +399,45 @@ npm run web:test
 npm run web:build
 ```
 
+## Production
+
+### Images
+
+[`images.yml`](.github/workflows/images.yml) builds two images from the repository root and smoke-tests them on pull requests. On `main` it publishes multi-arch (amd64 and arm64) `sha-<commit>` tags:
+
+| Image | Dockerfile | Serves |
+| --- | --- | --- |
+| `ghcr.io/kubaak/hostbot-api` | [`Dockerfile.api`](Dockerfile.api) | `node dist/main` on port 3000, as the non-root `node` user. Liveness probe: `GET /api/health`, which never touches MongoDB and is left out of the OpenAPI contract. |
+| `ghcr.io/kubaak/hostbot-web` | [`web/Dockerfile`](web/Dockerfile) | The built SPA from unprivileged nginx on port 8080, with history-route fallback to `index.html` and `GET /healthz`. It never proxies `/api`. |
+
+Production runs both behind one origin: the ingress routes `/api` to the API and everything else to the SPA. Deployment manifests, the runbook and the deploy workflow live in `kubaak/platform-infra` under `clusters/hetzner/apps/hostbot`. The API reads its configuration from environment variables only; no `.env` file is copied into the image.
+
+### Creating indexes for a new database
+
+`autoIndex` is off in production, so a new production database has no indexes, including the unique ones. Create all of them before the first deployment. This list mirrors the `*.schema.ts` files; keep it in sync when a schema index changes.
+
+```js
+// mongosh, against the production database
+db.hosts.createIndex({ email: 1 }, { unique: true });
+db.hosts.createIndex(
+  { googleSub: 1 },
+  { unique: true, partialFilterExpression: { googleSub: { $type: 'string' } } },
+);
+db.accommodations.createIndex({ hostId: 1, isActive: 1 });
+db.bookings.createIndex({ hostId: 1, accommodationId: 1, checkIn: 1 });
+db.bookings.createIndex({ hostId: 1, status: 1, checkOut: 1 });
+db.bookings.createIndex({ 'coordinatorAccess.tokenHash': 1 }, { unique: true });
+db.bookings.createIndex(
+  { 'guestRegistrations.access.tokenHash': 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      'guestRegistrations.access.tokenHash': { $type: 'string' },
+    },
+  },
+);
+```
+
 ### Deploying index changes
 
 `autoIndex` is off in production, so schema index changes must be applied by hand. The accommodation index moved from `{ hostId, active }` to `{ hostId, isActive }`. Create the new index first, then drop the old one:

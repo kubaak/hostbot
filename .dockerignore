@@ -1,0 +1,16 @@
+# Applies to Dockerfile.api and web/Dockerfile, which build from the repository root.
+# coming-soon/ has its own build context.
+**/node_modules
+**/dist
+**/coverage
+.git
+.github
+.githooks
+.claude
+.agents
+.env
+.env.*
+**/*.log
+coming-soon
+docs
+test
