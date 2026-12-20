@@ -287,7 +287,7 @@ It implements host signin/signup/signout, accommodation list/create, booking lis
 
 ### Prerequisites
 
-- Node.js LTS
+- Node.js 26.15.1 LTS (see [.nvmrc](.nvmrc); `nvm use` if using nvm)
 - npm
 - Docker with Docker Compose
 
