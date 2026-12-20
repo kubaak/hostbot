@@ -8,6 +8,7 @@ import { HostsModule } from './hosts/hosts.module';
 import { AuthModule } from './auth/auth.module';
 import { AccommodationsModule } from './accommodations/accommodations.module';
 import { DEFAULT_RATE_LIMIT } from './common/throttling/rate-limit.constants';
+import { HealthModule } from './health/health.module';
 
 const nodeEnvironment = process.env.NODE_ENV ?? 'development';
 
@@ -47,6 +48,7 @@ const nodeEnvironment = process.env.NODE_ENV ?? 'development';
     BookingsModule,
     HostsModule,
     AccommodationsModule,
+    HealthModule,
   ],
 })
 export class AppModule {}
