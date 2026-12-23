@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { Navigate, NavLink, Outlet, useLocation } from 'react-router';
 import { queryKeys } from '@/api/query-keys';
 import type { Host } from '@/api/types';
+import { BrandLogo } from '@/components/BrandLogo';
 import { Button } from '@/components/ui/button';
 import { ErrorState, LoadingState } from '@/components/ui/states';
 import { useHostSession, useSignOut } from '@/features/auth/api';
@@ -92,8 +93,8 @@ function HostNavigation({ host }: { host: Host }) {
   return (
     <header className="flex flex-col gap-3 border-b border-stone-200 bg-white px-4 py-3 md:sticky md:top-0 md:h-dvh md:border-r md:border-b-0 md:px-4 md:py-6">
       <div className="flex items-center justify-between gap-3 md:block">
-        <p className="text-lg font-semibold tracking-tight md:px-3">
-          {strings.appName}
+        <p className="text-lg md:px-3">
+          <BrandLogo />
         </p>
         <p className="truncate text-sm text-stone-600 md:mt-1 md:px-3">
           {host.displayName ?? host.email}
