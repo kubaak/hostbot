@@ -103,13 +103,13 @@ function HostNavigation({ host }: { host: Host }) {
       <nav aria-label={strings.nav.label} className="md:mt-6 md:flex-1">
         <ul className="flex gap-1 md:flex-col">
           <li>
-            <NavLink to="/app/bookings" className={navLinkClass}>
-              {strings.nav.bookings}
+            <NavLink to="/app/accommodations" className={navLinkClass}>
+              {strings.nav.accommodations}
             </NavLink>
           </li>
           <li>
-            <NavLink to="/app/accommodations" className={navLinkClass}>
-              {strings.nav.accommodations}
+            <NavLink to="/app/bookings" className={navLinkClass}>
+              {strings.nav.bookings}
             </NavLink>
           </li>
         </ul>
