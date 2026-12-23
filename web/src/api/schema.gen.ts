@@ -481,6 +481,8 @@ export interface components {
         };
         /** @enum {string} */
         BookingStatus: "open" | "completed" | "cancelled";
+        /** @enum {string} */
+        CitizenshipCode: "AFG" | "ALA" | "ALB" | "DZA" | "ASM" | "AND" | "AGO" | "AIA" | "ATA" | "ATG" | "ARG" | "ARM" | "ABW" | "AUS" | "AUT" | "AZE" | "BHS" | "BHR" | "BGD" | "BRB" | "BLR" | "BEL" | "BLZ" | "BEN" | "BMU" | "BTN" | "BOL" | "BES" | "BIH" | "BWA" | "BVT" | "BRA" | "IOT" | "BRN" | "BGR" | "BFA" | "BDI" | "CPV" | "KHM" | "CMR" | "CAN" | "CYM" | "CAF" | "TCD" | "CHL" | "CHN" | "CXR" | "CCK" | "COL" | "COM" | "COG" | "COD" | "COK" | "CRI" | "CIV" | "HRV" | "CUB" | "CUW" | "CYP" | "CZE" | "DNK" | "DJI" | "DMA" | "DOM" | "ECU" | "EGY" | "SLV" | "GNQ" | "ERI" | "EST" | "SWZ" | "ETH" | "FLK" | "FRO" | "FJI" | "FIN" | "FRA" | "GUF" | "PYF" | "ATF" | "GAB" | "GMB" | "GEO" | "DEU" | "GHA" | "GIB" | "GRC" | "GRL" | "GRD" | "GLP" | "GUM" | "GTM" | "GGY" | "GIN" | "GNB" | "GUY" | "HTI" | "HMD" | "VAT" | "HND" | "HKG" | "HUN" | "ISL" | "IND" | "IDN" | "IRN" | "IRQ" | "IRL" | "IMN" | "ISR" | "ITA" | "JAM" | "JPN" | "JEY" | "JOR" | "KAZ" | "KEN" | "KIR" | "PRK" | "KOR" | "KWT" | "KGZ" | "LAO" | "LVA" | "LBN" | "LSO" | "LBR" | "LBY" | "LIE" | "LTU" | "LUX" | "MAC" | "MDG" | "MWI" | "MYS" | "MDV" | "MLI" | "MLT" | "MHL" | "MTQ" | "MRT" | "MUS" | "MYT" | "MEX" | "FSM" | "MDA" | "MCO" | "MNG" | "MNE" | "MSR" | "MAR" | "MOZ" | "MMR" | "NAM" | "NRU" | "NPL" | "NLD" | "NCL" | "NZL" | "NIC" | "NER" | "NGA" | "NIU" | "NFK" | "MKD" | "MNP" | "NOR" | "OMN" | "PAK" | "PLW" | "PSE" | "PAN" | "PNG" | "PRY" | "PER" | "PHL" | "PCN" | "POL" | "PRT" | "QAT" | "REU" | "ROU" | "RUS" | "RWA" | "BLM" | "SHN" | "KNA" | "LCA" | "MAF" | "SPM" | "VCT" | "WSM" | "SMR" | "STP" | "SAU" | "SEN" | "SRB" | "SYC" | "SLE" | "SGP" | "SXM" | "SVK" | "SVN" | "SLB" | "SOM" | "ZAF" | "SGS" | "SSD" | "ESP" | "LKA" | "SDN" | "SUR" | "SJM" | "SWE" | "CHE" | "SYR" | "TWN" | "TJK" | "TZA" | "THA" | "TLS" | "TGO" | "TKL" | "TON" | "TTO" | "TUN" | "TUR" | "TKM" | "TCA" | "TUV" | "UGA" | "UKR" | "ARE" | "GBR" | "USA" | "URY" | "UZB" | "VUT" | "VEN" | "VNM" | "WLF" | "ESH" | "YEM" | "ZMB" | "ZWE";
         CoordinatorBookingResponseDto: {
             /** @example Apartment Plzeň */
             accommodationName: string;
@@ -599,7 +601,7 @@ export interface components {
         };
         GuestDetailsResponseDto: {
             /** @example USA */
-            citizenshipCode: string;
+            citizenshipCode: components["schemas"]["CitizenshipCode"];
             /**
              * Format: date
              * @example 1988-05-12
@@ -614,7 +616,7 @@ export interface components {
             /** @example 123 Main Street, Boston, USA */
             permanentHomeAddress?: string;
             /** @example 10 */
-            purposeCode?: string;
+            purposeCode?: components["schemas"]["PurposeCode"];
             /** @example Smith */
             surname: string;
             /** @example V12345678 */
@@ -622,10 +624,10 @@ export interface components {
         };
         GuestDto: {
             /**
-             * @description Citizenship country code (3 uppercase letters)
+             * @description Citizenship country code (ISO 3166-1 alpha-3)
              * @example USA
              */
-            citizenshipCode: string;
+            citizenshipCode: components["schemas"]["CitizenshipCode"];
             /**
              * @description Date of birth in YYYY-MM-DD format
              * @example 1988-05-12
@@ -657,10 +659,10 @@ export interface components {
              */
             permanentHomeAddress: string;
             /**
-             * @description Purpose code (2 digits). Required without Czech permanent residence; ignored and cleared with it.
+             * @description Purpose of stay code. Required without Czech permanent residence; ignored and cleared with it.
              * @example 10
              */
-            purposeCode?: string;
+            purposeCode?: components["schemas"]["PurposeCode"];
             /**
              * @description Guest surname
              * @example Smith
@@ -740,10 +742,10 @@ export interface components {
         };
         PublicGuestSubmissionDto: {
             /**
-             * @description Citizenship country code (3 uppercase letters)
+             * @description Citizenship country code (ISO 3166-1 alpha-3)
              * @example USA
              */
-            citizenshipCode: string;
+            citizenshipCode: components["schemas"]["CitizenshipCode"];
             /**
              * @description Date of birth in YYYY-MM-DD format
              * @example 1988-05-12
@@ -777,10 +779,10 @@ export interface components {
              */
             permanentHomeAddress: string;
             /**
-             * @description Purpose code (2 digits). Required without Czech permanent residence; ignored and cleared with it.
+             * @description Purpose of stay code. Required without Czech permanent residence; ignored and cleared with it.
              * @example 10
              */
-            purposeCode?: string;
+            purposeCode?: components["schemas"]["PurposeCode"];
             /**
              * @description Guest surname
              * @example Smith
@@ -792,6 +794,8 @@ export interface components {
              */
             visaNumber?: string;
         };
+        /** @enum {string} */
+        PurposeCode: "00" | "01" | "02" | "03" | "04" | "05" | "06" | "07" | "10" | "11" | "12" | "13" | "27" | "38" | "52" | "93" | "99";
         RegenerateCoordinatorTokenResponseDto: {
             /**
              * @description New coordinator bearer token - shown only once

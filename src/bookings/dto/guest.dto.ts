@@ -1,19 +1,21 @@
 import {
   Allow,
   IsBoolean,
+  IsEnum,
   IsISO8601,
   IsNotEmpty,
   IsMongoId,
   MaxLength,
   IsOptional,
   IsString,
-  Length,
   Matches,
   ValidateIf,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Trim } from '../../common/transformers/trim.decorator';
 import { IsDateOnly } from '../../common/validation/decorators/is-date-only-validator';
+import { CitizenshipCode } from '../schemas/citizenship-code.enum';
+import { PurposeCode } from '../schemas/purpose-code.enum';
 
 const RFC3339_DATE_TIME =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,9})?(Z|[+-]\d{2}:\d{2})$/;
@@ -51,31 +53,31 @@ export class GuestDto {
   dateOfBirth!: string;
 
   @ApiProperty({
-    description: 'Citizenship country code (3 uppercase letters)',
-    example: 'USA',
+    description: 'Citizenship country code (ISO 3166-1 alpha-3)',
+    enum: CitizenshipCode,
+    enumName: 'CitizenshipCode',
+    example: CitizenshipCode.USA,
   })
-  @IsString()
-  @Length(3, 3)
-  @Matches(/^[A-Z]{3}$/, {
-    message: 'Citizenship code must be 3 uppercase letters',
+  @IsEnum(CitizenshipCode, {
+    message: 'Citizenship code must be a supported country code',
   })
-  citizenshipCode!: string;
+  citizenshipCode!: CitizenshipCode;
 
   @ApiPropertyOptional({
     description:
-      'Purpose code (2 digits). Required without Czech permanent residence; ' +
+      'Purpose of stay code. Required without Czech permanent residence; ' +
       'ignored and cleared with it.',
-    example: '10',
+    enum: PurposeCode,
+    enumName: 'PurposeCode',
+    example: PurposeCode.Tourism,
   })
   @ValidateIf(
     (guest: GuestDto) => guest.hasPermanentResidenceInCzechRepublic !== true,
   )
-  @IsString()
-  @Length(2, 2)
-  @Matches(/^\d{2}$/, {
-    message: 'Purpose code must be 2 digits',
+  @IsEnum(PurposeCode, {
+    message: 'Purpose code must be a supported purpose of stay code',
   })
-  purposeCode?: string;
+  purposeCode?: PurposeCode;
 
   @ApiProperty({
     description: 'Passport or ID document number',

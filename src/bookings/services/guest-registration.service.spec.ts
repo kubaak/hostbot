@@ -12,6 +12,8 @@ import {
   GuestRegistrationStatus,
 } from '../schemas/booking.schema';
 import { PublicGuestSubmissionDto } from '../dto/guest.dto';
+import { CitizenshipCode } from '../schemas/citizenship-code.enum';
+import { PurposeCode } from '../schemas/purpose-code.enum';
 
 describe('Public guest identity precondition', () => {
   const id = new Types.ObjectId();
@@ -116,8 +118,8 @@ describe('Public guest identity precondition', () => {
     surname: 'Smith',
     givenNames: 'Jane',
     dateOfBirth: '1990-01-01',
-    citizenshipCode: 'USA',
-    purposeCode: '10',
+    citizenshipCode: CitizenshipCode.USA,
+    purposeCode: PurposeCode.Tourism,
     documentNumber: '123',
     permanentHomeAddress: 'Home',
     hasPermanentResidenceInCzechRepublic: false,

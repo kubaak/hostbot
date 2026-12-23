@@ -2,6 +2,8 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Schema as MongooseSchema } from 'mongoose';
 import type { HydratedDocument, Types } from 'mongoose';
 import { isValidDateOnly } from '../../common/utilities/date.utils';
+import { CitizenshipCode } from './citizenship-code.enum';
+import { PurposeCode } from './purpose-code.enum';
 
 export type BookingDocument = HydratedDocument<Booking>;
 
@@ -112,18 +114,17 @@ export class GuestDetails {
 
   @Prop({
     required: true,
-    trim: true,
-    uppercase: true,
-    match: /^[A-Z]{3}$/,
+    type: String,
+    enum: Object.values(CitizenshipCode),
   })
-  citizenshipCode!: string;
+  citizenshipCode!: CitizenshipCode;
 
   /** Only set without Czech permanent residence. */
   @Prop({
-    trim: true,
-    match: /^\d{2}$/,
+    type: String,
+    enum: Object.values(PurposeCode),
   })
-  purposeCode?: string;
+  purposeCode?: PurposeCode;
 
   @Prop({
     required: true,

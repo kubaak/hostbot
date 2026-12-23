@@ -281,7 +281,7 @@ web/src/
 └── locales/      # interface strings
 ```
 
-It implements host signin/signup/signout, accommodation list/create, booking list/create/edit and access controls, and guest registration. Hosts open individual guest editors from a booking's registration list. Guests use `/guest#token=…`, then `/guest/:guestId` for cookie restoration, submission, confirmation, correction, and ending their session. Public data stays in component memory; explicit saves preserve drafts on failure. A cookie switch cannot retarget a saved draft. Citizenship and purpose are labelled raw code inputs until approved reference lists are available. Coordinator pages and accommodation settings are still planned; see [the SPA plan](docs/spa-ui-plan.md).
+It implements host signin/signup/signout, accommodation list/create, booking list/create/edit and access controls, and guest registration. Hosts open individual guest editors from a booking's registration list. Guests use `/guest#token=…`, then `/guest/:guestId` for cookie restoration, submission, confirmation, correction, and ending their session. Public data stays in component memory; explicit saves preserve drafts on failure. A cookie switch cannot retarget a saved draft. Citizenship and purpose of stay are dropdowns of names that submit the API's `CitizenshipCode` (ISO 3166-1 alpha-3) and `PurposeCode` (two-digit) enum values. Coordinator pages and accommodation settings are still planned; see [the SPA plan](docs/spa-ui-plan.md).
 
 ## Local development
 
