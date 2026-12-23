@@ -10,6 +10,8 @@ import type {
   BookingDocument,
   GuestRegistration,
 } from '../schemas/booking.schema';
+import { CitizenshipCode } from '../schemas/citizenship-code.enum';
+import { PurposeCode } from '../schemas/purpose-code.enum';
 
 describe('GuestSlotService', () => {
   let service: GuestSlotService;
@@ -224,8 +226,8 @@ describe('GuestSlotService', () => {
         surname: 'Smith',
         givenNames: 'John',
         dateOfBirth: '1988-05-12',
-        citizenshipCode: 'USA',
-        purposeCode: '10',
+        citizenshipCode: CitizenshipCode.USA,
+        purposeCode: PurposeCode.Tourism,
         documentNumber: '123456',
         permanentHomeAddress: '123 Main St',
         hasPermanentResidenceInCzechRepublic: false,
@@ -250,8 +252,8 @@ describe('GuestSlotService', () => {
         surname: 'Smith',
         givenNames: 'John',
         dateOfBirth: '1988-05-12',
-        citizenshipCode: 'USA',
-        purposeCode: '10',
+        citizenshipCode: CitizenshipCode.USA,
+        purposeCode: PurposeCode.Tourism,
         documentNumber: '123456',
         permanentHomeAddress: '123 Main St',
         hasPermanentResidenceInCzechRepublic: false,
@@ -271,8 +273,8 @@ describe('GuestSlotService', () => {
         surname: 'Smith',
         givenNames: 'John',
         dateOfBirth: '1988-05-12',
-        citizenshipCode: 'USA',
-        purposeCode: '10',
+        citizenshipCode: CitizenshipCode.USA,
+        purposeCode: PurposeCode.Tourism,
         documentNumber: '123456',
         permanentHomeAddress: '123 Main St',
         hasPermanentResidenceInCzechRepublic: false,
@@ -291,8 +293,8 @@ describe('GuestSlotService', () => {
         surname: 'Novak',
         givenNames: 'Jan',
         dateOfBirth: '1988-05-12',
-        citizenshipCode: 'CZE',
-        purposeCode: '10',
+        citizenshipCode: CitizenshipCode.CZE,
+        purposeCode: PurposeCode.Tourism,
         documentNumber: '123456',
         permanentHomeAddress: 'Hlavni 1, Praha',
         hasPermanentResidenceInCzechRepublic: true,

@@ -10,13 +10,15 @@ import type { RegenerateGuestTokenResponseDto } from '../src/bookings/dto/coordi
 import type { CreateBookingResponseDto } from '../src/bookings/dto/booking-response.dto';
 import type { AccommodationResponseDto } from '../src/accommodations/dto/accommodation-response.dto';
 import { getConnection } from './e2e-app';
+import { CitizenshipCode } from '../src/bookings/schemas/citizenship-code.enum';
+import { PurposeCode } from '../src/bookings/schemas/purpose-code.enum';
 
 export const GUEST_DETAILS = {
   surname: 'Novak',
   givenNames: 'Jan',
   dateOfBirth: '1990-05-12',
-  citizenshipCode: 'CZE',
-  purposeCode: '10',
+  citizenshipCode: CitizenshipCode.CZE,
+  purposeCode: PurposeCode.Tourism,
   documentNumber: 'AB123456',
   permanentHomeAddress: 'Prague, Czech Republic',
   hasPermanentResidenceInCzechRepublic: true,

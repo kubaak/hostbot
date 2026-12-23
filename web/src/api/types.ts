@@ -45,6 +45,12 @@ export type CreateBookingResponse = Schemas['CreateBookingResponseDto'];
 export type UpdateBookingRequest = Schemas['UpdateBookingDto'];
 
 export type GuestRegistrationStatus = Schemas['GuestRegistrationStatus'];
+
+/** ISO 3166-1 alpha-3 code; display names are in `src/locales`. */
+export type CitizenshipCode = Schemas['CitizenshipCode'];
+
+/** Two-digit purpose-of-stay code; labels are in `src/locales`. */
+export type PurposeCode = Schemas['PurposeCode'];
 export type GuestDetails = Schemas['GuestDetailsResponseDto'];
 
 /** `updatedAt` is omitted by the API for slots that were never submitted. */

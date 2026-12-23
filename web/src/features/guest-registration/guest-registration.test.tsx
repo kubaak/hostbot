@@ -567,6 +567,80 @@ describe('Guest registration', () => {
     expect(checkSignal?.aborted).toBe(true);
   });
 
+  it('offers citizenship as named countries and saves the selected code', async () => {
+    const onSave = vi.fn().mockResolvedValue(null);
+    render(<GuestForm details={details} onSave={onSave} />);
+    const citizenship = screen.getByRole('combobox', { name: /^Citizenship/ });
+    expect(citizenship).toHaveValue('USA');
+    expect(
+      screen.getByRole('option', { name: 'United States of America' }),
+    ).toHaveProperty('selected', true);
+    const names = Array.from(
+      citizenship.querySelectorAll('option'),
+      (option) => option.textContent ?? '',
+    ).slice(1);
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'en')));
+    fireEvent.change(citizenship, { target: { value: 'CZE' } });
+    expect(
+      screen.getByRole('option', { name: 'Czech Republic' }),
+    ).toHaveProperty('selected', true);
+    fireEvent.click(screen.getByRole('button', { name: 'Save registration' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][0]).toMatchObject({ citizenshipCode: 'CZE' });
+  });
+
+  it('offers purpose of stay as labels in code order and saves the selected code', async () => {
+    const onSave = vi.fn().mockResolvedValue(null);
+    render(<GuestForm details={details} onSave={onSave} />);
+    const purpose = screen.getByRole('combobox', {
+      name: /^Purpose of Stay in the Czech Republic/,
+    });
+    expect(purpose).toHaveValue('10');
+    expect(screen.getByRole('option', { name: 'Tourism' })).toHaveProperty(
+      'selected',
+      true,
+    );
+    const codes = Array.from(
+      purpose.querySelectorAll('option'),
+      (option) => option.value,
+    );
+    expect(codes).toEqual([
+      '',
+      '00',
+      '01',
+      '02',
+      '03',
+      '04',
+      '05',
+      '06',
+      '07',
+      '10',
+      '11',
+      '12',
+      '13',
+      '27',
+      '38',
+      '52',
+      '93',
+      '99',
+    ]);
+    fireEvent.change(purpose, { target: { value: '27' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save registration' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSave.mock.calls[0][0]).toMatchObject({ purposeCode: '27' });
+  });
+
+  it('ignores an unsupported purpose once the guest has Czech permanent residence', () => {
+    const resident = {
+      ...details,
+      purposeCode: '15',
+      hasPermanentResidenceInCzechRepublic: true,
+    };
+    const result = guestSchema.safeParse(resident);
+    expect(result.success).toBe(true);
+    expect(result.data).not.toHaveProperty('purposeCode');
+  });
+
   it('validates required fields, codes and real dates without sending requests', async () => {
     const onSave = vi.fn();
     render(<GuestForm onSave={onSave} />);
@@ -579,7 +653,11 @@ describe('Guest registration', () => {
     expect(onSave).not.toHaveBeenCalled();
     for (const invalid of [
       { citizenshipCode: 'us' },
+      { citizenshipCode: 'XXX' },
+      { citizenshipCode: '' },
       { purposeCode: 'A1' },
+      { purposeCode: '08' },
+      { purposeCode: '' },
       { dateOfBirth: '2026-02-30' },
       { documentNumber: ' ' },
       { permanentHomeAddress: ' ' },

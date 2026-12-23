@@ -1,3 +1,6 @@
+import { citizenshipsEn } from './citizenships.en';
+import { purposesEn } from './purposes.en';
+
 /**
  * Interface strings. Components read text from here rather than inlining it,
  * so a Czech translation can be added without touching components.
@@ -23,8 +26,14 @@ export const en = {
     no: 'No',
     empty: '—',
     dateError: 'Enter a valid date.',
-    citizenshipError: 'Enter exactly 3 uppercase letters.',
-    purposeError: 'Enter exactly 2 digits.',
+    citizenshipError: 'Select your citizenship.',
+    citizenshipPlaceholder: 'Select a country',
+    /** Display names for the citizenship codes, keyed by code. */
+    citizenships: citizenshipsEn,
+    purposeError: 'Select the purpose of your stay.',
+    purposePlaceholder: 'Select a purpose',
+    /** Labels for the purpose-of-stay codes, keyed by code. */
+    purposes: purposesEn,
     end: 'End guest session',
     ended: 'Guest session ended. Reopen your original link to continue.',
     unavailable:
@@ -34,10 +43,6 @@ export const en = {
     required: 'This field is required.',
     invalid: 'Review the highlighted fields.',
     readOnly: 'This booking is closed. Registration details are read-only.',
-    citizenshipHint:
-      'Enter the 3-letter uppercase citizenship code supplied by your host. Ask your host if you are unsure.',
-    purposeHint:
-      'Enter the 2-digit purpose code supplied by your host. Ask your host if you are unsure.',
     addressHint: 'Street, City, Country, Postal code',
     labels: {
       givenNames: 'First Name',

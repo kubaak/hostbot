@@ -31,6 +31,28 @@ describe('Guest input validation', () => {
     },
   );
 
+  it.each(['usa', 'XXX', 'US', 'PRI'])(
+    'rejects %j as a citizenship code outside the supported list',
+    async (citizenshipCode) => {
+      const errors = await validate(
+        plainToInstance(GuestDto, { ...valid, citizenshipCode }),
+      );
+      expect(errors.map((error) => error.property)).toEqual([
+        'citizenshipCode',
+      ]);
+    },
+  );
+
+  it.each(['08', '1', 'A1', 10])(
+    'rejects %j as a purpose code outside the supported list',
+    async (purposeCode) => {
+      const errors = await validate(
+        plainToInstance(GuestDto, { ...valid, purposeCode }),
+      );
+      expect(errors.map((error) => error.property)).toEqual(['purposeCode']);
+    },
+  );
+
   it('requires a purpose code only without Czech permanent residence', async () => {
     const withoutPurpose = { ...valid, purposeCode: undefined };
     const errors = await validate(plainToInstance(GuestDto, withoutPurpose));

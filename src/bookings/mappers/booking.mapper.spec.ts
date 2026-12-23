@@ -8,6 +8,8 @@ import type {
   BookingDocument,
   GuestRegistration,
 } from '../schemas/booking.schema';
+import { CitizenshipCode } from '../schemas/citizenship-code.enum';
+import { PurposeCode } from '../schemas/purpose-code.enum';
 
 describe('BookingMapper', () => {
   let mapper: BookingMapper;
@@ -156,8 +158,8 @@ describe('BookingMapper', () => {
             surname: 'Smith',
             givenNames: 'John',
             dateOfBirth: '1988-05-12',
-            citizenshipCode: 'USA',
-            purposeCode: '10',
+            citizenshipCode: CitizenshipCode.USA,
+            purposeCode: PurposeCode.Tourism,
             documentNumber: '123456',
             permanentHomeAddress: '123 Main St',
             hasPermanentResidenceInCzechRepublic: false,
@@ -203,8 +205,8 @@ describe('BookingMapper', () => {
         surname: 'Smith',
         givenNames: 'John',
         dateOfBirth: '1988-05-12',
-        citizenshipCode: 'USA',
-        purposeCode: '10',
+        citizenshipCode: CitizenshipCode.USA,
+        purposeCode: PurposeCode.Tourism,
         documentNumber: '123456',
         permanentHomeAddress: '123 Main St',
         hasPermanentResidenceInCzechRepublic: false,
@@ -243,8 +245,8 @@ describe('BookingMapper', () => {
         surname: 'Smith',
         givenNames: 'John',
         dateOfBirth: '1988-05-12',
-        citizenshipCode: 'USA',
-        purposeCode: '10',
+        citizenshipCode: CitizenshipCode.USA,
+        purposeCode: PurposeCode.Tourism,
         documentNumber: '123456',
         permanentHomeAddress: '123 Main St',
         hasPermanentResidenceInCzechRepublic: false,
@@ -279,8 +281,8 @@ describe('BookingMapper', () => {
         surname: 'Smith',
         givenNames: 'John Michael',
         dateOfBirth: '1988-05-12',
-        citizenshipCode: 'USA',
-        purposeCode: '10',
+        citizenshipCode: CitizenshipCode.USA,
+        purposeCode: PurposeCode.Tourism,
         documentNumber: 'AB123456',
         visaNumber: 'V123456',
         permanentHomeAddress: '123 Main Street, Boston, USA',

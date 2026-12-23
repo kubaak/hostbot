@@ -2,7 +2,9 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import {
+  citizenshipCodes,
   guestFieldLimits,
+  purposeCodes,
   guestSchema,
   type GuestFormValues,
 } from './guest-schema';
@@ -11,6 +13,7 @@ import { describeError, isApiError } from '@/api/errors';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { RequiredMarker } from '@/components/ui/field-label';
+import { SelectField } from '@/components/ui/select-field';
 import { TextField } from '@/components/ui/text-field';
 import { guestText as text } from './text';
 
@@ -19,6 +22,38 @@ type Version = IsoDateTime | null;
 
 const isVersion = (value: unknown): value is Version =>
   value === null || typeof value === 'string';
+
+/** Code fields shown as selects: a placeholder, then the labelled codes. */
+const selects = {
+  // Alphabetical by display name.
+  citizenshipCode: {
+    placeholder: text.citizenshipPlaceholder,
+    options: citizenshipCodes
+      .map((code) => ({ code, label: text.citizenships[code] }))
+      .sort((a, b) => a.label.localeCompare(b.label, 'en')),
+  },
+  // In code order.
+  purposeCode: {
+    placeholder: text.purposePlaceholder,
+    options: purposeCodes.map((code) => ({
+      code,
+      label: text.purposes[code],
+    })),
+  },
+};
+
+const isSelect = (name: string): name is keyof typeof selects =>
+  name in selects;
+
+/** A saved value as shown to people: labels for codes, Yes/No for booleans. */
+function displayValue(details: GuestDetails, name: keyof GuestDetails) {
+  if (name === 'citizenshipCode') return text.citizenships[details[name]];
+  if (name === 'purposeCode' && details[name])
+    return text.purposes[details[name]];
+  const value = details[name];
+  if (typeof value === 'boolean') return value ? text.yes : text.no;
+  return value || text.empty;
+}
 
 function defaults(details?: GuestDetails): GuestFormValues {
   return {
@@ -115,8 +150,6 @@ export function GuestForm({
   ] as const;
   const hints: Partial<Record<(typeof fields)[number], string>> = {
     permanentHomeAddress: text.addressHint,
-    citizenshipCode: text.citizenshipHint,
-    purposeCode: text.purposeHint,
   };
   return (
     <form
@@ -191,21 +224,12 @@ export function GuestForm({
             <section aria-label={text.latest}>
               <h2 className="font-semibold">{text.latest}</h2>
               <dl className="mt-2 grid gap-2 text-sm">
-                {Object.entries(text.labels).map(([name, label]) => {
-                  const value = details[name as keyof GuestDetails];
-                  return (
-                    <div key={name}>
-                      <dt className="text-stone-600">{label}</dt>
-                      <dd>
-                        {typeof value === 'boolean'
-                          ? value
-                            ? text.yes
-                            : text.no
-                          : value || text.empty}
-                      </dd>
-                    </div>
-                  );
-                })}
+                {Object.entries(text.labels).map(([name, label]) => (
+                  <div key={name}>
+                    <dt className="text-stone-600">{label}</dt>
+                    <dd>{displayValue(details, name as keyof GuestDetails)}</dd>
+                  </div>
+                ))}
               </dl>
             </section>
           )}
@@ -271,6 +295,20 @@ export function GuestForm({
                 </div>
               )}
             />
+          ) : isSelect(name) ? (
+            <SelectField
+              key={name}
+              label={text.labels[name]}
+              error={errors[name]?.message}
+              {...register(name)}
+            >
+              <option value="">{selects[name].placeholder}</option>
+              {selects[name].options.map(({ code, label }) => (
+                <option key={code} value={code}>
+                  {label}
+                </option>
+              ))}
+            </SelectField>
           ) : (
             <TextField
               key={name}

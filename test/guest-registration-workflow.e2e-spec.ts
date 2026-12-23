@@ -32,6 +32,8 @@ import { AccommodationResponseDto } from '../src/accommodations/dto/accommodatio
 import { Accommodation } from '../src/accommodations/schemas/accommodation.schema';
 import { HostDocument } from '../src/hosts/schemas/host.schema';
 import { clearTestDatabase, createE2eApp, getConnection } from './e2e-app';
+import { CitizenshipCode } from '../src/bookings/schemas/citizenship-code.enum';
+import { PurposeCode } from '../src/bookings/schemas/purpose-code.enum';
 
 const TEST_HOST_EMAIL = 'e2e-host@hostbot.test';
 const TEST_HOST_PASSWORD = 'SecurePassword123!';
@@ -45,14 +47,17 @@ const STORED_GUEST_DETAILS = {
   surname: 'Novak',
   givenNames: 'Jan',
   dateOfBirth: '1990-05-12',
-  citizenshipCode: 'CZE',
+  citizenshipCode: CitizenshipCode.CZE,
   documentNumber: 'AB123456',
   permanentHomeAddress: 'Prague, Czech Republic',
   hasPermanentResidenceInCzechRepublic: true,
 };
 
 // A Czech permanent resident, so the purpose code is sent but not stored.
-const TEST_GUEST_DETAILS = { ...STORED_GUEST_DETAILS, purposeCode: '10' };
+const TEST_GUEST_DETAILS = {
+  ...STORED_GUEST_DETAILS,
+  purposeCode: PurposeCode.Tourism,
+};
 
 type TestAgent = ReturnType<typeof request.agent>;
 

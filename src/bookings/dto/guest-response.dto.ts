@@ -1,5 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { GuestRegistrationStatus } from '../schemas/booking.schema';
+import { CitizenshipCode } from '../schemas/citizenship-code.enum';
+import { PurposeCode } from '../schemas/purpose-code.enum';
 
 export class GuestSessionResponseDto {
   @ApiProperty({ example: '507f1f77bcf86cd799439015' })
@@ -16,11 +18,19 @@ export class GuestDetailsResponseDto {
   @ApiProperty({ example: '1988-05-12', format: 'date' })
   dateOfBirth!: string;
 
-  @ApiProperty({ example: 'USA' })
-  citizenshipCode!: string;
+  @ApiProperty({
+    enum: CitizenshipCode,
+    enumName: 'CitizenshipCode',
+    example: CitizenshipCode.USA,
+  })
+  citizenshipCode!: CitizenshipCode;
 
-  @ApiPropertyOptional({ example: '10' })
-  purposeCode?: string;
+  @ApiPropertyOptional({
+    enum: PurposeCode,
+    enumName: 'PurposeCode',
+    example: PurposeCode.Tourism,
+  })
+  purposeCode?: PurposeCode;
 
   @ApiPropertyOptional({ example: '123456789' })
   documentNumber?: string;
