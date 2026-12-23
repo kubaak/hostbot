@@ -427,10 +427,6 @@
             "example": false,
             "type": "boolean"
           },
-          "isBusinessStay": {
-            "example": false,
-            "type": "boolean"
-          },
           "permanentHomeAddress": {
             "example": "123 Main Street, Boston, USA",
             "type": "string"
@@ -453,9 +449,7 @@
           "givenNames",
           "dateOfBirth",
           "citizenshipCode",
-          "purposeCode",
-          "hasPermanentResidenceInCzechRepublic",
-          "isBusinessStay"
+          "hasPermanentResidenceInCzechRepublic"
         ],
         "type": "object"
       },
@@ -497,11 +491,6 @@
             "example": false,
             "type": "boolean"
           },
-          "isBusinessStay": {
-            "description": "Is this a business stay",
-            "example": false,
-            "type": "boolean"
-          },
           "permanentHomeAddress": {
             "description": "Permanent home address",
             "example": "123 Main Street, Boston, USA",
@@ -509,7 +498,7 @@
             "type": "string"
           },
           "purposeCode": {
-            "description": "Purpose code (2 digits)",
+            "description": "Purpose code (2 digits). Required without Czech permanent residence; ignored and cleared with it.",
             "example": "10",
             "maxLength": 2,
             "minLength": 2,
@@ -523,7 +512,7 @@
             "type": "string"
           },
           "visaNumber": {
-            "description": "Visa number if applicable",
+            "description": "Visa number if applicable. Ignored and cleared with Czech permanent residence.",
             "example": null,
             "maxLength": 100,
             "type": "string"
@@ -534,11 +523,9 @@
           "givenNames",
           "dateOfBirth",
           "citizenshipCode",
-          "purposeCode",
           "documentNumber",
           "permanentHomeAddress",
-          "hasPermanentResidenceInCzechRepublic",
-          "isBusinessStay"
+          "hasPermanentResidenceInCzechRepublic"
         ],
         "type": "object"
       },
@@ -719,11 +706,6 @@
             "example": false,
             "type": "boolean"
           },
-          "isBusinessStay": {
-            "description": "Is this a business stay",
-            "example": false,
-            "type": "boolean"
-          },
           "permanentHomeAddress": {
             "description": "Permanent home address",
             "example": "123 Main Street, Boston, USA",
@@ -731,7 +713,7 @@
             "type": "string"
           },
           "purposeCode": {
-            "description": "Purpose code (2 digits)",
+            "description": "Purpose code (2 digits). Required without Czech permanent residence; ignored and cleared with it.",
             "example": "10",
             "maxLength": 2,
             "minLength": 2,
@@ -745,7 +727,7 @@
             "type": "string"
           },
           "visaNumber": {
-            "description": "Visa number if applicable",
+            "description": "Visa number if applicable. Ignored and cleared with Czech permanent residence.",
             "example": null,
             "maxLength": 100,
             "type": "string"
@@ -756,11 +738,9 @@
           "givenNames",
           "dateOfBirth",
           "citizenshipCode",
-          "purposeCode",
           "documentNumber",
           "permanentHomeAddress",
           "hasPermanentResidenceInCzechRepublic",
-          "isBusinessStay",
           "guestId"
         ],
         "type": "object"

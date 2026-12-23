@@ -94,7 +94,7 @@ Coordinator slots use labels such as “Guest 1” and status badges. Never show
 - Show a searchable citizenship picker that submits the API's three-letter uppercase code. Obtain approved citizenship and purpose-code lists before presenting named options; do not invent an interpretation for two-digit purpose codes.
 - Include keyboard operation, visible focus, labels, error summaries linked to fields, announced status updates, and focus management after navigation/dialogs. Target WCAG 2.2 AA and a usable 360 px guest form.
 
-The implemented shared guest form includes surname, given names, date of birth, citizenship, purpose, document number, optional visa number, permanent home address, Czech permanent-residence declaration, and business-stay declaration. Document number and address are required on writes; legacy response fields remain optional. Guest DTO validation now trims and enforces required text and schema length limits. Citizenship and purpose currently use explicitly labelled raw code inputs with format hints; named pickers await approved reference lists.
+The implemented shared guest form includes surname, given names, date of birth, citizenship, purpose, document number, optional visa number, permanent home address, and Czech permanent-residence declaration. Document number and address are required on writes; legacy response fields remain optional. Guest DTO validation now trims and enforces required text and schema length limits. Citizenship and purpose currently use explicitly labelled raw code inputs with format hints; named pickers await approved reference lists.
 
 ## 5. Public links and browser sessions
 

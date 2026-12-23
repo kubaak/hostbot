@@ -1,11 +1,16 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useRef, useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { guestFieldLimits, guestSchema } from './guest-schema';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Controller, useForm, useWatch } from 'react-hook-form';
+import {
+  guestFieldLimits,
+  guestSchema,
+  type GuestFormValues,
+} from './guest-schema';
 import type { GuestDetails, GuestInput, IsoDateTime } from '@/api/types';
 import { describeError, isApiError } from '@/api/errors';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { RequiredMarker } from '@/components/ui/field-label';
 import { TextField } from '@/components/ui/text-field';
 import { guestText as text } from './text';
 
@@ -15,16 +20,15 @@ type Version = IsoDateTime | null;
 const isVersion = (value: unknown): value is Version =>
   value === null || typeof value === 'string';
 
-function defaults(details?: GuestDetails): GuestInput {
+function defaults(details?: GuestDetails): GuestFormValues {
   return {
     surname: '',
     givenNames: '',
     dateOfBirth: '',
     citizenshipCode: '',
-    purposeCode: '',
-    hasPermanentResidenceInCzechRepublic: false,
-    isBusinessStay: false,
+    hasPermanentResidenceInCzechRepublic: null,
     ...details,
+    purposeCode: details?.purposeCode ?? '',
     documentNumber: details?.documentNumber ?? '',
     visaNumber: details?.visaNumber ?? '',
     permanentHomeAddress: details?.permanentHomeAddress ?? '',
@@ -60,8 +64,9 @@ export function GuestForm({
     handleSubmit,
     reset,
     setFocus,
+    control,
     formState: { errors, isSubmitting, isDirty },
-  } = useForm<GuestInput>({
+  } = useForm<GuestFormValues, unknown, GuestInput>({
     resolver: zodResolver(guestSchema),
     defaultValues: defaults(details),
   });
@@ -88,17 +93,31 @@ export function GuestForm({
   useEffect(() => {
     if (saved || error) statusRef.current?.focus();
   }, [saved, error]);
+  const residenceId = useId();
+  const hasPermanentResidence = useWatch({
+    control,
+    name: 'hasPermanentResidenceInCzechRepublic',
+  });
   const failure = error ? describeError(error) : null;
+  // Display order. Purpose of stay and visa only apply without Czech
+  // permanent residence, so they show once the guest answers No.
   const fields = [
-    'surname',
     'givenNames',
+    'surname',
     'dateOfBirth',
-    'citizenshipCode',
-    'purposeCode',
-    'documentNumber',
-    'visaNumber',
     'permanentHomeAddress',
+    'citizenshipCode',
+    'documentNumber',
+    'hasPermanentResidenceInCzechRepublic',
+    ...(hasPermanentResidence === false
+      ? (['purposeCode', 'visaNumber'] as const)
+      : []),
   ] as const;
+  const hints: Partial<Record<(typeof fields)[number], string>> = {
+    permanentHomeAddress: text.addressHint,
+    citizenshipCode: text.citizenshipHint,
+    purposeCode: text.purposeHint,
+  };
   return (
     <form
       noValidate
@@ -141,7 +160,7 @@ export function GuestForm({
                 <button
                   type="button"
                   className="underline"
-                  onClick={() => setFocus(key as keyof GuestInput)}
+                  onClick={() => setFocus(key as keyof GuestFormValues)}
                 >
                   {text.labels[key as keyof GuestInput]}
                 </button>
@@ -197,38 +216,76 @@ export function GuestForm({
         disabled={readOnly || isSubmitting}
         className="flex min-w-0 flex-col gap-5"
       >
-        {fields.map((name) => (
-          <TextField
-            key={name}
-            label={text.labels[name]}
-            type={name === 'dateOfBirth' ? 'date' : 'text'}
-            optional={name === 'visaNumber'}
-            maxLength={
-              name === 'dateOfBirth' ? undefined : guestFieldLimits[name]
-            }
-            hint={
-              name === 'citizenshipCode'
-                ? text.citizenshipHint
-                : name === 'purposeCode'
-                  ? text.purposeHint
-                  : undefined
-            }
-            error={errors[name]?.message}
-            {...register(name)}
-          />
-        ))}
-        {(
-          ['hasPermanentResidenceInCzechRepublic', 'isBusinessStay'] as const
-        ).map((name) => (
-          <label key={name} className="flex items-start gap-3">
-            <input
-              type="checkbox"
-              className="mt-1 size-4 accent-primary"
+        {fields.map((name) =>
+          name === 'hasPermanentResidenceInCzechRepublic' ? (
+            <Controller
+              key={name}
+              name={name}
+              control={control}
+              render={({ field, fieldState }) => (
+                <div
+                  role="radiogroup"
+                  aria-labelledby={`${residenceId}-label`}
+                  aria-required="true"
+                  aria-invalid={fieldState.error ? true : undefined}
+                  aria-describedby={
+                    fieldState.error ? `${residenceId}-error` : undefined
+                  }
+                  className="flex flex-col gap-1.5"
+                >
+                  <div
+                    id={`${residenceId}-label`}
+                    className="text-sm font-medium text-stone-800"
+                  >
+                    {text.labels[name]}
+                    <RequiredMarker />
+                  </div>
+                  <div className="flex gap-6">
+                    {([true, false] as const).map((option) => (
+                      <label
+                        key={String(option)}
+                        className="flex items-center gap-2"
+                      >
+                        <input
+                          type="radio"
+                          name={field.name}
+                          // Lets the error summary focus the first option.
+                          ref={option ? field.ref : undefined}
+                          checked={field.value === option}
+                          onChange={() => field.onChange(option)}
+                          onBlur={field.onBlur}
+                          className="size-4 accent-primary"
+                        />
+                        {option ? text.yes : text.no}
+                      </label>
+                    ))}
+                  </div>
+                  {fieldState.error && (
+                    <p
+                      id={`${residenceId}-error`}
+                      className="text-sm font-medium text-red-700"
+                    >
+                      {fieldState.error.message}
+                    </p>
+                  )}
+                </div>
+              )}
+            />
+          ) : (
+            <TextField
+              key={name}
+              label={text.labels[name]}
+              type={name === 'dateOfBirth' ? 'date' : 'text'}
+              optional={name === 'visaNumber'}
+              maxLength={
+                name === 'dateOfBirth' ? undefined : guestFieldLimits[name]
+              }
+              hint={hints[name]}
+              error={errors[name]?.message}
               {...register(name)}
             />
-            {text.labels[name]}
-          </label>
-        ))}
+          ),
+        )}
         {!readOnly && (
           <Button type="submit" pending={isSubmitting}>
             {isSubmitting ? text.saving : text.save}

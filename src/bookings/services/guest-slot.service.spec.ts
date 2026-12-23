@@ -229,7 +229,6 @@ describe('GuestSlotService', () => {
         documentNumber: '123456',
         permanentHomeAddress: '123 Main St',
         hasPermanentResidenceInCzechRepublic: false,
-        isBusinessStay: false,
       };
       const now = new Date();
 
@@ -256,7 +255,6 @@ describe('GuestSlotService', () => {
         documentNumber: '123456',
         permanentHomeAddress: '123 Main St',
         hasPermanentResidenceInCzechRepublic: false,
-        isBusinessStay: false,
       };
       const now = new Date('2026-07-15');
 
@@ -278,7 +276,6 @@ describe('GuestSlotService', () => {
         documentNumber: '123456',
         permanentHomeAddress: '123 Main St',
         hasPermanentResidenceInCzechRepublic: false,
-        isBusinessStay: false,
         visaNumber: 'V123456',
       };
       const now = new Date();
@@ -286,6 +283,26 @@ describe('GuestSlotService', () => {
       service.applyGuestDetails(slot, dto, now);
 
       expect(slot.details?.visaNumber).toBe('V123456');
+    });
+
+    it('should drop purpose and visa for a Czech permanent resident', () => {
+      const slot = createMockSlot({ status: GuestRegistrationStatus.Pending });
+      const dto = {
+        surname: 'Novak',
+        givenNames: 'Jan',
+        dateOfBirth: '1988-05-12',
+        citizenshipCode: 'CZE',
+        purposeCode: '10',
+        documentNumber: '123456',
+        permanentHomeAddress: 'Hlavni 1, Praha',
+        hasPermanentResidenceInCzechRepublic: true,
+        visaNumber: 'V123456',
+      };
+
+      service.applyGuestDetails(slot, dto, new Date());
+
+      expect(slot.details).not.toHaveProperty('purposeCode');
+      expect(slot.details).not.toHaveProperty('visaNumber');
     });
   });
 

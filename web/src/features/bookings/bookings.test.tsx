@@ -60,7 +60,6 @@ const slot = (
       citizenshipCode: 'CZE',
       purposeCode: '01',
       hasPermanentResidenceInCzechRepublic: true,
-      isBusinessStay: false,
     },
   }),
   ...overrides,
@@ -132,8 +131,8 @@ describe('new booking', () => {
       screen.getByLabelText('Accommodation'),
       accommodation.id,
     );
-    setDate('Check-in', '2026-09-01');
-    setDate('Check-out', '2026-09-05');
+    setDate('Date of check-in', '2026-09-01');
+    setDate('Date of check-out', '2026-09-05');
   }
 
   it('creates a booking and shows the one-time coordinator link', async () => {
@@ -228,7 +227,7 @@ describe('new booking', () => {
     const { user } = renderApp('/app/bookings/new');
 
     await fillValid(user);
-    setDate('Check-out', '2026-09-01');
+    setDate('Date of check-out', '2026-09-01');
     await user.click(screen.getByRole('button', { name: 'Create booking' }));
 
     expect(
@@ -274,7 +273,7 @@ describe('new booking', () => {
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('checkOut must be after checkIn');
-    expect(screen.getByLabelText('Check-in')).toHaveValue('2026-09-01');
+    expect(screen.getByLabelText('Date of check-in')).toHaveValue('2026-09-01');
     expect(screen.getByLabelText(/^Reference/)).toHaveValue('KEEP-ME');
     expect(screen.getByLabelText('Accommodation')).toHaveValue(
       accommodation.id,
@@ -294,7 +293,7 @@ describe('new booking', () => {
     expect(
       screen.getByRole('link', { name: 'Add accommodation' }),
     ).toHaveAttribute('href', '/app/accommodations/new');
-    expect(screen.queryByLabelText('Check-in')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Date of check-in')).not.toBeInTheDocument();
   });
 });
 
@@ -332,7 +331,7 @@ describe('booking detail', () => {
     expect(await screen.findByText('1 of 3 submitted')).toBeInTheDocument();
     expect(screen.getByText('ABC-1', { selector: 'dd' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
-    expect(screen.getByLabelText('Check-in')).toHaveValue('2026-08-10');
+    expect(screen.getByLabelText('Date of check-in')).toHaveValue('2026-08-10');
   });
 
   it('sends only the changed field', async () => {
@@ -369,8 +368,8 @@ describe('booking detail', () => {
     });
     const { user } = renderApp(detailUrl);
 
-    await screen.findByLabelText('Check-out');
-    setDate('Check-out', '2026-08-16');
+    await screen.findByLabelText('Date of check-out');
+    setDate('Date of check-out', '2026-08-16');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     await screen.findByText('Booking updated.');
@@ -511,7 +510,7 @@ describe('booking detail', () => {
     expect(
       await screen.findByText(/no longer open, so it can no longer be edited/),
     ).toBeInTheDocument();
-    expect(screen.queryByLabelText('Check-in')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Date of check-in')).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Generate new coordinator link' }),
     ).not.toBeInTheDocument();
@@ -774,7 +773,9 @@ describe('booking detail after a reload', () => {
     );
 
     await waitFor(() =>
-      expect(screen.getByLabelText('Check-out')).toHaveValue('2026-08-20'),
+      expect(screen.getByLabelText('Date of check-out')).toHaveValue(
+        '2026-08-20',
+      ),
     );
     expect(screen.getByLabelText('Number of guests')).toHaveValue(4);
     expect(screen.getByLabelText(/^Reference/)).toHaveValue('DRAFT');
@@ -798,12 +799,14 @@ describe('booking detail after a reload', () => {
     });
     const { queryClient } = renderApp(detailUrl);
 
-    await screen.findByLabelText('Check-out');
+    await screen.findByLabelText('Date of check-out');
     current = moved;
     await act(() => queryClient.refetchQueries({ queryKey: bookingKey }));
 
     await waitFor(() =>
-      expect(screen.getByLabelText('Check-out')).toHaveValue('2026-08-20'),
+      expect(screen.getByLabelText('Date of check-out')).toHaveValue(
+        '2026-08-20',
+      ),
     );
     expect(screen.getByLabelText('Number of guests')).toHaveValue(4);
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
@@ -858,8 +861,8 @@ describe('booking forms, further behavior', () => {
     });
     const { user } = renderApp(detailUrl);
 
-    await screen.findByLabelText('Check-in');
-    setDate('Check-in', '2026-08-11');
+    await screen.findByLabelText('Date of check-in');
+    setDate('Date of check-in', '2026-08-11');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     await screen.findByText('Booking updated.');
@@ -926,7 +929,7 @@ describe('booking forms, further behavior', () => {
         await user.click(screen.getByRole('button', { name: 'Yes, generate' }));
       };
 
-      await screen.findByLabelText('Check-in');
+      await screen.findByLabelText('Date of check-in');
       await generate();
       await screen.findByDisplayValue(/#token=tok-1$/);
       await user.click(screen.getByRole('button', { name: 'Copy link' }));
@@ -1015,8 +1018,8 @@ describe('booking forms, further behavior', () => {
       screen.getByLabelText('Accommodation'),
       accommodation.id,
     );
-    setDate('Check-in', '2026-09-01');
-    setDate('Check-out', '2026-09-05');
+    setDate('Date of check-in', '2026-09-01');
+    setDate('Date of check-out', '2026-09-05');
     await user.click(screen.getByRole('button', { name: 'Create booking' }));
     await screen.findByDisplayValue(/#token=keep-me$/);
 
@@ -1073,7 +1076,7 @@ describe('after saving', () => {
     const reference = await screen.findByLabelText(/^Reference/);
     await user.clear(reference);
     await user.type(reference, '  NEW  ');
-    setDate('Check-out', '2026-08-16');
+    setDate('Date of check-out', '2026-08-16');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     await screen.findByText('Booking updated.');
     expect(screen.getByLabelText(/^Reference/)).toHaveValue('NEW');
@@ -1083,7 +1086,9 @@ describe('after saving', () => {
     await act(() => queryClient.refetchQueries({ queryKey: bookingKey }));
 
     await waitFor(() =>
-      expect(screen.getByLabelText('Check-out')).toHaveValue('2026-08-18'),
+      expect(screen.getByLabelText('Date of check-out')).toHaveValue(
+        '2026-08-18',
+      ),
     );
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
   });
@@ -1112,8 +1117,8 @@ describe('creating while the accommodations list changes', () => {
       screen.getByLabelText('Accommodation'),
       accommodation.id,
     );
-    setDate('Check-in', '2026-09-01');
-    setDate('Check-out', '2026-09-05');
+    setDate('Date of check-in', '2026-09-01');
+    setDate('Date of check-out', '2026-09-05');
     await user.click(screen.getByRole('button', { name: 'Create booking' }));
 
     empty = true;
@@ -1171,7 +1176,9 @@ describe('state isolation and ordering', () => {
     await act(() => router.navigate(`/app/bookings/${otherId}`));
 
     await waitFor(() =>
-      expect(screen.getByLabelText('Check-in')).toHaveValue('2026-10-01'),
+      expect(screen.getByLabelText('Date of check-in')).toHaveValue(
+        '2026-10-01',
+      ),
     );
     expect(screen.getByLabelText(/^Reference/)).toHaveValue('B-REF');
     expect(screen.queryByDisplayValue(/#token=/)).toBeNull();
@@ -1313,13 +1320,13 @@ describe('saving', () => {
     });
     const { user } = renderApp(detailUrl);
 
-    await screen.findByLabelText('Check-out');
-    setDate('Check-out', '2026-08-16');
+    await screen.findByLabelText('Date of check-out');
+    setDate('Date of check-out', '2026-08-16');
     await setGuestCount(user, '4');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     await waitFor(() =>
-      expect(screen.getByLabelText('Check-out')).toBeDisabled(),
+      expect(screen.getByLabelText('Date of check-out')).toBeDisabled(),
     );
     expect(screen.getByLabelText(/^Reference/)).toBeDisabled();
     expect(screen.getByLabelText('Number of guests')).toBeDisabled();
@@ -1327,8 +1334,10 @@ describe('saving', () => {
 
     release();
     await screen.findByText('Booking updated.');
-    expect(screen.getByLabelText('Check-out')).toBeEnabled();
-    expect(screen.getByLabelText('Check-out')).toHaveValue('2026-08-16');
+    expect(screen.getByLabelText('Date of check-out')).toBeEnabled();
+    expect(screen.getByLabelText('Date of check-out')).toHaveValue(
+      '2026-08-16',
+    );
     expect(screen.getByLabelText('Number of guests')).toHaveValue(4);
     expect(screen.getByLabelText(/^Reference/)).toBeEnabled();
   });

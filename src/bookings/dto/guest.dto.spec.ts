@@ -11,7 +11,6 @@ const valid = {
   documentNumber: ' ID123 ',
   permanentHomeAddress: ' Home address ',
   hasPermanentResidenceInCzechRepublic: false,
-  isBusinessStay: false,
 };
 
 describe('Guest input validation', () => {
@@ -31,6 +30,20 @@ describe('Guest input validation', () => {
       expect(dto.visaNumber).toBeUndefined();
     },
   );
+
+  it('requires a purpose code only without Czech permanent residence', async () => {
+    const withoutPurpose = { ...valid, purposeCode: undefined };
+    const errors = await validate(plainToInstance(GuestDto, withoutPurpose));
+    expect(errors.map((error) => error.property)).toEqual(['purposeCode']);
+    expect(
+      await validate(
+        plainToInstance(GuestDto, {
+          ...withoutPurpose,
+          hasPermanentResidenceInCzechRepublic: true,
+        }),
+      ),
+    ).toEqual([]);
+  });
 
   it.each(['2026-W29-3', '2026-196', '2026-07-15', '2026-02-30T00:00:00Z'])(
     'rejects %j as an expectedUpdatedAt precondition',

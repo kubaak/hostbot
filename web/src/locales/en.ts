@@ -5,6 +5,11 @@
 export const en = {
   guest: {
     title: 'Guest registration',
+    /** Shown to guests above the form, one string per paragraph. */
+    explanation: [
+      'This registration is a legal requirement for all hosts and is a standard procedure applied by hotels and apartments alike. The data is stored only for the period required by law and is used exclusively for the purposes of the City of Pilsen and Czech Foreign Police.',
+      'Thank you for your understanding.',
+    ],
     saved: 'Your registration has been saved.',
     correct: 'Correct details',
     save: 'Save registration',
@@ -33,18 +38,18 @@ export const en = {
       'Enter the 3-letter uppercase citizenship code supplied by your host. Ask your host if you are unsure.',
     purposeHint:
       'Enter the 2-digit purpose code supplied by your host. Ask your host if you are unsure.',
+    addressHint: 'Street, City, Country, Postal code',
     labels: {
-      surname: 'Surname',
-      givenNames: 'Given names',
-      dateOfBirth: 'Date of birth',
-      citizenshipCode: 'Citizenship code',
-      purposeCode: 'Purpose code',
-      documentNumber: 'Passport or ID document number',
-      visaNumber: 'Visa number',
-      permanentHomeAddress: 'Permanent home address',
+      givenNames: 'First Name',
+      surname: 'Last Name',
+      dateOfBirth: 'Date of Birth',
+      permanentHomeAddress: 'Permanent Home Address',
+      citizenshipCode: 'Citizenship',
+      documentNumber: 'Passport or ID Number',
       hasPermanentResidenceInCzechRepublic:
-        'I have permanent residence in the Czech Republic',
-      isBusinessStay: 'This is a business stay',
+        'Do you have permanent residence in the Czech Republic?',
+      purposeCode: 'Purpose of Stay in the Czech Republic',
+      visaNumber: 'Visa Number (if applicable)',
     },
   },
   coordinator: {
@@ -92,7 +97,6 @@ export const en = {
     loading: 'Loading…',
     retry: 'Try again',
     cancel: 'Cancel',
-    optional: 'optional',
     skipToContent: 'Skip to content',
   },
   errors: {
@@ -236,8 +240,8 @@ export const en = {
       createTitle: 'New booking',
       accommodation: 'Accommodation',
       choosePlaceholder: 'Choose an accommodation',
-      checkIn: 'Check-in',
-      checkOut: 'Check-out',
+      checkIn: 'Date of check-in',
+      checkOut: 'Date of check-out',
       guestCount: 'Number of guests',
       guestCountHint: 'Between 1 and 50.',
       externalReference: 'Reference',

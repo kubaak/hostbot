@@ -240,17 +240,24 @@ function GuestSession({ guestId }: { guestId?: string }) {
               </Button>
             </>
           ) : (
-            <GuestForm
-              details={context.details}
-              version={context.updatedAt ?? null}
-              onSave={save}
-              onReload={async () => {
-                if (!guestId) return;
-                const value = await refreshContext(guestId);
-                setContext(value);
-                return value.updatedAt ?? null;
-              }}
-            />
+            <>
+              <div className="flex flex-col gap-3">
+                {text.explanation.map((paragraph) => (
+                  <p key={paragraph}>{paragraph}</p>
+                ))}
+              </div>
+              <GuestForm
+                details={context.details}
+                version={context.updatedAt ?? null}
+                onSave={save}
+                onReload={async () => {
+                  if (!guestId) return;
+                  const value = await refreshContext(guestId);
+                  setContext(value);
+                  return value.updatedAt ?? null;
+                }}
+              />
+            </>
           )}
         </>
       )}

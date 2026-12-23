@@ -19,8 +19,8 @@ export class GuestDetailsResponseDto {
   @ApiProperty({ example: 'USA' })
   citizenshipCode!: string;
 
-  @ApiProperty({ example: '10' })
-  purposeCode!: string;
+  @ApiPropertyOptional({ example: '10' })
+  purposeCode?: string;
 
   @ApiPropertyOptional({ example: '123456789' })
   documentNumber?: string;
@@ -33,9 +33,6 @@ export class GuestDetailsResponseDto {
 
   @ApiProperty({ example: false })
   hasPermanentResidenceInCzechRepublic!: boolean;
-
-  @ApiProperty({ example: false })
-  isBusinessStay!: boolean;
 }
 
 export class PublicGuestRegistrationResponseDto {

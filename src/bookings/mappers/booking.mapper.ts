@@ -188,7 +188,6 @@ export class BookingMapper {
       permanentHomeAddress: details.permanentHomeAddress,
       hasPermanentResidenceInCzechRepublic:
         details.hasPermanentResidenceInCzechRepublic,
-      isBusinessStay: details.isBusinessStay,
     });
   }
 

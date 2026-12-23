@@ -161,7 +161,6 @@ describe('BookingMapper', () => {
             documentNumber: '123456',
             permanentHomeAddress: '123 Main St',
             hasPermanentResidenceInCzechRepublic: false,
-            isBusinessStay: false,
           },
         }),
       ];
@@ -209,7 +208,6 @@ describe('BookingMapper', () => {
         documentNumber: '123456',
         permanentHomeAddress: '123 Main St',
         hasPermanentResidenceInCzechRepublic: false,
-        isBusinessStay: false,
       };
       const submittedAt = new Date('2026-07-15T10:00:00.000Z');
       const slot = createMockSlot({
@@ -250,7 +248,6 @@ describe('BookingMapper', () => {
         documentNumber: '123456',
         permanentHomeAddress: '123 Main St',
         hasPermanentResidenceInCzechRepublic: false,
-        isBusinessStay: false,
       };
 
       const submittedSlot = createMockSlot({
@@ -288,7 +285,6 @@ describe('BookingMapper', () => {
         visaNumber: 'V123456',
         permanentHomeAddress: '123 Main Street, Boston, USA',
         hasPermanentResidenceInCzechRepublic: false,
-        isBusinessStay: true,
       };
 
       const result = mapper.toGuestDetailsResponse(details);
@@ -302,7 +298,6 @@ describe('BookingMapper', () => {
       expect(result.visaNumber).toBe('V123456');
       expect(result.permanentHomeAddress).toBe('123 Main Street, Boston, USA');
       expect(result.hasPermanentResidenceInCzechRepublic).toBe(false);
-      expect(result.isBusinessStay).toBe(true);
     });
   });
 });

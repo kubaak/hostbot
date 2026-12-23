@@ -142,23 +142,28 @@ export class GuestSlotService {
   }
 
   createGuestDetails(dto: GuestDto): GuestDetails {
-    return {
+    const details: GuestDetails = {
       surname: dto.surname,
       givenNames: dto.givenNames,
       dateOfBirth: dto.dateOfBirth,
       citizenshipCode: dto.citizenshipCode,
-      purposeCode: dto.purposeCode,
       documentNumber: dto.documentNumber,
       permanentHomeAddress: dto.permanentHomeAddress,
       hasPermanentResidenceInCzechRepublic:
         dto.hasPermanentResidenceInCzechRepublic,
-      isBusinessStay: dto.isBusinessStay,
-      ...(dto.visaNumber !== undefined
-        ? {
-            visaNumber: dto.visaNumber,
-          }
-        : {}),
     };
+
+    // Purpose of stay and visa only apply without Czech permanent residence.
+    // Details are replaced as a whole, so leaving them out clears old values.
+    if (!dto.hasPermanentResidenceInCzechRepublic) {
+      details.purposeCode = dto.purposeCode;
+
+      if (dto.visaNumber !== undefined) {
+        details.visaNumber = dto.visaNumber;
+      }
+    }
+
+    return details;
   }
 
   private increaseGuestSlots(booking: BookingDocument, newCount: number): void {

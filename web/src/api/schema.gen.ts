@@ -611,12 +611,10 @@ export interface components {
             givenNames: string;
             /** @example false */
             hasPermanentResidenceInCzechRepublic: boolean;
-            /** @example false */
-            isBusinessStay: boolean;
             /** @example 123 Main Street, Boston, USA */
             permanentHomeAddress?: string;
             /** @example 10 */
-            purposeCode: string;
+            purposeCode?: string;
             /** @example Smith */
             surname: string;
             /** @example V12345678 */
@@ -654,27 +652,22 @@ export interface components {
              */
             hasPermanentResidenceInCzechRepublic: boolean;
             /**
-             * @description Is this a business stay
-             * @example false
-             */
-            isBusinessStay: boolean;
-            /**
              * @description Permanent home address
              * @example 123 Main Street, Boston, USA
              */
             permanentHomeAddress: string;
             /**
-             * @description Purpose code (2 digits)
+             * @description Purpose code (2 digits). Required without Czech permanent residence; ignored and cleared with it.
              * @example 10
              */
-            purposeCode: string;
+            purposeCode?: string;
             /**
              * @description Guest surname
              * @example Smith
              */
             surname: string;
             /**
-             * @description Visa number if applicable
+             * @description Visa number if applicable. Ignored and cleared with Czech permanent residence.
              * @example null
              */
             visaNumber?: string;
@@ -779,27 +772,22 @@ export interface components {
              */
             hasPermanentResidenceInCzechRepublic: boolean;
             /**
-             * @description Is this a business stay
-             * @example false
-             */
-            isBusinessStay: boolean;
-            /**
              * @description Permanent home address
              * @example 123 Main Street, Boston, USA
              */
             permanentHomeAddress: string;
             /**
-             * @description Purpose code (2 digits)
+             * @description Purpose code (2 digits). Required without Czech permanent residence; ignored and cleared with it.
              * @example 10
              */
-            purposeCode: string;
+            purposeCode?: string;
             /**
              * @description Guest surname
              * @example Smith
              */
             surname: string;
             /**
-             * @description Visa number if applicable
+             * @description Visa number if applicable. Ignored and cleared with Czech permanent residence.
              * @example null
              */
             visaNumber?: string;

@@ -41,17 +41,18 @@ const TEST_ACCOMMODATION_NAME = 'Hostbot E2E Apartment';
 
 const TEST_ACCOMMODATION_TIME_ZONE = 'Europe/Prague';
 
-const TEST_GUEST_DETAILS = {
+const STORED_GUEST_DETAILS = {
   surname: 'Novak',
   givenNames: 'Jan',
   dateOfBirth: '1990-05-12',
   citizenshipCode: 'CZE',
-  purposeCode: '10',
   documentNumber: 'AB123456',
   permanentHomeAddress: 'Prague, Czech Republic',
   hasPermanentResidenceInCzechRepublic: true,
-  isBusinessStay: false,
 };
+
+// A Czech permanent resident, so the purpose code is sent but not stored.
+const TEST_GUEST_DETAILS = { ...STORED_GUEST_DETAILS, purposeCode: '10' };
 
 type TestAgent = ReturnType<typeof request.agent>;
 
@@ -585,7 +586,9 @@ describe('Hostbot guest registration workflow (e2e)', () => {
 
     expect(updateBody.status).toBe(GuestRegistrationStatus.Submitted);
 
-    expect(updateBody.details).toMatchObject(TEST_GUEST_DETAILS);
+    expect(updateBody.details).toMatchObject(STORED_GUEST_DETAILS);
+
+    expect(updateBody.details).not.toHaveProperty('purposeCode');
 
     assert(updateBody.submittedAt);
     expect(Number.isNaN(Date.parse(updateBody.submittedAt))).toBe(false);
@@ -605,7 +608,9 @@ describe('Hostbot guest registration workflow (e2e)', () => {
 
     expect(finalSlot.status).toBe(GuestRegistrationStatus.Submitted);
 
-    expect(finalSlot.details).toMatchObject(TEST_GUEST_DETAILS);
+    expect(finalSlot.details).toMatchObject(STORED_GUEST_DETAILS);
+
+    expect(finalSlot.details).not.toHaveProperty('purposeCode');
 
     expect(finalSlot.submittedAt).toBeInstanceOf(Date);
 
@@ -634,7 +639,9 @@ describe('Hostbot guest registration workflow (e2e)', () => {
 
     expect(finalReadBody.status).toBe(GuestRegistrationStatus.Submitted);
 
-    expect(finalReadBody.details).toMatchObject(TEST_GUEST_DETAILS);
+    expect(finalReadBody.details).toMatchObject(STORED_GUEST_DETAILS);
+
+    expect(finalReadBody.details).not.toHaveProperty('purposeCode');
 
     // 11. Host lists bookings: summary only, no credentials or guest data
 

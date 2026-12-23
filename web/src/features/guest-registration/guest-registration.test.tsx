@@ -38,7 +38,6 @@ const details: GuestInput = {
   visaNumber: '',
   permanentHomeAddress: 'Home address',
   hasPermanentResidenceInCzechRepublic: false,
-  isBusinessStay: false,
 };
 const context: PublicGuestRegistration = {
   guestId,
@@ -61,18 +60,20 @@ function passRecheckInterval() {
   vi.spyOn(Date, 'now').mockReturnValue(now + GUEST_RECHECK_INTERVAL_MS + 1);
 }
 
+/** Answers No to permanent residence, which reveals purpose and visa. */
 function fill() {
+  fireEvent.click(screen.getByRole('radio', { name: 'No' }));
   for (const [name, value] of Object.entries(details)) {
     if (typeof value === 'string') {
       const labels: Record<string, string> = {
-        surname: 'Surname',
-        givenNames: 'Given names',
-        dateOfBirth: 'Date of birth',
-        citizenshipCode: 'Citizenship code',
-        purposeCode: 'Purpose code',
-        documentNumber: 'Passport or ID document number',
-        visaNumber: 'Visa number',
-        permanentHomeAddress: 'Permanent home address',
+        surname: 'Last Name',
+        givenNames: 'First Name',
+        dateOfBirth: 'Date of Birth',
+        citizenshipCode: 'Citizenship',
+        purposeCode: 'Purpose of Stay in the Czech Republic',
+        documentNumber: 'Passport or ID Number',
+        visaNumber: 'Visa Number',
+        permanentHomeAddress: 'Permanent Home Address',
       };
       fireEvent.change(screen.getByLabelText(new RegExp(`^${labels[name]}`)), {
         target: { value },
@@ -135,7 +136,7 @@ describe('Guest registration', () => {
         </QueryClientProvider>
       </StrictMode>,
     );
-    await screen.findByLabelText('Surname');
+    await screen.findByLabelText('Last Name');
     expect(exchange).toHaveBeenCalledTimes(1);
     expect(exchange.mock.calls[0][0]).toMatchObject({
       method: 'POST',
@@ -144,6 +145,98 @@ describe('Guest registration', () => {
     });
     expect(router.state.location.pathname).toBe(`/guest/${guestId}`);
     expect(client.getQueryCache().getAll()).toHaveLength(0);
+  });
+
+  it('marks every guest field except the visa number as required', async () => {
+    mockApi({ 'GET /public/guest-registration': () => json(context) });
+    renderApp(`/guest/${guestId}`);
+    const lastName = await screen.findByRole('textbox', { name: 'Last Name' });
+    expect(lastName).toHaveAttribute('aria-required', 'true');
+    expect(
+      screen.getByRole('radiogroup', {
+        name: 'Do you have permanent residence in the Czech Republic?',
+      }),
+    ).toHaveAttribute('aria-required', 'true');
+    fireEvent.click(screen.getByRole('radio', { name: 'No' }));
+    for (const label of [
+      'First Name',
+      'Date of Birth',
+      'Permanent Home Address',
+      'Citizenship',
+      'Passport or ID Number',
+      'Purpose of Stay in the Czech Republic',
+    ]) {
+      expect(screen.getByLabelText(label)).toHaveAttribute(
+        'aria-required',
+        'true',
+      );
+    }
+    expect(
+      screen.getByLabelText('Visa Number (if applicable)'),
+    ).not.toHaveAttribute('aria-required');
+  });
+
+  it('requires a permanent-residence answer and hides purpose and visa until No', async () => {
+    const onSave = vi.fn();
+    render(<GuestForm onSave={onSave} />);
+    expect(screen.getByRole('radio', { name: 'Yes' })).not.toBeChecked();
+    expect(screen.getByRole('radio', { name: 'No' })).not.toBeChecked();
+    expect(
+      screen.queryByLabelText('Purpose of Stay in the Czech Republic'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText('Visa Number (if applicable)'),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save registration' }));
+    const residence = screen.getByRole('radiogroup', {
+      name: 'Do you have permanent residence in the Czech Republic?',
+    });
+    await waitFor(() =>
+      expect(residence).toHaveAttribute('aria-invalid', 'true'),
+    );
+    expect(residence).toHaveAccessibleDescription('This field is required.');
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('drops purpose and visa from the save when the guest answers Yes', async () => {
+    const onSave = vi.fn(() => Promise.resolve(undefined));
+    render(
+      <GuestForm
+        details={{ ...details, visaNumber: 'V123' }}
+        onSave={onSave}
+      />,
+    );
+    expect(screen.getByRole('radio', { name: 'No' })).toBeChecked();
+    expect(
+      screen.getByLabelText('Purpose of Stay in the Czech Republic'),
+    ).toHaveValue('10');
+    fireEvent.click(screen.getByRole('radio', { name: 'Yes' }));
+    expect(
+      screen.queryByLabelText('Purpose of Stay in the Czech Republic'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText('Visa Number (if applicable)'),
+    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save registration' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    const expected: Partial<GuestInput> = {
+      ...details,
+      hasPermanentResidenceInCzechRepublic: true,
+    };
+    delete expected.purposeCode;
+    delete expected.visaNumber;
+    expect(onSave).toHaveBeenCalledWith(expected, null);
+  });
+
+  it('explains to the guest why the registration is required', async () => {
+    mockApi({ 'GET /public/guest-registration': () => json(context) });
+    renderApp(`/guest/${guestId}`);
+    expect(
+      await screen.findByText(/This registration is a legal requirement/),
+    ).toHaveTextContent(/City of Pilsen and Czech Foreign Police\.$/);
+    expect(
+      screen.getByText('Thank you for your understanding.'),
+    ).toBeInTheDocument();
   });
 
   it('submits the full identity-bound payload, allows correction, and restores on reload', async () => {
@@ -167,7 +260,7 @@ describe('Guest registration', () => {
       },
     });
     const { user } = renderApp(`/guest/${guestId}`);
-    await screen.findByLabelText('Surname');
+    await screen.findByLabelText('Last Name');
     fill();
     await user.click(screen.getByRole('button', { name: 'Save registration' }));
     await screen.findByText('Your registration has been saved.');
@@ -175,8 +268,8 @@ describe('Guest registration', () => {
       api.requests.find((request) => request.method === 'PUT')?.body,
     ).toEqual({ ...details, guestId, expectedUpdatedAt: null });
     await user.click(screen.getByRole('button', { name: 'Correct details' }));
-    expect(screen.getByLabelText('Surname')).toHaveValue('Smith');
-    fireEvent.change(screen.getByLabelText('Surname'), {
+    expect(screen.getByLabelText('Last Name')).toHaveValue('Smith');
+    fireEvent.change(screen.getByLabelText('Last Name'), {
       target: { value: 'Jones' },
     });
     await user.click(screen.getByRole('button', { name: 'Save registration' }));
@@ -194,7 +287,7 @@ describe('Guest registration', () => {
     await restored.user.click(
       screen.getByRole('button', { name: 'Correct details' }),
     );
-    expect(screen.getByLabelText('Surname')).toHaveValue('Jones');
+    expect(screen.getByLabelText('Last Name')).toHaveValue('Jones');
   });
 
   it.each(['network', 500, 429] as const)(
@@ -222,7 +315,7 @@ describe('Guest registration', () => {
       guestInvitations.clear();
       failed = false;
       renderApp(reloadPath);
-      expect(await screen.findByLabelText('Surname')).toHaveValue('Smith');
+      expect(await screen.findByLabelText('Last Name')).toHaveValue('Smith');
       expect(api.requests.map(({ method }) => method)).toEqual([
         'POST',
         'GET',
@@ -250,7 +343,7 @@ describe('Guest registration', () => {
       );
     mockApi({ 'GET /public/guest-registration': read });
     const { user } = renderApp(`/guest/${guestId}`);
-    const surname = await screen.findByLabelText('Surname');
+    const surname = await screen.findByLabelText('Last Name');
     await user.click(surname);
     await user.clear(surname);
     await user.type(surname, 'Unsaved draft');
@@ -293,7 +386,7 @@ describe('Guest registration', () => {
         },
       });
       renderApp(`/guest/${guestId}`);
-      await screen.findByLabelText('Surname');
+      await screen.findByLabelText('Last Name');
       passRecheckInterval();
       fireEvent(window, new Event('focus'));
       await waitFor(() => expect(reads).toBe(2));
@@ -303,7 +396,7 @@ describe('Guest registration', () => {
       expect(
         screen.queryByRole('button', { name: 'Try again' }),
       ).not.toBeInTheDocument();
-      expect(screen.getByLabelText('Surname')).toHaveValue('Smith');
+      expect(screen.getByLabelText('Last Name')).toHaveValue('Smith');
     },
   );
 
@@ -368,7 +461,7 @@ describe('Guest registration', () => {
           await screen.findByRole('button', { name: 'Correct details' }),
         );
       }
-      expect(await screen.findByLabelText('Surname')).toHaveValue('Smith');
+      expect(await screen.findByLabelText('Last Name')).toHaveValue('Smith');
       expect(screen.queryByText('Loading…')).not.toBeInTheDocument();
       expect(
         screen.queryByRole('button', { name: 'Try again' }),
@@ -383,8 +476,8 @@ describe('Guest registration', () => {
       'GET /public/guest-registration': () => json(current),
     });
     renderApp(`/guest/${guestId}`);
-    await screen.findByLabelText('Surname');
-    fireEvent.change(screen.getByLabelText('Surname'), {
+    await screen.findByLabelText('Last Name');
+    fireEvent.change(screen.getByLabelText('Last Name'), {
       target: { value: 'Unsaved draft' },
     });
     current = {
@@ -397,7 +490,7 @@ describe('Guest registration', () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(screen.getByLabelText('Surname')).toHaveValue('Unsaved draft');
+    expect(screen.getByLabelText('Last Name')).toHaveValue('Unsaved draft');
   });
 
   it('sends one identity check when a tab return fires both focus and visibilitychange', async () => {
@@ -414,7 +507,7 @@ describe('Guest registration', () => {
       .mockResolvedValue(json({ ...context, details }));
     mockApi({ 'GET /public/guest-registration': read });
     renderApp(`/guest/${guestId}`);
-    await screen.findByLabelText('Surname');
+    await screen.findByLabelText('Last Name');
     passRecheckInterval();
     fireEvent(document, new Event('visibilitychange'));
     fireEvent(window, new Event('focus'));
@@ -434,7 +527,7 @@ describe('Guest registration', () => {
       'GET /public/guest-registration': () => json({ ...context, details }),
     });
     renderApp(`/guest/${guestId}`);
-    await screen.findByLabelText('Surname');
+    await screen.findByLabelText('Last Name');
     // Returning right after the load, and again soon after, sends nothing.
     fireEvent(window, new Event('focus'));
     fireEvent(document, new Event('visibilitychange'));
@@ -462,7 +555,7 @@ describe('Guest registration', () => {
       'DELETE /public/sessions/guest': () => ({ status: 204 }),
     });
     const { user } = renderApp(`/guest/${guestId}`);
-    await screen.findByLabelText('Surname');
+    await screen.findByLabelText('Last Name');
     passRecheckInterval();
     fireEvent(window, new Event('focus'));
     await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
@@ -479,7 +572,7 @@ describe('Guest registration', () => {
     render(<GuestForm onSave={onSave} />);
     fireEvent.click(screen.getByRole('button', { name: 'Save registration' }));
     await screen.findByText('Review the highlighted fields.');
-    expect(screen.getByLabelText('Surname')).toHaveAttribute(
+    expect(screen.getByLabelText('Last Name')).toHaveAttribute(
       'aria-invalid',
       'true',
     );
@@ -504,7 +597,7 @@ describe('Guest registration', () => {
       'GET /public/guest-registration': () => json(current),
     });
     renderApp(`/guest/${guestId}`);
-    await screen.findByLabelText('Surname');
+    await screen.findByLabelText('Last Name');
     current = {
       ...context,
       guestId: 'b'.repeat(24),
@@ -513,7 +606,7 @@ describe('Guest registration', () => {
     passRecheckInterval();
     fireEvent(window, new Event('focus'));
     await screen.findByText(/This registration link is unavailable/);
-    expect(screen.queryByLabelText('Surname')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Last Name')).not.toBeInTheDocument();
     expect(
       screen.queryByDisplayValue('Private other guest'),
     ).not.toBeInTheDocument();
@@ -529,7 +622,7 @@ describe('Guest registration', () => {
     });
     renderApp(`/guest/${guestId}`);
     await screen.findByText(/This registration link is unavailable/);
-    expect(screen.queryByLabelText('Surname')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Last Name')).not.toBeInTheDocument();
   });
 
   it('shows the unavailable notice and drops the token when the exchange is rejected', async () => {
@@ -572,7 +665,7 @@ describe('Guest registration', () => {
     await screen.findByText(/Could not reach Hostbot/);
     expect(window.location.hash).toBe('');
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    await screen.findByLabelText('Surname');
+    await screen.findByLabelText('Last Name');
     expect(exchanges).toBe(2);
   });
 
@@ -597,7 +690,7 @@ describe('Guest registration', () => {
       resolveRead(new Response(JSON.stringify({ ...context, details })));
       await Promise.resolve();
     });
-    expect(screen.queryByLabelText('Surname')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Last Name')).not.toBeInTheDocument();
     expect(screen.queryByText('River Loft')).not.toBeInTheDocument();
   });
 
@@ -632,7 +725,7 @@ describe('Guest registration', () => {
         'DELETE /api/public/sessions/guest',
       ]),
     );
-    expect(screen.queryByLabelText('Surname')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Last Name')).not.toBeInTheDocument();
   });
 
   it('preserves a host draft while refreshing and reviewing a conflicting registration', async () => {
@@ -641,7 +734,7 @@ describe('Guest registration', () => {
     const view = render(
       <GuestForm details={details} onSave={onSave} onReload={onReload} />,
     );
-    fireEvent.change(screen.getByLabelText('Surname'), {
+    fireEvent.change(screen.getByLabelText('Last Name'), {
       target: { value: 'Draft' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save registration' }));
@@ -659,7 +752,7 @@ describe('Guest registration', () => {
       />,
     );
     await screen.findByText('Saved elsewhere');
-    expect(screen.getByLabelText('Surname')).toHaveValue('Draft');
+    expect(screen.getByLabelText('Last Name')).toHaveValue('Draft');
 
     // A second conflict hides the earlier review until the host reloads again.
     fireEvent.click(screen.getByRole('button', { name: 'Save registration' }));
@@ -673,15 +766,15 @@ describe('Guest registration', () => {
   it('refreshes pristine cached fields but preserves dirty fields when new details arrive', () => {
     const onSave = vi.fn(() => Promise.resolve());
     const view = render(<GuestForm details={details} onSave={onSave} />);
-    expect(screen.getByLabelText('Surname')).toHaveValue('Smith');
+    expect(screen.getByLabelText('Last Name')).toHaveValue('Smith');
     view.rerender(
       <GuestForm
         details={{ ...details, surname: 'Refreshed' }}
         onSave={onSave}
       />,
     );
-    expect(screen.getByLabelText('Surname')).toHaveValue('Refreshed');
-    fireEvent.change(screen.getByLabelText('Surname'), {
+    expect(screen.getByLabelText('Last Name')).toHaveValue('Refreshed');
+    fireEvent.change(screen.getByLabelText('Last Name'), {
       target: { value: 'Dirty draft' },
     });
     view.rerender(
@@ -690,7 +783,7 @@ describe('Guest registration', () => {
         onSave={onSave}
       />,
     );
-    expect(screen.getByLabelText('Surname')).toHaveValue('Dirty draft');
+    expect(screen.getByLabelText('Last Name')).toHaveValue('Dirty draft');
   });
 
   it('does not replace a just-saved draft with details that arrived during submission', async () => {
@@ -702,7 +795,7 @@ describe('Guest registration', () => {
         }),
     );
     const view = render(<GuestForm details={details} onSave={onSave} />);
-    fireEvent.change(screen.getByLabelText('Surname'), {
+    fireEvent.change(screen.getByLabelText('Last Name'), {
       target: { value: 'Saved draft' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save registration' }));
@@ -717,7 +810,7 @@ describe('Guest registration', () => {
       resolveSave();
       await Promise.resolve();
     });
-    expect(screen.getByLabelText('Surname')).toHaveValue('Saved draft');
+    expect(screen.getByLabelText('Last Name')).toHaveValue('Saved draft');
   });
 
   it.each([401, 404])(
@@ -746,7 +839,7 @@ describe('Guest registration', () => {
     expect(api.requests).toHaveLength(1);
     limited = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
-    await screen.findByLabelText('Surname');
+    await screen.findByLabelText('Last Name');
   });
 
   it('keeps the draft on a failed save and clears private data on end session', async () => {
@@ -758,13 +851,13 @@ describe('Guest registration', () => {
       'DELETE /public/sessions/guest': () => ({ status: 204 }),
     });
     const { user, queryClient } = renderApp(`/guest/${guestId}`);
-    await screen.findByLabelText('Surname');
-    fireEvent.change(screen.getByLabelText('Surname'), {
+    await screen.findByLabelText('Last Name');
+    fireEvent.change(screen.getByLabelText('Last Name'), {
       target: { value: 'Unsaved' },
     });
     await user.click(screen.getByRole('button', { name: 'Save registration' }));
     await screen.findByText(/Could not reach Hostbot/);
-    expect(screen.getByLabelText('Surname')).toHaveValue('Unsaved');
+    expect(screen.getByLabelText('Last Name')).toHaveValue('Unsaved');
     await user.click(screen.getByRole('button', { name: 'End guest session' }));
     await screen.findByText(/Guest session ended/);
     expect(screen.queryByDisplayValue('Unsaved')).not.toBeInTheDocument();
@@ -806,9 +899,9 @@ describe('Guest registration', () => {
     const { user, queryClient } = renderApp(
       `/app/bookings/${bookingId}/guests/${guestId}`,
     );
-    await screen.findByLabelText('Surname');
-    expect(screen.getByLabelText('Surname')).toHaveValue('Smith');
-    fireEvent.change(screen.getByLabelText('Surname'), {
+    await screen.findByLabelText('Last Name');
+    expect(screen.getByLabelText('Last Name')).toHaveValue('Smith');
+    fireEvent.change(screen.getByLabelText('Last Name'), {
       target: { value: 'Host correction' },
     });
     await user.click(screen.getByRole('button', { name: 'Save registration' }));
@@ -850,8 +943,11 @@ describe('Guest registration', () => {
     });
     renderApp(`/app/bookings/${bookingId}/guests/${guestId}`);
     await screen.findByText(/Registration details are read-only/);
-    expect(screen.getByLabelText('Surname')).toHaveValue('Smith');
-    expect(screen.getByLabelText('Surname')).toBeDisabled();
+    expect(
+      screen.queryByText(/This registration is a legal requirement/),
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Last Name')).toHaveValue('Smith');
+    expect(screen.getByLabelText('Last Name')).toBeDisabled();
     expect(
       screen.queryByRole('button', { name: 'Save registration' }),
     ).not.toBeInTheDocument();
@@ -886,7 +982,7 @@ describe('Guest registration', () => {
     const { router } = renderApp('/guest');
     await screen.findByText(/This registration link is unavailable/);
     expect(router.state.location.pathname).toBe(`/guest/${guestId}`);
-    expect(screen.queryByLabelText('Surname')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Last Name')).not.toBeInTheDocument();
     expect(
       screen.queryByDisplayValue('Other guest private data'),
     ).not.toBeInTheDocument();
@@ -913,14 +1009,14 @@ describe('Guest registration', () => {
       },
     });
     const { user } = renderApp(`/app/bookings/${bookingId}/guests/${guestId}`);
-    await screen.findByLabelText('Surname');
-    fireEvent.change(screen.getByLabelText('Surname'), {
+    await screen.findByLabelText('Last Name');
+    fireEvent.change(screen.getByLabelText('Last Name'), {
       target: { value: 'Draft' },
     });
     await user.click(screen.getByRole('button', { name: 'Save registration' }));
     await screen.findByText(/Registration details are read-only/);
-    expect(screen.getByLabelText('Surname')).toHaveValue('Draft');
-    expect(screen.getByLabelText('Surname')).toBeDisabled();
+    expect(screen.getByLabelText('Last Name')).toHaveValue('Draft');
+    expect(screen.getByLabelText('Last Name')).toBeDisabled();
   });
 
   it('retries a guest save after a 409 with the version it reloaded', async () => {
@@ -953,7 +1049,7 @@ describe('Guest registration', () => {
     await user.click(
       await screen.findByRole('button', { name: 'Correct details' }),
     );
-    fireEvent.change(screen.getByLabelText('Surname'), {
+    fireEvent.change(screen.getByLabelText('Last Name'), {
       target: { value: 'Draft' },
     });
     await user.click(screen.getByRole('button', { name: 'Save registration' }));
@@ -963,7 +1059,7 @@ describe('Guest registration', () => {
       }),
     );
     await screen.findByText('Saved elsewhere');
-    expect(screen.getByLabelText('Surname')).toHaveValue('Draft');
+    expect(screen.getByLabelText('Last Name')).toHaveValue('Draft');
     await user.click(screen.getByRole('button', { name: 'Save registration' }));
     await screen.findByText('Your registration has been saved.');
     const bodies = api.requests
@@ -1014,8 +1110,8 @@ describe('Guest registration', () => {
       },
     });
     const { user } = renderApp(`/app/bookings/${bookingId}/guests/${guestId}`);
-    await screen.findByLabelText('Surname');
-    fireEvent.change(screen.getByLabelText('Surname'), {
+    await screen.findByLabelText('Last Name');
+    fireEvent.change(screen.getByLabelText('Last Name'), {
       target: { value: 'Host draft' },
     });
     await user.click(screen.getByRole('button', { name: 'Save registration' }));
@@ -1025,7 +1121,7 @@ describe('Guest registration', () => {
       }),
     );
     await screen.findByText('Guest correction');
-    expect(screen.getByLabelText('Surname')).toHaveValue('Host draft');
+    expect(screen.getByLabelText('Last Name')).toHaveValue('Host draft');
     await user.click(screen.getByRole('button', { name: 'Save registration' }));
     await screen.findByText('Your registration has been saved.');
     const bodies = api.requests
@@ -1049,11 +1145,11 @@ describe('Guest registration', () => {
       'PUT /public/guest-registration': () => nestError(404, 'Gone'),
     });
     const { user } = renderApp(`/guest/${guestId}`);
-    await screen.findByLabelText('Surname');
+    await screen.findByLabelText('Last Name');
     fill();
     await user.click(screen.getByRole('button', { name: 'Save registration' }));
     await screen.findByText(/This registration link is unavailable/);
-    expect(screen.queryByLabelText('Surname')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Last Name')).not.toBeInTheDocument();
     expect(api.requests.map((r) => r.method)).toEqual(['GET', 'PUT']);
   });
 
@@ -1062,7 +1158,7 @@ describe('Guest registration', () => {
     const view = render(
       <GuestForm details={details} version="T0" onSave={onSave} />,
     );
-    fireEvent.change(screen.getByLabelText('Surname'), {
+    fireEvent.change(screen.getByLabelText('Last Name'), {
       target: { value: 'Draft' },
     });
     view.rerender(
@@ -1094,7 +1190,7 @@ describe('Guest registration', () => {
       />,
     );
     await waitFor(() =>
-      expect(screen.getByLabelText('Surname')).toHaveValue('Newer'),
+      expect(screen.getByLabelText('Last Name')).toHaveValue('Newer'),
     );
     fireEvent.click(screen.getByRole('button', { name: 'Save registration' }));
     await waitFor(() =>
@@ -1133,8 +1229,8 @@ describe('Guest registration', () => {
     const { user, queryClient } = renderApp(
       `/app/bookings/${bookingId}/guests/${guestId}`,
     );
-    await screen.findByLabelText('Surname');
-    fireEvent.change(screen.getByLabelText('Surname'), {
+    await screen.findByLabelText('Last Name');
+    fireEvent.change(screen.getByLabelText('Last Name'), {
       target: { value: 'Host draft' },
     });
     // The guest submits a correction, then a reconnect refetches the slot.
@@ -1148,7 +1244,7 @@ describe('Guest registration', () => {
         queryKey: queryKeys.host.guest(testHost.id, bookingId, guestId),
       }),
     );
-    expect(screen.getByLabelText('Surname')).toHaveValue('Host draft');
+    expect(screen.getByLabelText('Last Name')).toHaveValue('Host draft');
     await user.click(screen.getByRole('button', { name: 'Save registration' }));
     await screen.findByRole('button', {
       name: 'Refresh and review latest saved details',

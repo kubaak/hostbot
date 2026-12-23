@@ -61,16 +61,21 @@ export class GuestDto {
   })
   citizenshipCode!: string;
 
-  @ApiProperty({
-    description: 'Purpose code (2 digits)',
+  @ApiPropertyOptional({
+    description:
+      'Purpose code (2 digits). Required without Czech permanent residence; ' +
+      'ignored and cleared with it.',
     example: '10',
   })
+  @ValidateIf(
+    (guest: GuestDto) => guest.hasPermanentResidenceInCzechRepublic !== true,
+  )
   @IsString()
   @Length(2, 2)
   @Matches(/^\d{2}$/, {
     message: 'Purpose code must be 2 digits',
   })
-  purposeCode!: string;
+  purposeCode?: string;
 
   @ApiProperty({
     description: 'Passport or ID document number',
@@ -83,7 +88,9 @@ export class GuestDto {
   documentNumber!: string;
 
   @ApiPropertyOptional({
-    description: 'Visa number if applicable',
+    description:
+      'Visa number if applicable. Ignored and cleared with Czech permanent ' +
+      'residence.',
     example: null,
   })
   @IsOptional()
@@ -108,13 +115,6 @@ export class GuestDto {
   })
   @IsBoolean()
   hasPermanentResidenceInCzechRepublic!: boolean;
-
-  @ApiProperty({
-    description: 'Is this a business stay',
-    example: false,
-  })
-  @IsBoolean()
-  isBusinessStay!: boolean;
 
   @ApiPropertyOptional({
     description:

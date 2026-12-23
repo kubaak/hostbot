@@ -20,7 +20,6 @@ export const GUEST_DETAILS = {
   documentNumber: 'AB123456',
   permanentHomeAddress: 'Prague, Czech Republic',
   hasPermanentResidenceInCzechRepublic: true,
-  isBusinessStay: false,
 };
 
 export type TestAgent = ReturnType<typeof request.agent>;

@@ -121,7 +121,6 @@ describe('Public guest identity precondition', () => {
     documentNumber: '123',
     permanentHomeAddress: 'Home',
     hasPermanentResidenceInCzechRepublic: false,
-    isBusinessStay: false,
   };
 
   it('rejects a draft based on an older save with 409, without writing', async () => {

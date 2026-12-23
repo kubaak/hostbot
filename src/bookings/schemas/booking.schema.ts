@@ -118,12 +118,12 @@ export class GuestDetails {
   })
   citizenshipCode!: string;
 
+  /** Only set without Czech permanent residence. */
   @Prop({
-    required: true,
     trim: true,
     match: /^\d{2}$/,
   })
-  purposeCode!: string;
+  purposeCode?: string;
 
   @Prop({
     required: true,
@@ -150,12 +150,6 @@ export class GuestDetails {
     type: Boolean,
   })
   hasPermanentResidenceInCzechRepublic!: boolean;
-
-  @Prop({
-    required: true,
-    type: Boolean,
-  })
-  isBusinessStay!: boolean;
 }
 
 export const GuestDetailsSchema = SchemaFactory.createForClass(GuestDetails);

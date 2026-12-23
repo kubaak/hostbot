@@ -1,12 +1,16 @@
 import { useId, type ComponentProps, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
-import { strings } from '@/locales';
+import { FieldLabel } from './field-label';
 
 interface TextFieldProps extends Omit<ComponentProps<'input'>, 'id'> {
   label: string;
   hint?: ReactNode;
   error?: string;
-  /** Adds an "(optional)" marker to the label. */
+  /**
+   * Fields are required unless marked optional: required ones get a "*" after
+   * the label and `aria-required`. Neither sets the native `required`
+   * attribute, so validation stays with the form's schema.
+   */
   optional?: boolean;
 }
 
@@ -31,18 +35,11 @@ export function TextField({
 
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
-      <label htmlFor={id} className="text-sm font-medium text-stone-800">
-        {label}
-        {optional && (
-          <span className="font-normal text-stone-500">
-            {' '}
-            ({strings.common.optional})
-          </span>
-        )}
-      </label>
+      <FieldLabel htmlFor={id} label={label} optional={optional} />
       <input
         id={id}
         aria-invalid={error ? true : undefined}
+        aria-required={optional ? undefined : true}
         aria-describedby={describedBy}
         className={cn(
           'h-10 rounded-md border border-stone-300 bg-white px-3 text-base shadow-sm sm:text-sm',
