@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { isPublicAccessLost } from '@/api/errors';
 import { useDocumentTitle } from '@/lib/use-document-title';
 import { useNoReferrer } from '@/lib/use-no-referrer';
-import { strings } from '@/locales';
+import { BrandLogo } from './BrandLogo';
 import { Alert } from './ui/alert';
 import { Button } from './ui/button';
 import { ErrorState, LoadingState } from './ui/states';
@@ -40,7 +40,9 @@ export function PublicSessionPage({
       className={`mx-auto flex min-h-screen ${wide ? 'max-w-2xl' : 'max-w-xl'} flex-col gap-6 px-4 py-8`}
     >
       <header>
-        <p className="text-sm text-stone-600">{strings.appName}</p>
+        <p className="mb-3 text-base">
+          <BrandLogo />
+        </p>
         <h1 ref={heading} tabIndex={-1} className="text-2xl font-semibold">
           {text.title}
         </h1>
