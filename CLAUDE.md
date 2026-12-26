@@ -87,7 +87,7 @@ Public tokens are returned once when generated, then exchanged through `POST /ap
 - New public writes must repeat the authorization conditions in the update filter, not just check them on read, and must `$inc: { __v: 1 }` so a concurrent host save gets a conflict.
 - Host queries must be scoped by `hostId`; this is the tenant boundary.
 - Public access failures must not reveal why access failed (invalid, expired, revoked, or closed booking). Services return a uniform 404; a missing cookie or bearer header is a 401.
-- Coordinators must never receive guest personal data. `findByCoordinatorToken` and `findAllForHost` project it out, and guest reads return only the matching slot.
+- Coordinators must never receive guest-written details (`author: guest`), through their own routes or through a guest link, which they may hold. No guest link returns guest-written details, whoever issued it. They may read and write details whose author is the coordinator or the host, and may replace guest-written details only with an explicit replace flag. A host write sets the author only when it fills a pending registration. See `docs/adr/0001-coordinators-fill-in-non-guest-written-registrations.md`. `findAllForHost` projects all guest personal data out, and guest reads return only the matching slot.
 - Never log raw tokens or guest personal data.
 - Public access expires at midnight at the start of the check-in date in the booking's time zone, via `getAccessExpiration`. When check-in changes, `updateAccessExpiration` must update existing access. Host editing continues after that deadline while the booking is open.
 - Revoking coordinator access doesn't cascade to guest links already issued.

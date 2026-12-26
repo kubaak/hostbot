@@ -15,7 +15,10 @@ import type {
 } from '@/api/types';
 import { readScopedPublicContext } from '@/lib/public-context';
 
-function readCoordinatorBooking(bookingId: string, signal: AbortSignal) {
+export function readCoordinatorBooking(
+  bookingId: string,
+  signal?: AbortSignal,
+) {
   return readScopedPublicContext<CoordinatorBooking, 'bookingId'>(
     '/public/coordinator/booking',
     'bookingId',

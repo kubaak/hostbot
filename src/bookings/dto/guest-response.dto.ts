@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { GuestRegistrationStatus } from '../schemas/booking.schema';
 import { CitizenshipCode } from '../schemas/citizenship-code.enum';
 import { PurposeCode } from '../schemas/purpose-code.enum';
+import { RegistrationAuthor } from '../schemas/registration-author.enum';
 
 export class GuestSessionResponseDto {
   @ApiProperty({ example: '507f1f77bcf86cd799439015' })
@@ -68,6 +69,14 @@ export class PublicGuestRegistrationResponseDto {
   @ApiPropertyOptional({ type: GuestDetailsResponseDto })
   details?: GuestDetailsResponseDto;
 
+  @ApiProperty({
+    description:
+      'True when the registration is submitted but its details are ' +
+      'guest-written, which no guest link shows. A save replaces them.',
+    example: false,
+  })
+  detailsHidden!: boolean;
+
   @ApiPropertyOptional({
     example: '2026-07-15T10:30:00.000Z',
     format: 'date-time',
@@ -94,6 +103,22 @@ export class GuestRegistrationResponseDto {
 
   @ApiPropertyOptional({ type: GuestDetailsResponseDto })
   details?: GuestDetailsResponseDto;
+
+  @ApiPropertyOptional({
+    description: 'Who entered the current details; absent while pending',
+    enum: RegistrationAuthor,
+    enumName: 'RegistrationAuthor',
+    example: RegistrationAuthor.Guest,
+  })
+  author?: RegistrationAuthor;
+
+  @ApiPropertyOptional({
+    description:
+      'Only on guest writes: true when the details are guest-written, which ' +
+      'no guest link shows, so they are left out of the response',
+    example: false,
+  })
+  detailsHidden?: boolean;
 
   @ApiPropertyOptional({
     example: '2026-07-15T10:30:00.000Z',

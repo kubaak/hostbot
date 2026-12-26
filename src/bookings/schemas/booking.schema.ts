@@ -4,6 +4,7 @@ import type { HydratedDocument, Types } from 'mongoose';
 import { isValidDateOnly } from '../../common/utilities/date.utils';
 import { CitizenshipCode } from './citizenship-code.enum';
 import { PurposeCode } from './purpose-code.enum';
+import { RegistrationAuthor } from './registration-author.enum';
 
 export type BookingDocument = HydratedDocument<Booking>;
 
@@ -184,6 +185,13 @@ export class GuestRegistration {
     type: GuestDetailsSchema,
   })
   details?: GuestDetails;
+
+  /** Set with the details; see `RegistrationAuthor`. */
+  @Prop({
+    type: String,
+    enum: Object.values(RegistrationAuthor),
+  })
+  author?: RegistrationAuthor;
 
   @Prop({
     type: Date,

@@ -21,11 +21,13 @@ export interface GuestRegistrationNotification {
   > & { _id: Types.ObjectId };
   guestId: Types.ObjectId;
   outcome: GuestRegistrationWriteOutcome;
+  /** Who made the write: the guest through their link, or the coordinator. */
+  writer: 'guest' | 'coordinator';
 }
 
 /**
- * Emails the host about a guest's submission or correction: the guest
- * registration notification. Best-effort: never throws, so callers can fire
+ * Emails the host about a guest's or coordinator's submission or correction:
+ * the guest registration notification. Best-effort: never throws, so callers can fire
  * and forget. The email carries no guest personal data.
  */
 @Injectable()
@@ -66,7 +68,7 @@ export class GuestRegistrationNotifier {
 
   private buildEmail(
     to: string,
-    { booking, guestId, outcome }: GuestRegistrationNotification,
+    { booking, guestId, outcome, writer }: GuestRegistrationNotification,
   ): EmailMessage {
     const isSubmission = outcome === 'submission';
     const registrations = booking.guestRegistrations;
@@ -80,7 +82,11 @@ export class GuestRegistrationNotifier {
     ).length;
     const stay = `${booking.accommodationName}, ${booking.checkIn}–${booking.checkOut}`;
     const action = isSubmission ? 'submitted' : 'corrected';
-    const sentence = `Guest ${position} of ${registrations.length} has ${action} their registration (${submitted} of ${registrations.length} submitted in total)`;
+    const totals = `(${submitted} of ${registrations.length} submitted in total)`;
+    const sentence =
+      writer === 'coordinator'
+        ? `The coordinator has ${action} the registration of guest ${position} of ${registrations.length} ${totals}`
+        : `Guest ${position} of ${registrations.length} has ${action} their registration ${totals}`;
     const link = `${this.publicWebUrl}/app/bookings/${booking._id.toString()}`;
 
     return {

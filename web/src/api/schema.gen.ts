@@ -304,6 +304,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/public/coordinator/guests/{guestId}/registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Only for registrations the coordinator may see: pending, or written by
+         *     the coordinator or the host. A guest-written one is a 404.
+         */
+        get: operations["PublicBookingsController_getCoordinatorGuestRegistration"];
+        /**
+         * Writing over guest-written details needs `replaceGuestDetails`, and
+         *     discards them unseen.
+         */
+        put: operations["PublicBookingsController_updateCoordinatorGuestRegistration"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/public/coordinator/guests/{guestId}/token": {
         parameters: {
             query?: never;
@@ -509,6 +533,11 @@ export interface components {
         };
         CoordinatorGuestSlotResponseDto: {
             /**
+             * @description Who entered the current details; absent while pending. Guest-written details are never shown to the coordinator, only replaced.
+             * @example coordinator
+             */
+            author?: components["schemas"]["RegistrationAuthor"];
+            /**
              * @description Whether this guest slot has an active access link
              * @example true
              */
@@ -517,6 +546,69 @@ export interface components {
             id: string;
             /** @example pending */
             status: components["schemas"]["GuestRegistrationStatus"];
+            /**
+             * Format: date-time
+             * @description Last save time, for the expectedUpdatedAt precondition of a write
+             * @example 2026-07-15T14:00:00.000Z
+             */
+            updatedAt?: string;
+        };
+        CoordinatorGuestSubmissionDto: {
+            /**
+             * @description Citizenship country code (ISO 3166-1 alpha-3)
+             * @example USA
+             */
+            citizenshipCode: components["schemas"]["CitizenshipCode"];
+            /**
+             * @description Date of birth in YYYY-MM-DD format
+             * @example 1988-05-12
+             */
+            dateOfBirth: string;
+            /**
+             * @description Passport or ID document number
+             * @example 123456789
+             */
+            documentNumber: string;
+            /**
+             * Format: date-time
+             * @description Precondition: the registration updatedAt the draft was based on, or null if it was never saved. A mismatch is rejected with 409. Omit to skip the check.
+             */
+            expectedUpdatedAt?: string | null;
+            /**
+             * @description Guest given names
+             * @example John Michael
+             */
+            givenNames: string;
+            /**
+             * @description Has permanent residence in Czech Republic
+             * @example false
+             */
+            hasPermanentResidenceInCzechRepublic: boolean;
+            /**
+             * @description Permanent home address
+             * @example 123 Main Street, Boston, USA
+             */
+            permanentHomeAddress: string;
+            /**
+             * @description Purpose of stay code. Required without Czech permanent residence; ignored and cleared with it.
+             * @example 10
+             */
+            purposeCode?: components["schemas"]["PurposeCode"];
+            /**
+             * @description Required to write over guest-written details, which the coordinator never sees: the guest’s details are discarded. Without it such a write is rejected with 409.
+             * @example false
+             */
+            replaceGuestDetails?: boolean;
+            /**
+             * @description Guest surname
+             * @example Smith
+             */
+            surname: string;
+            /**
+             * @description Visa number if applicable. Ignored and cleared with Czech permanent residence.
+             * @example null
+             */
+            visaNumber?: string;
         };
         CoordinatorSessionResponseDto: {
             /**
@@ -675,7 +767,17 @@ export interface components {
             visaNumber?: string;
         };
         GuestRegistrationResponseDto: {
+            /**
+             * @description Who entered the current details; absent while pending
+             * @example guest
+             */
+            author?: components["schemas"]["RegistrationAuthor"];
             details?: components["schemas"]["GuestDetailsResponseDto"];
+            /**
+             * @description Only on guest writes: true when the details are guest-written, which no guest link shows, so they are left out of the response
+             * @example false
+             */
+            detailsHidden?: boolean;
             /** @example 507f1f77bcf86cd799439015 */
             id: string;
             /** @example submitted */
@@ -725,6 +827,11 @@ export interface components {
              */
             bookingCheckOut: string;
             details?: components["schemas"]["GuestDetailsResponseDto"];
+            /**
+             * @description True when the registration is submitted but its details are guest-written, which no guest link shows. A save replaces them.
+             * @example false
+             */
+            detailsHidden: boolean;
             /** @example 507f1f77bcf86cd799439015 */
             guestId: string;
             /** @example pending */
@@ -810,6 +917,11 @@ export interface components {
              */
             guestToken: string;
         };
+        /**
+         * @description Who entered the current details; absent while pending
+         * @enum {string}
+         */
+        RegistrationAuthor: "guest" | "coordinator" | "host";
         RevokeAccessResponseDto: {
             /** @example true */
             revoked: boolean;
@@ -1528,6 +1640,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RevokeAccessResponseDto"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PublicBookingsController_getCoordinatorGuestRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                guestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestRegistrationResponseDto"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PublicBookingsController_updateCoordinatorGuestRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                guestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CoordinatorGuestSubmissionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestRegistrationResponseDto"];
                 };
             };
             /** @description Too many requests */

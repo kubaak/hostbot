@@ -75,8 +75,23 @@ export type PublicGuestRegistration =
 export type GuestSession = Schemas['GuestSessionResponseDto'];
 export type CoordinatorSession = Schemas['CoordinatorSessionResponseDto'];
 
-/** Coordinators never receive guest personal data, only slot state. */
+/** Who entered a registration's current details. */
+export type RegistrationAuthor = Schemas['RegistrationAuthor'];
+
+/**
+ * Slot state only, never personal data. Details the coordinator may see
+ * (author coordinator or host) are read one registration at a time; guest-
+ * written ones are never sent to the coordinator and can only be replaced.
+ */
 export type CoordinatorGuestSlot = Schemas['CoordinatorGuestSlotResponseDto'];
+
+/**
+ * A coordinator's save. `replaceGuestDetails` is required to write over
+ * guest-written details, which are discarded unseen; without it that is a 409.
+ */
+export interface CoordinatorGuestSaveBody extends GuestSaveBody {
+  replaceGuestDetails?: boolean;
+}
 export type CoordinatorBooking = Schemas['CoordinatorBookingResponseDto'];
 
 export type CoordinatorTokenResponse =

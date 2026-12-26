@@ -100,6 +100,11 @@ function GuestRow({
               {text.submittedAt}: {formatDateTime(registration.submittedAt)}
             </p>
           )}
+          {registration.author && (
+            <p className="text-sm text-stone-600">
+              {text.author[registration.author]}
+            </p>
+          )}
         </div>
         <GuestStatusBadge status={registration.status} />
       </div>

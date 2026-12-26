@@ -12,6 +12,7 @@ import type {
 } from '../schemas/booking.schema';
 import { CitizenshipCode } from '../schemas/citizenship-code.enum';
 import { PurposeCode } from '../schemas/purpose-code.enum';
+import { RegistrationAuthor } from '../schemas/registration-author.enum';
 
 describe('GuestSlotService', () => {
   let service: GuestSlotService;
@@ -79,6 +80,51 @@ describe('GuestSlotService', () => {
       const slots = service.createPendingSlots(0);
 
       expect(slots).toHaveLength(0);
+    });
+  });
+
+  describe('applyHostGuestDetails author', () => {
+    const dto = {
+      surname: 'Smith',
+      givenNames: 'John',
+      dateOfBirth: '1988-05-12',
+      citizenshipCode: CitizenshipCode.USA,
+      purposeCode: PurposeCode.Tourism,
+      documentNumber: '123456',
+      permanentHomeAddress: '123 Main St',
+      hasPermanentResidenceInCzechRepublic: false,
+    };
+
+    it('makes the host the author when filling a pending registration', () => {
+      const slot = createMockSlot({ status: GuestRegistrationStatus.Pending });
+
+      service.applyHostGuestDetails(slot, dto, new Date());
+
+      expect(slot.author).toBe(RegistrationAuthor.Host);
+    });
+
+    it.each([RegistrationAuthor.Guest, RegistrationAuthor.Coordinator])(
+      'keeps a %s author on a host correction',
+      (author) => {
+        const slot = createMockSlot({
+          status: GuestRegistrationStatus.Submitted,
+          author,
+        });
+
+        service.applyHostGuestDetails(slot, dto, new Date());
+
+        expect(slot.author).toBe(author);
+      },
+    );
+
+    it('keeps a missing author missing, so the registration stays guest-written', () => {
+      const slot = createMockSlot({
+        status: GuestRegistrationStatus.Submitted,
+      });
+
+      service.applyHostGuestDetails(slot, dto, new Date());
+
+      expect(slot.author).toBeUndefined();
     });
   });
 
@@ -219,7 +265,7 @@ describe('GuestSlotService', () => {
     });
   });
 
-  describe('applyGuestDetails', () => {
+  describe('applyHostGuestDetails', () => {
     it('should apply details and transition pending to submitted', () => {
       const slot = createMockSlot({ status: GuestRegistrationStatus.Pending });
       const dto = {
@@ -234,7 +280,7 @@ describe('GuestSlotService', () => {
       };
       const now = new Date();
 
-      service.applyGuestDetails(slot, dto, now);
+      service.applyHostGuestDetails(slot, dto, now);
 
       expect(slot.status).toBe(GuestRegistrationStatus.Submitted);
       expect(slot.submittedAt).toBe(now);
@@ -260,7 +306,7 @@ describe('GuestSlotService', () => {
       };
       const now = new Date('2026-07-15');
 
-      service.applyGuestDetails(slot, dto, now);
+      service.applyHostGuestDetails(slot, dto, now);
 
       expect(slot.status).toBe(GuestRegistrationStatus.Submitted);
       expect(slot.submittedAt).toBe(originalSubmittedAt);
@@ -282,7 +328,7 @@ describe('GuestSlotService', () => {
       };
       const now = new Date();
 
-      service.applyGuestDetails(slot, dto, now);
+      service.applyHostGuestDetails(slot, dto, now);
 
       expect(slot.details?.visaNumber).toBe('V123456');
     });
@@ -301,7 +347,7 @@ describe('GuestSlotService', () => {
         visaNumber: 'V123456',
       };
 
-      service.applyGuestDetails(slot, dto, new Date());
+      service.applyHostGuestDetails(slot, dto, new Date());
 
       expect(slot.details).not.toHaveProperty('purposeCode');
       expect(slot.details).not.toHaveProperty('visaNumber');

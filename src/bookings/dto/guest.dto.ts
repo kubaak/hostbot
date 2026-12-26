@@ -137,6 +137,20 @@ export class GuestDto {
   expectedUpdatedAt?: string | null;
 }
 
+/** A coordinator's write of one guest registration's details. */
+export class CoordinatorGuestSubmissionDto extends GuestDto {
+  @ApiPropertyOptional({
+    description:
+      'Required to write over guest-written details, which the coordinator ' +
+      'never sees: the guest’s details are discarded. Without it such a ' +
+      'write is rejected with 409.',
+    example: false,
+  })
+  @IsOptional()
+  @IsBoolean()
+  replaceGuestDetails?: boolean;
+}
+
 /** Identity precondition prevents a cookie switch from retargeting a draft. */
 export class PublicGuestSubmissionDto extends GuestDto {
   @ApiProperty({ description: 'Registration identity from the guest context' })

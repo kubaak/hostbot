@@ -18,6 +18,10 @@ import {
   GuestRegistrationResponseDto,
   PublicGuestRegistrationResponseDto,
 } from '../dto/guest-response.dto';
+import {
+  effectiveAuthor,
+  hidesDetailsFromGuestLink,
+} from '../services/registration-visibility';
 
 /**
  * Stateless mapper for constructing response DTOs from booking domain objects.
@@ -100,6 +104,8 @@ export class BookingMapper {
           id: slot._id.toString(),
           status: slot.status,
           hasActiveLink: this.hasActiveGuestAccess(slot, now),
+          author: effectiveAuthor(slot),
+          updatedAt: slot.updatedAt?.toISOString(),
         }),
     );
 
@@ -117,17 +123,34 @@ export class BookingMapper {
   }
 
   /**
-   * Map a guest registration to a host-facing response with full details.
+   * Map a guest registration to a response with full details, for the host
+   * and for a coordinator allowed to see them.
+   *
+   * With `throughGuestLink`, details the guest link may not show are left
+   * out and `detailsHidden` says so.
    */
   toGuestRegistrationResponse(
     slot: GuestRegistration,
+    { throughGuestLink = false }: { throughGuestLink?: boolean } = {},
   ): GuestRegistrationResponseDto {
     const response = Object.assign(new GuestRegistrationResponseDto(), {
       id: slot._id.toString(),
       status: slot.status,
     });
 
-    if (slot.details) {
+    const author = effectiveAuthor(slot);
+
+    if (author !== undefined) {
+      response.author = author;
+    }
+
+    const detailsHidden = throughGuestLink && hidesDetailsFromGuestLink(slot);
+
+    if (throughGuestLink) {
+      response.detailsHidden = detailsHidden;
+    }
+
+    if (slot.details && !detailsHidden) {
       response.details = this.toGuestDetailsResponse(slot.details);
     }
 
@@ -144,21 +167,31 @@ export class BookingMapper {
 
   /**
    * Map a guest registration to a public response for guest access.
-   * Does not expose guest PII until status is Submitted.
+   * Does not expose guest PII until status is Submitted, nor guest-written
+   * details through any guest link (the coordinator may hold its token).
    */
   toPublicGuestRegistrationResponse(
     booking: BookingDocument,
     slot: GuestRegistration,
   ): PublicGuestRegistrationResponseDto {
+    const detailsHidden =
+      slot.status === GuestRegistrationStatus.Submitted &&
+      hidesDetailsFromGuestLink(slot);
+
     const response = Object.assign(new PublicGuestRegistrationResponseDto(), {
       guestId: slot._id.toString(),
       accommodationName: booking.accommodationName,
       bookingCheckIn: booking.checkIn,
       bookingCheckOut: booking.checkOut,
       status: slot.status,
+      detailsHidden,
     });
 
-    if (slot.details && slot.status === GuestRegistrationStatus.Submitted) {
+    if (
+      slot.details &&
+      slot.status === GuestRegistrationStatus.Submitted &&
+      !detailsHidden
+    ) {
       response.details = this.toGuestDetailsResponse(slot.details);
     }
 

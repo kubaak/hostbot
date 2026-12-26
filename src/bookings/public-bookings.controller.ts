@@ -23,7 +23,10 @@ import {
   GuestRegistrationResponseDto,
   PublicGuestRegistrationResponseDto,
 } from './dto/guest-response.dto';
-import { PublicGuestSubmissionDto } from './dto/guest.dto';
+import {
+  CoordinatorGuestSubmissionDto,
+  PublicGuestSubmissionDto,
+} from './dto/guest.dto';
 import { CoordinatorAccessToken, GuestAccessToken } from './public-access';
 
 @ApiTooManyRequestsResponse({
@@ -59,6 +62,38 @@ export class PublicBookingsController {
     return this.coordinatorService.generateGuestToken(
       coordinatorToken,
       guestId,
+    );
+  }
+
+  /**
+   * Only for registrations the coordinator may see: pending, or written by
+   * the coordinator or the host. A guest-written one is a 404.
+   */
+  @Get('coordinator/guests/:guestId/registration')
+  async getCoordinatorGuestRegistration(
+    @CoordinatorAccessToken() coordinatorToken: string,
+    @Param('guestId') guestId: string,
+  ): Promise<GuestRegistrationResponseDto> {
+    return this.coordinatorService.getGuestRegistration(
+      coordinatorToken,
+      guestId,
+    );
+  }
+
+  /**
+   * Writing over guest-written details needs `replaceGuestDetails`, and
+   * discards them unseen.
+   */
+  @Put('coordinator/guests/:guestId/registration')
+  async updateCoordinatorGuestRegistration(
+    @CoordinatorAccessToken() coordinatorToken: string,
+    @Param('guestId') guestId: string,
+    @Body() dto: CoordinatorGuestSubmissionDto,
+  ): Promise<GuestRegistrationResponseDto> {
+    return this.coordinatorService.writeGuestRegistration(
+      coordinatorToken,
+      guestId,
+      dto,
     );
   }
 

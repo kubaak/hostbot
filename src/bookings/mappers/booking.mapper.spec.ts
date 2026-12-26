@@ -10,6 +10,7 @@ import type {
 } from '../schemas/booking.schema';
 import { CitizenshipCode } from '../schemas/citizenship-code.enum';
 import { PurposeCode } from '../schemas/purpose-code.enum';
+import { RegistrationAuthor } from '../schemas/registration-author.enum';
 
 describe('BookingMapper', () => {
   let mapper: BookingMapper;
@@ -239,21 +240,101 @@ describe('BookingMapper', () => {
   });
 
   describe('toPublicGuestRegistrationResponse', () => {
+    const access = {
+      tokenHash: 'hash',
+      issuedAt: new Date(),
+      expiresAt: new Date(Date.now() + 86_400_000),
+    };
+    const details = {
+      surname: 'Smith',
+      givenNames: 'John',
+      dateOfBirth: '1988-05-12',
+      citizenshipCode: CitizenshipCode.USA,
+      purposeCode: PurposeCode.Tourism,
+      documentNumber: '123456',
+      permanentHomeAddress: '123 Main St',
+      hasPermanentResidenceInCzechRepublic: false,
+    };
+
+    it('hides guest-written details through a guest link', () => {
+      const slot = createMockSlot({
+        status: GuestRegistrationStatus.Submitted,
+        author: RegistrationAuthor.Guest,
+        access,
+        details,
+      });
+
+      const result = mapper.toPublicGuestRegistrationResponse(
+        createMockBooking(),
+        slot,
+      );
+
+      expect(result.details).toBeUndefined();
+      expect(result.detailsHidden).toBe(true);
+    });
+
+    it('hides details without a recorded author', () => {
+      const slot = createMockSlot({
+        status: GuestRegistrationStatus.Submitted,
+        access,
+        details,
+      });
+
+      const result = mapper.toPublicGuestRegistrationResponse(
+        createMockBooking(),
+        slot,
+      );
+
+      expect(result.details).toBeUndefined();
+      expect(result.detailsHidden).toBe(true);
+    });
+
+    it.each([RegistrationAuthor.Coordinator, RegistrationAuthor.Host])(
+      'shows %s-written details through a guest link',
+      (author) => {
+        const slot = createMockSlot({
+          status: GuestRegistrationStatus.Submitted,
+          author,
+          access,
+          details,
+        });
+
+        const result = mapper.toPublicGuestRegistrationResponse(
+          createMockBooking(),
+          slot,
+        );
+
+        expect(result.details).toBeDefined();
+        expect(result.detailsHidden).toBe(false);
+      },
+    );
+
+    it('leaves hidden details out of a guest write response too', () => {
+      const slot = createMockSlot({
+        status: GuestRegistrationStatus.Submitted,
+        author: RegistrationAuthor.Guest,
+        access,
+        details,
+      });
+
+      const throughLink = mapper.toGuestRegistrationResponse(slot, {
+        throughGuestLink: true,
+      });
+      const forHost = mapper.toGuestRegistrationResponse(slot);
+
+      expect(throughLink.details).toBeUndefined();
+      expect(throughLink.detailsHidden).toBe(true);
+      expect(forHost.details).toBeDefined();
+      expect(forHost.author).toBe(RegistrationAuthor.Guest);
+    });
+
     it('should expose details only when status is Submitted', () => {
       const booking = createMockBooking();
-      const details = {
-        surname: 'Smith',
-        givenNames: 'John',
-        dateOfBirth: '1988-05-12',
-        citizenshipCode: CitizenshipCode.USA,
-        purposeCode: PurposeCode.Tourism,
-        documentNumber: '123456',
-        permanentHomeAddress: '123 Main St',
-        hasPermanentResidenceInCzechRepublic: false,
-      };
 
       const submittedSlot = createMockSlot({
         status: GuestRegistrationStatus.Submitted,
+        author: RegistrationAuthor.Coordinator,
+        access,
         details,
       });
       const pendingSlot = createMockSlot({

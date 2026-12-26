@@ -1,11 +1,20 @@
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Types } from 'mongoose';
 import { CoordinatorBookingService } from './coordinator-booking.service';
 import { BookingRepository } from '../repositories/booking.repository';
 import { BookingMapper } from '../mappers/booking.mapper';
 import { BookingAccessService } from './booking-access.service';
-import type { BookingDocument } from '../schemas/booking.schema';
+import { GuestRegistrationStatus } from '../schemas/booking.schema';
+import type {
+  BookingDocument,
+  GuestRegistration,
+} from '../schemas/booking.schema';
+import { CitizenshipCode } from '../schemas/citizenship-code.enum';
+import { PurposeCode } from '../schemas/purpose-code.enum';
+import { RegistrationAuthor } from '../schemas/registration-author.enum';
+import { GuestSlotService } from './guest-slot.service';
+import { GuestRegistrationNotifier } from '../../notifications/guest-registration-notifier';
 
 describe('CoordinatorBookingService.validateToken', () => {
   const bookingId = new Types.ObjectId();
@@ -30,6 +39,8 @@ describe('CoordinatorBookingService.validateToken', () => {
           provide: BookingAccessService,
           useValue: { hashToken: () => 'hash' },
         },
+        { provide: GuestSlotService, useValue: {} },
+        { provide: GuestRegistrationNotifier, useValue: {} },
       ],
     }).compile();
     service = module.get(CoordinatorBookingService);
@@ -53,5 +64,140 @@ describe('CoordinatorBookingService.validateToken', () => {
     await expect(service.validateToken('stale-token')).rejects.toThrow(
       NotFoundException,
     );
+  });
+});
+
+describe('CoordinatorBookingService.writeGuestRegistration', () => {
+  const guestId = new Types.ObjectId();
+  const dto = {
+    surname: 'Smith',
+    givenNames: 'John',
+    dateOfBirth: '1988-05-12',
+    citizenshipCode: CitizenshipCode.USA,
+    purposeCode: PurposeCode.Tourism,
+    documentNumber: '123456',
+    permanentHomeAddress: '123 Main St',
+    hasPermanentResidenceInCzechRepublic: false,
+  };
+  const bookingWith = (slot: Partial<GuestRegistration>): BookingDocument =>
+    ({
+      _id: new Types.ObjectId(),
+      coordinatorAccess: { tokenHash: 'hash' },
+      guestRegistrations: [{ _id: guestId, ...slot }],
+    }) as unknown as BookingDocument;
+  const repository = {
+    findByCoordinatorToken: jest.fn(),
+    updateGuestRegistrationByCoordinator: jest.fn(),
+  };
+  const notifier = { notify: jest.fn() };
+  let service: CoordinatorBookingService;
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    notifier.notify.mockResolvedValue(undefined);
+    const module = await Test.createTestingModule({
+      providers: [
+        CoordinatorBookingService,
+        BookingMapper,
+        GuestSlotService,
+        { provide: BookingRepository, useValue: repository },
+        {
+          provide: BookingAccessService,
+          useValue: { hashToken: () => 'hash' },
+        },
+        { provide: GuestRegistrationNotifier, useValue: notifier },
+      ],
+    }).compile();
+    service = module.get(CoordinatorBookingService);
+  });
+
+  it('rejects writing over guest-written details without the replace flag', async () => {
+    repository.findByCoordinatorToken.mockResolvedValue(
+      bookingWith({
+        status: GuestRegistrationStatus.Submitted,
+        author: RegistrationAuthor.Guest,
+      }),
+    );
+
+    await expect(
+      service.writeGuestRegistration('token', guestId.toString(), dto),
+    ).rejects.toThrow(ConflictException);
+    expect(
+      repository.updateGuestRegistrationByCoordinator,
+    ).not.toHaveBeenCalled();
+  });
+
+  it('treats a submitted registration without an author as guest-written', async () => {
+    repository.findByCoordinatorToken.mockResolvedValue(
+      bookingWith({ status: GuestRegistrationStatus.Submitted }),
+    );
+
+    await expect(
+      service.writeGuestRegistration('token', guestId.toString(), dto),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('replaces guest-written details with the flag and notifies the host', async () => {
+    repository.findByCoordinatorToken.mockResolvedValue(
+      bookingWith({
+        status: GuestRegistrationStatus.Submitted,
+        author: RegistrationAuthor.Guest,
+      }),
+    );
+    const written = bookingWith({
+      status: GuestRegistrationStatus.Submitted,
+      author: RegistrationAuthor.Coordinator,
+      details: { ...dto },
+    });
+    repository.updateGuestRegistrationByCoordinator.mockResolvedValue({
+      booking: written,
+      outcome: 'correction',
+    });
+
+    const result = await service.writeGuestRegistration(
+      'token',
+      guestId.toString(),
+      { ...dto, replaceGuestDetails: true },
+    );
+
+    expect(
+      repository.updateGuestRegistrationByCoordinator,
+    ).toHaveBeenCalledWith(
+      'hash',
+      guestId,
+      expect.objectContaining({ surname: 'Smith' }),
+      expect.any(Date),
+      undefined,
+      true,
+    );
+    expect(result.author).toBe(RegistrationAuthor.Coordinator);
+    expect(notifier.notify).toHaveBeenCalledWith(
+      expect.objectContaining({ writer: 'coordinator', outcome: 'correction' }),
+    );
+  });
+
+  it('is a 409 when the write loses a race while access is still valid', async () => {
+    repository.findByCoordinatorToken.mockResolvedValue(
+      bookingWith({ status: GuestRegistrationStatus.Pending }),
+    );
+    repository.updateGuestRegistrationByCoordinator.mockResolvedValue(null);
+
+    await expect(
+      service.writeGuestRegistration('token', guestId.toString(), dto),
+    ).rejects.toThrow(ConflictException);
+  });
+
+  it('is the uniform 404 when access ends before the write', async () => {
+    repository.findByCoordinatorToken
+      .mockResolvedValueOnce(
+        bookingWith({ status: GuestRegistrationStatus.Pending }),
+      )
+      .mockResolvedValueOnce(null);
+    repository.updateGuestRegistrationByCoordinator.mockResolvedValue(null);
+
+    await expect(
+      service.writeGuestRegistration('token', guestId.toString(), dto),
+    ).rejects.toThrow(NotFoundException);
+    expect(notifier.notify).not.toHaveBeenCalled();
   });
 });

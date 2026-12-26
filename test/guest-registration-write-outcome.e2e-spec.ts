@@ -5,6 +5,7 @@ import { GuestRegistrationService } from '../src/bookings/services/guest-registr
 import { clearTestDatabase, createE2eApp } from './e2e-app';
 import {
   createBookingWithGuestToken,
+  findBooking,
   GUEST_DETAILS,
 } from './guest-registration-fixtures';
 
@@ -30,10 +31,8 @@ describe('Guest registration write outcome (e2e)', () => {
   });
 
   it('reports the first write as a submission and a later write as a correction', async () => {
-    const { guestId, rawGuestToken } = await createBookingWithGuestToken(
-      app,
-      'write-outcome@hostbot.test',
-    );
+    const { bookingId, guestId, rawGuestToken } =
+      await createBookingWithGuestToken(app, 'write-outcome@hostbot.test');
     const service = app.get(GuestRegistrationService);
     const dto = { ...GUEST_DETAILS, guestId };
 
@@ -48,6 +47,11 @@ describe('Guest registration write outcome (e2e)', () => {
       surname: 'Corrected',
     });
     expect(second.outcome).toBe('correction');
-    expect(second.registration.details?.surname).toBe('Corrected');
+    // A guest link never returns guest-written details, so read the store.
+    expect(second.registration.details).toBeUndefined();
+    expect(
+      (await findBooking(app, bookingId)).guestRegistrations[0].details
+        ?.surname,
+    ).toBe('Corrected');
   });
 });

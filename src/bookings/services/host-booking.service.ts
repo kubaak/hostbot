@@ -183,7 +183,7 @@ export class HostBookingService {
     // submission made after the host loaded the page.
     this.guestSlotService.assertExpectedUpdatedAt(slot, dto.expectedUpdatedAt);
 
-    this.guestSlotService.applyGuestDetails(slot, dto, new Date());
+    this.guestSlotService.applyHostGuestDetails(slot, dto, new Date());
 
     await this.repository.save(booking);
 

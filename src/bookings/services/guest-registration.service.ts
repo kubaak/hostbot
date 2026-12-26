@@ -149,6 +149,7 @@ export class GuestRegistrationService {
       booking: result.booking,
       guestId: slot._id,
       outcome: result.outcome,
+      writer: 'guest',
     });
 
     const updatedSlot = this.guestSlotService.findSlot(
@@ -157,7 +158,11 @@ export class GuestRegistrationService {
     );
 
     return {
-      registration: this.mapper.toGuestRegistrationResponse(updatedSlot),
+      // The coordinator may hold this link's token, so the response must not
+      // echo details the link may not show.
+      registration: this.mapper.toGuestRegistrationResponse(updatedSlot, {
+        throughGuestLink: true,
+      }),
       outcome: result.outcome,
     };
   }

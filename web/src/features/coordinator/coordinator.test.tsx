@@ -1,6 +1,13 @@
 import { StrictMode } from 'react';
 import { onlineManager, QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { createBrowserRouter, createMemoryRouter } from 'react-router';
 import { RouterProvider } from 'react-router/dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -1174,5 +1181,236 @@ describe('Coordinator page', () => {
         .filter((query) => query.queryKey[0] === 'coordinator')
         .every((query) => query.state.data === undefined),
     ).toBe(true);
+  });
+});
+
+describe('Coordinator guest details', () => {
+  const details = {
+    surname: 'Novak',
+    givenNames: 'Jan',
+    dateOfBirth: '1990-05-12',
+    citizenshipCode: 'CZE',
+    documentNumber: 'AB123456',
+    permanentHomeAddress: 'Prague',
+  } as const;
+  const registrationPath = (guestId: string) =>
+    `/public/coordinator/guests/${guestId}/registration` as const;
+
+  /** Answers Yes to permanent residence, so purpose and visa stay hidden. */
+  function fill(element: HTMLElement) {
+    const row = within(element);
+    fireEvent.click(row.getByRole('radio', { name: 'Yes' }));
+    const labels: Record<keyof typeof details, string> = {
+      surname: 'Last Name',
+      givenNames: 'First Name',
+      dateOfBirth: 'Date of Birth',
+      citizenshipCode: 'Citizenship',
+      documentNumber: 'Passport or ID Number',
+      permanentHomeAddress: 'Permanent Home Address',
+    };
+    for (const [name, label] of Object.entries(labels)) {
+      fireEvent.change(row.getByLabelText(new RegExp(`^${label}`)), {
+        target: { value: details[name as keyof typeof details] },
+      });
+    }
+  }
+
+  it('fills in a pending registration without a replace flag', async () => {
+    const api = mockApi({
+      'GET /public/coordinator/booking': () => json(booking),
+      [`PUT ${registrationPath(secondGuest)}`]: () =>
+        json({
+          id: secondGuest,
+          status: 'submitted',
+          author: 'coordinator',
+          details: { ...details, hasPermanentResidenceInCzechRepublic: true },
+          updatedAt: '2030-01-01T00:00:00.000Z',
+        }),
+    });
+    const { user } = renderApp(`/coordinator/${bookingId}`);
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
+    const row = within(slot('Guest 2'));
+
+    await user.click(row.getByRole('button', { name: 'Fill in details' }));
+    fill(
+      row
+        .getByRole('button', { name: 'Save registration' })
+        .closest('li') as HTMLElement,
+    );
+    await user.click(row.getByRole('button', { name: 'Save registration' }));
+
+    expect(
+      await row.findByText('Your registration has been saved.'),
+    ).toBeInTheDocument();
+    const put = api.requests.find((request) => request.method === 'PUT');
+    expect(put?.body).toMatchObject({
+      ...details,
+      hasPermanentResidenceInCzechRepublic: true,
+      expectedUpdatedAt: null,
+    });
+    expect(put?.body).not.toHaveProperty('replaceGuestDetails');
+  });
+
+  it('replaces guest-written details from an empty form, never reading them', async () => {
+    const guestWritten: CoordinatorBooking = {
+      ...booking,
+      guestRegistrations: [
+        {
+          id: firstGuest,
+          status: 'submitted',
+          hasActiveLink: true,
+          author: 'guest',
+          updatedAt: '2030-01-01T10:00:00.000Z',
+        },
+        booking.guestRegistrations[1],
+      ],
+    };
+    // No GET of the registration is declared, so reading it would fail.
+    const api = mockApi({
+      'GET /public/coordinator/booking': () => json(guestWritten),
+      [`PUT ${registrationPath(firstGuest)}`]: () =>
+        json({
+          id: firstGuest,
+          status: 'submitted',
+          author: 'coordinator',
+          updatedAt: '2030-01-01T11:00:00.000Z',
+        }),
+    });
+    const { user } = renderApp(`/coordinator/${bookingId}`);
+    await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
+    const row = within(slot('Guest 1'));
+
+    expect(row.getByText('Filled in by the guest')).toBeInTheDocument();
+    expect(
+      row.queryByRole('button', { name: 'View or edit details' }),
+    ).not.toBeInTheDocument();
+
+    await user.click(row.getByRole('button', { name: 'Enter new details' }));
+    await user.click(
+      row.getByRole('button', { name: 'Yes, enter new details' }),
+    );
+
+    expect(row.getByText(/Saving discards the details/)).toBeInTheDocument();
+    expect(row.getByLabelText(/^Last Name/)).toHaveValue('');
+
+    fill(
+      row
+        .getByRole('button', { name: 'Save registration' })
+        .closest('li') as HTMLElement,
+    );
+    await user.click(row.getByRole('button', { name: 'Save registration' }));
+
+    await row.findByText('Your registration has been saved.');
+    expect(
+      api.requests.find((request) => request.method === 'PUT')?.body,
+    ).toMatchObject({
+      replaceGuestDetails: true,
+      expectedUpdatedAt: '2030-01-01T10:00:00.000Z',
+    });
+  });
+
+  it('stays open on a later conflict after a fill save, reloading the latest details', async () => {
+    const saved = {
+      id: secondGuest,
+      status: 'submitted',
+      author: 'coordinator',
+      details: { ...details, hasPermanentResidenceInCzechRepublic: true },
+      updatedAt: '2030-01-01T10:00:00.000Z',
+    } as const;
+    // The host corrected the registration after the coordinator's save.
+    const hostCorrected = {
+      ...saved,
+      details: { ...saved.details, surname: 'Novakova' },
+      updatedAt: '2030-01-01T11:00:00.000Z',
+    } as const;
+    const puts: MockResponse[] = [
+      json(saved),
+      nestError(409, 'Registration was changed'),
+      json({ ...hostCorrected, updatedAt: '2030-01-01T12:00:00.000Z' }),
+    ];
+    const api = mockApi({
+      'GET /public/coordinator/booking': () => json(booking),
+      [`PUT ${registrationPath(secondGuest)}`]: () => puts.shift()!,
+      [`GET ${registrationPath(secondGuest)}`]: () => json(hostCorrected),
+    });
+    const { user } = renderApp(`/coordinator/${bookingId}`);
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
+    const row = within(slot('Guest 2'));
+
+    await user.click(row.getByRole('button', { name: 'Fill in details' }));
+    const save = row.getByRole('button', { name: 'Save registration' });
+    fill(save.closest('li') as HTMLElement);
+    await user.click(save);
+    await row.findByText('Your registration has been saved.');
+
+    fireEvent.change(row.getByLabelText(/^First Name/), {
+      target: { value: 'Jana' },
+    });
+    await user.click(row.getByRole('button', { name: 'Save registration' }));
+    await user.click(
+      await row.findByRole('button', {
+        name: 'Refresh and review latest saved details',
+      }),
+    );
+
+    const latest = await row.findByRole('region', {
+      name: 'Latest saved details (your draft is preserved)',
+    });
+    expect(within(latest).getByText('Novakova')).toBeInTheDocument();
+    expect(row.getByLabelText(/^First Name/)).toHaveValue('Jana');
+    expect(
+      row.queryByText(/These details can.t be shown/),
+    ).not.toBeInTheDocument();
+
+    await user.click(row.getByRole('button', { name: 'Save registration' }));
+    await row.findByText('Your registration has been saved.');
+    const bodies = api.requests
+      .filter((request) => request.method === 'PUT')
+      .map((request) => request.body);
+    expect(bodies[1]).toMatchObject({
+      expectedUpdatedAt: '2030-01-01T10:00:00.000Z',
+    });
+    expect(bodies[2]).toMatchObject({
+      givenNames: 'Jana',
+      expectedUpdatedAt: '2030-01-01T11:00:00.000Z',
+    });
+    for (const body of bodies) {
+      expect(body).not.toHaveProperty('replaceGuestDetails');
+    }
+  });
+
+  it('loads details the coordinator wrote for editing', async () => {
+    const coordinatorWritten: CoordinatorBooking = {
+      ...booking,
+      guestRegistrations: [
+        {
+          id: firstGuest,
+          status: 'submitted',
+          hasActiveLink: false,
+          author: 'coordinator',
+          updatedAt: '2030-01-01T10:00:00.000Z',
+        },
+        booking.guestRegistrations[1],
+      ],
+    };
+    mockApi({
+      'GET /public/coordinator/booking': () => json(coordinatorWritten),
+      [`GET ${registrationPath(firstGuest)}`]: () =>
+        json({
+          id: firstGuest,
+          status: 'submitted',
+          author: 'coordinator',
+          details: { ...details, hasPermanentResidenceInCzechRepublic: true },
+          updatedAt: '2030-01-01T10:00:00.000Z',
+        }),
+    });
+    const { user } = renderApp(`/coordinator/${bookingId}`);
+    await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
+    const row = within(slot('Guest 1'));
+
+    expect(row.getByText('Filled in by you')).toBeInTheDocument();
+    await user.click(row.getByRole('button', { name: 'View or edit details' }));
+
+    expect(await row.findByLabelText(/^Last Name/)).toHaveValue('Novak');
   });
 });
