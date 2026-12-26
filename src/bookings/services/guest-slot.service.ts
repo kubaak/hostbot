@@ -13,6 +13,7 @@ import type {
   NewGuestRegistration,
 } from '../schemas/booking.schema';
 import { GuestDto } from '../dto/guest.dto';
+import { authorAfterHostWrite } from './registration-visibility';
 
 export interface GuestCountUpdate {
   guestCount?: number;
@@ -126,11 +127,25 @@ export class GuestSlotService {
   }
 
   /**
-   * Applies guest details and performs the initial submission transition.
+   * Applies a host's guest details and performs the initial submission
+   * transition.
    *
-   * Later edits preserve the original submittedAt value.
+   * Later edits preserve the original submittedAt value. A host write sets
+   * the author only when it fills a pending registration; a correction keeps
+   * the existing author, so guest-written details stay hidden from the
+   * coordinator.
    */
-  applyGuestDetails(slot: GuestRegistration, dto: GuestDto, now: Date): void {
+  applyHostGuestDetails(
+    slot: GuestRegistration,
+    dto: GuestDto,
+    now: Date,
+  ): void {
+    const author = authorAfterHostWrite(slot);
+
+    if (author !== undefined) {
+      slot.author = author;
+    }
+
     slot.details = this.createGuestDetails(dto);
     slot.updatedAt = now;
 

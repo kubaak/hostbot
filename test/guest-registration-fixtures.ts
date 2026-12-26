@@ -31,6 +31,7 @@ export interface BookingWithGuestToken {
   bookingId: string;
   guestId: string;
   rawGuestToken: string;
+  rawCoordinatorToken: string;
 }
 
 export async function findBooking(
@@ -84,7 +85,8 @@ export async function createBookingWithGuestToken(
       guestCount,
     });
   expect(booking.status).toBe(201);
-  const bookingId = (booking.body as CreateBookingResponseDto).id;
+  const { id: bookingId, coordinatorToken: rawCoordinatorToken } =
+    booking.body as CreateBookingResponseDto;
 
   const guestId = (await findBooking(app, bookingId)).guestRegistrations[
     guestIndex
@@ -95,6 +97,7 @@ export async function createBookingWithGuestToken(
     bookingId,
     guestId,
     rawGuestToken: await issueGuestToken(hostAgent, bookingId, guestId),
+    rawCoordinatorToken,
   };
 }
 
@@ -128,4 +131,22 @@ export async function createGuestSession(
   ).toBe(200);
 
   return guestAgent;
+}
+
+/** Exchanges a coordinator token for a coordinator session on a new agent. */
+export async function createCoordinatorSession(
+  app: INestApplication<Server>,
+  rawCoordinatorToken: string,
+): Promise<TestAgent> {
+  const coordinatorAgent = request.agent(app.getHttpServer());
+
+  expect(
+    (
+      await coordinatorAgent
+        .post('/api/public/sessions/coordinator')
+        .set('Authorization', `Bearer ${rawCoordinatorToken}`)
+    ).status,
+  ).toBe(200);
+
+  return coordinatorAgent;
 }

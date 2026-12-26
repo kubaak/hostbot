@@ -67,7 +67,7 @@ describe('Guest registration notification edge cases (e2e)', () => {
         expect(response.body).toMatchObject({
           id: fixture.guestId,
           status: 'submitted',
-          details: { surname: GUEST_DETAILS.surname },
+          detailsHidden: true,
         });
         await waitForEmails(1);
         expect(unhandledRejections).toEqual([]);

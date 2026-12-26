@@ -31,6 +31,8 @@ import {
   useRevokeGuestLink,
 } from './api';
 import { coordinatorInvitations } from './coordinator-session';
+import { CoordinatorGuestEditor } from './CoordinatorGuestEditor';
+import { editorModeFor, type EditorMode } from './editor-mode';
 
 const text = strings.coordinator;
 
@@ -194,6 +196,14 @@ function GuestSlotRow({
   // One-time token: component state only.
   const [token, setToken] = useState<string | null>(null);
   const [revoked, setRevoked] = useState(false);
+  // Guest details: component state inside the editor, never the cache.
+  const [editor, setEditor] = useState<EditorMode | null>(null);
+  const [editorNotice, setEditorNotice] = useState<string | null>(null);
+  const mode = editorModeFor(slot);
+  const openEditor = (next: EditorMode) => {
+    setEditorNotice(null);
+    setEditor(next);
+  };
 
   // Generate and revoke race if they overlap, so only one may run at a time.
   const busy = generate.isPending || revoke.isPending;
@@ -226,6 +236,11 @@ function GuestSlotRow({
           <p className="text-sm text-stone-600">
             {slot.hasActiveLink ? text.linkActive : text.noLink}
           </p>
+          {slot.status === 'submitted' && (
+            <p className="text-sm text-stone-600">
+              {text.author[slot.author ?? 'guest']}
+            </p>
+          )}
         </div>
         <GuestStatusBadge status={slot.status} />
       </div>
@@ -246,6 +261,7 @@ function GuestSlotRow({
           />
         )}
         {revoked && <Alert variant="success" title={text.revoked} />}
+        {editorNotice && <Alert title={editorNotice} />}
 
         {token && (
           <TokenLinkPanel
@@ -255,6 +271,40 @@ function GuestSlotRow({
             focusOnMount
             onDismiss={() => setToken(null)}
           />
+        )}
+
+        {editor ? (
+          <CoordinatorGuestEditor
+            bookingId={bookingId}
+            slot={slot}
+            mode={editor}
+            onClose={(notice) => {
+              setEditor(null);
+              setEditorNotice(notice ?? null);
+            }}
+          />
+        ) : mode === 'replace' ? (
+          <div>
+            <ConfirmAction
+              label={text.replaceDetails}
+              pendingLabel={text.replaceDetails}
+              message={text.replaceDetailsConfirm}
+              confirmLabel={text.replaceDetailsConfirmAction}
+              pending={false}
+              variant="secondary"
+              onConfirm={() => openEditor('replace')}
+            />
+          </div>
+        ) : (
+          <div>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => openEditor(mode)}
+            >
+              {mode === 'fill' ? text.fillIn : text.edit}
+            </Button>
+          </div>
         )}
 
         <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start">

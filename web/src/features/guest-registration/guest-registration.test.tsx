@@ -45,6 +45,7 @@ const context: PublicGuestRegistration = {
   bookingCheckIn: '2030-01-01',
   bookingCheckOut: '2030-01-03',
   status: 'pending',
+  detailsHidden: false,
 };
 
 afterEach(() => {
@@ -239,22 +240,25 @@ describe('Guest registration', () => {
     ).toBeInTheDocument();
   });
 
-  it('submits the full identity-bound payload, allows correction, and restores on reload', async () => {
+  it('submits the full identity-bound payload, allows correction from memory, and starts empty on reload', async () => {
     let current = context;
     let saves = 0;
     const api = mockApi({
       'GET /public/guest-registration': () => json(current),
-      'PUT /public/guest-registration': (body) => {
+      // No guest link returns guest-written details.
+      'PUT /public/guest-registration': () => {
         saves += 1;
         current = {
           ...context,
           status: 'submitted',
-          details: body as GuestInput,
+          detailsHidden: true,
           updatedAt: `2026-07-15T14:00:0${saves}.000Z`,
         };
         return json({
           id: guestId,
           status: 'submitted',
+          author: 'guest',
+          detailsHidden: true,
           updatedAt: current.updatedAt,
         });
       },
@@ -268,7 +272,11 @@ describe('Guest registration', () => {
       api.requests.find((request) => request.method === 'PUT')?.body,
     ).toEqual({ ...details, guestId, expectedUpdatedAt: null });
     await user.click(screen.getByRole('button', { name: 'Correct details' }));
+    // The draft comes from this tab's memory, so no hidden-details notice.
     expect(screen.getByLabelText('Last Name')).toHaveValue('Smith');
+    expect(
+      screen.queryByText(/this link does not show them/),
+    ).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Last Name'), {
       target: { value: 'Jones' },
     });
@@ -287,7 +295,10 @@ describe('Guest registration', () => {
     await restored.user.click(
       screen.getByRole('button', { name: 'Correct details' }),
     );
-    expect(screen.getByLabelText('Last Name')).toHaveValue('Jones');
+    expect(
+      screen.getByText(/this link does not show them/),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Last Name')).toHaveValue('');
   });
 
   it.each(['network', 500, 429] as const)(
@@ -1353,5 +1364,29 @@ describe('Guest registration', () => {
       await pending;
     });
     expect(guestInvitations.current()).toBeUndefined();
+  });
+});
+
+describe('Guest registration with guest-written details', () => {
+  it('never shows the submitted details, and correcting starts from an empty form', async () => {
+    mockApi({
+      'GET /public/guest-registration': () =>
+        json({
+          ...context,
+          status: 'submitted',
+          detailsHidden: true,
+          updatedAt: '2030-01-01T10:00:00.000Z',
+        }),
+    });
+    const { user } = renderApp(`/guest/${guestId}`);
+
+    await user.click(
+      await screen.findByRole('button', { name: 'Correct details' }),
+    );
+
+    expect(
+      screen.getByText(/this link does not show them/),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Last Name/)).toHaveValue('');
   });
 });

@@ -1,5 +1,6 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { GuestRegistrationStatus } from '../schemas/booking.schema';
+import { RegistrationAuthor } from '../schemas/registration-author.enum';
 
 export class CoordinatorGuestSlotResponseDto {
   @ApiProperty({ example: '507f1f77bcf86cd799439015' })
@@ -17,6 +18,24 @@ export class CoordinatorGuestSlotResponseDto {
     example: true,
   })
   hasActiveLink!: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Who entered the current details; absent while pending. Guest-written ' +
+      'details are never shown to the coordinator, only replaced.',
+    enum: RegistrationAuthor,
+    enumName: 'RegistrationAuthor',
+    example: RegistrationAuthor.Coordinator,
+  })
+  author?: RegistrationAuthor;
+
+  @ApiPropertyOptional({
+    description:
+      'Last save time, for the expectedUpdatedAt precondition of a write',
+    example: '2026-07-15T14:00:00.000Z',
+    format: 'date-time',
+  })
+  updatedAt?: string;
 }
 
 export class CoordinatorSessionResponseDto {

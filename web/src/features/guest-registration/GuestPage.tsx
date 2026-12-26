@@ -189,7 +189,11 @@ function GuestSession({ guestId }: { guestId?: string }) {
         value
           ? {
               ...value,
-              details: saved.details ?? body,
+              // No guest link returns guest-written details, so correcting
+              // starts from the draft kept in this tab's memory only. A
+              // reload starts from an empty form.
+              details: body,
+              detailsHidden: false,
               status: saved.status,
               updatedAt: saved.updatedAt,
             }
@@ -246,6 +250,7 @@ function GuestSession({ guestId }: { guestId?: string }) {
                   <p key={paragraph}>{paragraph}</p>
                 ))}
               </div>
+              {context.detailsHidden && <Alert title={text.detailsHidden} />}
               <GuestForm
                 details={context.details}
                 version={context.updatedAt ?? null}

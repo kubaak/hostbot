@@ -15,6 +15,9 @@ export const en = {
     ],
     saved: 'Your registration has been saved.',
     correct: 'Correct details',
+    /** A submitted registration whose details this link may not show. */
+    detailsHidden:
+      'Your registration is already submitted. To keep your details private, this link does not show them. To change them, fill in the form again: saving replaces your earlier details.',
     save: 'Save registration',
     saving: 'Saving…',
     stay: 'Stay',
@@ -60,7 +63,7 @@ export const en = {
   coordinator: {
     title: 'Booking coordination',
     description:
-      'Send each guest their own registration link. Guests fill in their details themselves, and you never see them.',
+      'Send each guest their own registration link, or fill in the details yourself for a guest who can’t. You never see details a guest entered themselves.',
     stay: 'Stay',
     progress: (submitted: number, total: number) =>
       `${submitted} of ${total} guests submitted`,
@@ -87,6 +90,23 @@ export const en = {
       'This guest has no active link to revoke. It may have been revoked already.',
     issueFailed:
       'A link could not be issued for this guest. The booking may have changed. Review the list and try again.',
+    author: {
+      guest: 'Filled in by the guest',
+      coordinator: 'Filled in by you',
+      host: 'Filled in by the host',
+    },
+    fillIn: 'Fill in details',
+    edit: 'View or edit details',
+    loadingDetails: 'Loading details…',
+    replaceDetails: 'Enter new details',
+    replaceDetailsConfirm:
+      'This guest filled in their own details, which you can’t see. Saving new details discards theirs for good. Continue?',
+    replaceDetailsConfirmAction: 'Yes, enter new details',
+    replacing:
+      'You are entering new details for this guest. Saving discards the details the guest entered.',
+    closeForm: 'Close',
+    detailsUnavailable:
+      'These details can’t be shown. The guest may have filled them in since. Refresh the list and try again.',
     refresh: 'Refresh',
     refreshing: 'Refreshing…',
     refreshFailed: 'The latest progress could not be loaded.',
@@ -340,6 +360,11 @@ export const en = {
       },
       unnamed: 'Not submitted yet',
       submittedAt: 'Submitted',
+      author: {
+        guest: 'Filled in by the guest',
+        coordinator: 'Filled in by the coordinator',
+        host: 'Filled in by you',
+      },
       generate: 'Generate guest link',
       generating: 'Generating…',
       generateConfirm:

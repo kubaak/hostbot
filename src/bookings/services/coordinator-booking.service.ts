@@ -1,13 +1,25 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Types } from 'mongoose';
-import type { BookingDocument } from '../schemas/booking.schema';
+import type {
+  BookingDocument,
+  GuestRegistration,
+} from '../schemas/booking.schema';
 import { BookingRepository } from '../repositories/booking.repository';
 import { BookingMapper } from '../mappers/booking.mapper';
 import { BookingAccessService } from './booking-access.service';
+import { GuestSlotService } from './guest-slot.service';
+import { isGuestWritten } from './registration-visibility';
+import { GuestRegistrationNotifier } from '../../notifications/guest-registration-notifier';
 import {
   CoordinatorBookingResponseDto,
   RegenerateGuestTokenResponseDto,
 } from '../dto/coordinator.dto';
+import { CoordinatorGuestSubmissionDto } from '../dto/guest.dto';
+import { GuestRegistrationResponseDto } from '../dto/guest-response.dto';
 
 interface CoordinatorAccessContext {
   tokenHash: string;
@@ -17,8 +29,9 @@ interface CoordinatorAccessContext {
 /**
  * Application service for public coordinator operations.
  *
- * Coordinator access is scoped to one booking and must not expose guest
- * personal information.
+ * Coordinator access is scoped to one booking. The coordinator may read and
+ * write guest details unless they are guest-written, which can only be
+ * replaced unseen (ADR 0001).
  */
 @Injectable()
 export class CoordinatorBookingService {
@@ -26,6 +39,8 @@ export class CoordinatorBookingService {
     private readonly repository: BookingRepository,
     private readonly mapper: BookingMapper,
     private readonly accessService: BookingAccessService,
+    private readonly guestSlotService: GuestSlotService,
+    private readonly notifier: GuestRegistrationNotifier,
   ) {}
 
   /**
@@ -130,6 +145,136 @@ export class CoordinatorBookingService {
     return {
       revoked: true,
     };
+  }
+
+  /**
+   * Returns one guest registration with its details, when the coordinator
+   * may see them: pending, or written by the coordinator or the host. A
+   * guest-written registration gets the uniform 404; the coordinator can
+   * only replace it, which needs no read.
+   */
+  async getGuestRegistration(
+    coordinatorToken: string,
+    guestId: string,
+  ): Promise<GuestRegistrationResponseDto> {
+    const guestObjectId = this.toObjectId(guestId);
+
+    const booking = await this.repository.findGuestRegistrationForCoordinator(
+      this.accessService.hashToken(coordinatorToken),
+      guestObjectId,
+      new Date(),
+    );
+
+    const slot = booking?.guestRegistrations[0];
+
+    if (!slot?._id.equals(guestObjectId)) {
+      throw this.registrationNotFound();
+    }
+
+    return this.mapper.toGuestRegistrationResponse(slot);
+  }
+
+  /**
+   * A coordinator's submission or correction of one guest registration,
+   * or, with `replaceGuestDetails`, a replacement of guest-written details.
+   *
+   * The repository repeats all coordinator authorization conditions during
+   * the atomic write. Writing over guest-written details without the replace
+   * flag, a stale `expectedUpdatedAt`, or a lost race is a 409; lost access
+   * is the uniform 404.
+   */
+  async writeGuestRegistration(
+    coordinatorToken: string,
+    guestId: string,
+    dto: CoordinatorGuestSubmissionDto,
+  ): Promise<GuestRegistrationResponseDto> {
+    const guestObjectId = this.toObjectId(guestId);
+
+    const { booking, tokenHash } = await this.findCoordinatorAccessContext(
+      coordinatorToken,
+      new Date(),
+    );
+
+    const slot = this.findSlotOrNotFound(booking, guestObjectId);
+    const replaceGuestDetails = dto.replaceGuestDetails === true;
+
+    if (isGuestWritten(slot) && !replaceGuestDetails) {
+      throw new ConflictException(
+        'This registration was filled in by the guest. Its details can only be replaced.',
+      );
+    }
+
+    const expectedUpdatedAt = this.guestSlotService.assertExpectedUpdatedAt(
+      slot,
+      dto.expectedUpdatedAt,
+    );
+
+    const details = this.guestSlotService.createGuestDetails(dto);
+
+    const result = await this.repository.updateGuestRegistrationByCoordinator(
+      tokenHash,
+      guestObjectId,
+      details,
+      new Date(),
+      expectedUpdatedAt,
+      replaceGuestDetails,
+    );
+
+    if (!result) {
+      throw await this.explainFailedWrite(coordinatorToken, guestObjectId);
+    }
+
+    // Best-effort and not awaited, like the guest's own writes.
+    void this.notifier.notify({
+      booking: result.booking,
+      guestId: guestObjectId,
+      outcome: result.outcome,
+      writer: 'coordinator',
+    });
+
+    return this.mapper.toGuestRegistrationResponse(
+      this.findSlotOrNotFound(result.booking, guestObjectId),
+    );
+  }
+
+  /**
+   * The atomic write found nothing to update. If the coordinator still has
+   * access to the registration, it changed concurrently: a retryable 409.
+   * Otherwise access ended, which stays a uniform 404.
+   */
+  private async explainFailedWrite(
+    coordinatorToken: string,
+    guestId: Types.ObjectId,
+  ): Promise<Error> {
+    try {
+      const { booking } = await this.findCoordinatorAccessContext(
+        coordinatorToken,
+        new Date(),
+      );
+
+      if (booking.guestRegistrations.some((slot) => slot._id.equals(guestId))) {
+        return this.guestSlotService.registrationConflict();
+      }
+    } catch (error) {
+      if (!(error instanceof NotFoundException)) throw error;
+    }
+
+    return this.registrationNotFound();
+  }
+
+  private findSlotOrNotFound(
+    booking: BookingDocument,
+    guestId: Types.ObjectId,
+  ): GuestRegistration {
+    const slot = booking.guestRegistrations.find((registration) =>
+      registration._id.equals(guestId),
+    );
+
+    if (!slot) {
+      throw this.registrationNotFound();
+    }
+
+    return slot;
   }
 
   private async findCoordinatorAccessContext(

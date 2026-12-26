@@ -487,6 +487,15 @@
       },
       "CoordinatorGuestSlotResponseDto": {
         "properties": {
+          "author": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RegistrationAuthor"
+              }
+            ],
+            "description": "Who entered the current details; absent while pending. Guest-written details are never shown to the coordinator, only replaced.",
+            "example": "coordinator"
+          },
           "hasActiveLink": {
             "description": "Whether this guest slot has an active access link",
             "example": true,
@@ -503,12 +512,101 @@
               }
             ],
             "example": "pending"
+          },
+          "updatedAt": {
+            "description": "Last save time, for the expectedUpdatedAt precondition of a write",
+            "example": "2026-07-15T14:00:00.000Z",
+            "format": "date-time",
+            "type": "string"
           }
         },
         "required": [
           "id",
           "status",
           "hasActiveLink"
+        ],
+        "type": "object"
+      },
+      "CoordinatorGuestSubmissionDto": {
+        "properties": {
+          "citizenshipCode": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CitizenshipCode"
+              }
+            ],
+            "description": "Citizenship country code (ISO 3166-1 alpha-3)",
+            "example": "USA"
+          },
+          "dateOfBirth": {
+            "description": "Date of birth in YYYY-MM-DD format",
+            "example": "1988-05-12",
+            "type": "string"
+          },
+          "documentNumber": {
+            "description": "Passport or ID document number",
+            "example": "123456789",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "expectedUpdatedAt": {
+            "description": "Precondition: the registration updatedAt the draft was based on, or null if it was never saved. A mismatch is rejected with 409. Omit to skip the check.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "givenNames": {
+            "description": "Guest given names",
+            "example": "John Michael",
+            "maxLength": 150,
+            "type": "string"
+          },
+          "hasPermanentResidenceInCzechRepublic": {
+            "description": "Has permanent residence in Czech Republic",
+            "example": false,
+            "type": "boolean"
+          },
+          "permanentHomeAddress": {
+            "description": "Permanent home address",
+            "example": "123 Main Street, Boston, USA",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "purposeCode": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PurposeCode"
+              }
+            ],
+            "description": "Purpose of stay code. Required without Czech permanent residence; ignored and cleared with it.",
+            "example": "10"
+          },
+          "replaceGuestDetails": {
+            "description": "Required to write over guest-written details, which the coordinator never sees: the guest’s details are discarded. Without it such a write is rejected with 409.",
+            "example": false,
+            "type": "boolean"
+          },
+          "surname": {
+            "description": "Guest surname",
+            "example": "Smith",
+            "maxLength": 100,
+            "type": "string"
+          },
+          "visaNumber": {
+            "description": "Visa number if applicable. Ignored and cleared with Czech permanent residence.",
+            "example": null,
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "required": [
+          "surname",
+          "givenNames",
+          "dateOfBirth",
+          "citizenshipCode",
+          "documentNumber",
+          "permanentHomeAddress",
+          "hasPermanentResidenceInCzechRepublic"
         ],
         "type": "object"
       },
@@ -791,8 +889,22 @@
       },
       "GuestRegistrationResponseDto": {
         "properties": {
+          "author": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RegistrationAuthor"
+              }
+            ],
+            "description": "Who entered the current details; absent while pending",
+            "example": "guest"
+          },
           "details": {
             "$ref": "#/components/schemas/GuestDetailsResponseDto"
+          },
+          "detailsHidden": {
+            "description": "Only on guest writes: true when the details are guest-written, which no guest link shows, so they are left out of the response",
+            "example": false,
+            "type": "boolean"
           },
           "id": {
             "example": "507f1f77bcf86cd799439015",
@@ -892,6 +1004,11 @@
           "details": {
             "$ref": "#/components/schemas/GuestDetailsResponseDto"
           },
+          "detailsHidden": {
+            "description": "True when the registration is submitted but its details are guest-written, which no guest link shows. A save replaces them.",
+            "example": false,
+            "type": "boolean"
+          },
           "guestId": {
             "example": "507f1f77bcf86cd799439015",
             "type": "string"
@@ -920,7 +1037,8 @@
           "accommodationName",
           "bookingCheckIn",
           "bookingCheckOut",
-          "status"
+          "status",
+          "detailsHidden"
         ],
         "type": "object"
       },
@@ -1054,6 +1172,15 @@
           "guestToken"
         ],
         "type": "object"
+      },
+      "RegistrationAuthor": {
+        "description": "Who entered the current details; absent while pending",
+        "enum": [
+          "guest",
+          "coordinator",
+          "host"
+        ],
+        "type": "string"
       },
       "RevokeAccessResponseDto": {
         "properties": {
@@ -2089,6 +2216,82 @@
             "description": "Too many requests"
           }
         },
+        "tags": [
+          "PublicBookings"
+        ]
+      }
+    },
+    "/api/public/coordinator/guests/{guestId}/registration": {
+      "get": {
+        "operationId": "PublicBookingsController_getCoordinatorGuestRegistration",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guestId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestRegistrationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "summary": "Only for registrations the coordinator may see: pending, or written by\nthe coordinator or the host. A guest-written one is a 404.",
+        "tags": [
+          "PublicBookings"
+        ]
+      },
+      "put": {
+        "operationId": "PublicBookingsController_updateCoordinatorGuestRegistration",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guestId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CoordinatorGuestSubmissionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestRegistrationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "summary": "Writing over guest-written details needs `replaceGuestDetails`, and\ndiscards them unseen.",
         "tags": [
           "PublicBookings"
         ]

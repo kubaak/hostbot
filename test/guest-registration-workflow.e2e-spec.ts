@@ -591,9 +591,13 @@ describe('Hostbot guest registration workflow (e2e)', () => {
 
     expect(updateBody.status).toBe(GuestRegistrationStatus.Submitted);
 
-    expect(updateBody.details).toMatchObject(STORED_GUEST_DETAILS);
+    // No guest link echoes guest-written details: the coordinator may hold
+    // the token (ADR 0001).
+    expect(updateBody.details).toBeUndefined();
 
-    expect(updateBody.details).not.toHaveProperty('purposeCode');
+    expect(updateBody.detailsHidden).toBe(true);
+
+    expect(updateBody.author).toBe('guest');
 
     assert(updateBody.submittedAt);
     expect(Number.isNaN(Date.parse(updateBody.submittedAt))).toBe(false);
@@ -616,6 +620,8 @@ describe('Hostbot guest registration workflow (e2e)', () => {
     expect(finalSlot.details).toMatchObject(STORED_GUEST_DETAILS);
 
     expect(finalSlot.details).not.toHaveProperty('purposeCode');
+
+    expect(finalSlot.author).toBe('guest');
 
     expect(finalSlot.submittedAt).toBeInstanceOf(Date);
 
@@ -644,9 +650,9 @@ describe('Hostbot guest registration workflow (e2e)', () => {
 
     expect(finalReadBody.status).toBe(GuestRegistrationStatus.Submitted);
 
-    expect(finalReadBody.details).toMatchObject(STORED_GUEST_DETAILS);
+    expect(finalReadBody.details).toBeUndefined();
 
-    expect(finalReadBody.details).not.toHaveProperty('purposeCode');
+    expect(finalReadBody.detailsHidden).toBe(true);
 
     // 11. Host lists bookings: summary only, no credentials or guest data
 
