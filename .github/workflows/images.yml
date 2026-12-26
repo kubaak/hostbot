@@ -157,3 +157,27 @@ jobs:
         env:
           IMAGE_TAG: sha-${{ github.sha }}
         run: echo "Published web image tag \`$IMAGE_TAG\`. Deploy it with platform-infra's Deploy Hostbot workflow." >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Request production deployment
+    needs: [api, web]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request Hostbot deployment
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.PLATFORM_INFRA_TOKEN }}
+          IMAGE_TAG: sha-${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo '::error::Set the PLATFORM_INFRA_TOKEN repository secret with Actions: Read and write access to kubaak/platform-infra.'
+            exit 1
+          fi
+          gh workflow run deploy-hostbot.yml \
+            --repo kubaak/platform-infra \
+            --ref main \
+            -f api_image_tag="$IMAGE_TAG" \
+            -f web_image_tag="$IMAGE_TAG"
+          echo "Requested deployment of API and web tag \`$IMAGE_TAG\`. Check [Deploy Hostbot](https://github.com/kubaak/platform-infra/actions/workflows/deploy-hostbot.yml) for approval and rollout results." >> "$GITHUB_STEP_SUMMARY"
