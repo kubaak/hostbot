@@ -5,8 +5,20 @@ import { PurposeCode } from '../schemas/purpose-code.enum';
 import { RegistrationAuthor } from '../schemas/registration-author.enum';
 
 export class GuestSessionResponseDto {
-  @ApiProperty({ example: '507f1f77bcf86cd799439015' })
-  guestId!: string;
+  @ApiProperty({
+    description: 'The booking this guest link belongs to',
+    example: '507f1f77bcf86cd799439011',
+  })
+  bookingId!: string;
+}
+
+/**
+ * Whether a guest can be added through the guest link now: `available`
+ * while a registration is pending, `full` with none pending.
+ */
+export enum NewGuestAvailability {
+  Available = 'available',
+  Full = 'full',
 }
 
 export class GuestDetailsResponseDto {
@@ -46,50 +58,6 @@ export class GuestDetailsResponseDto {
   hasPermanentResidenceInCzechRepublic!: boolean;
 }
 
-export class PublicGuestRegistrationResponseDto {
-  @ApiProperty({ example: '507f1f77bcf86cd799439015' })
-  guestId!: string;
-
-  @ApiProperty({ example: 'Apartment Plzeň' })
-  accommodationName!: string;
-
-  @ApiProperty({ example: '2026-08-10', format: 'date' })
-  bookingCheckIn!: string;
-
-  @ApiProperty({ example: '2026-08-14', format: 'date' })
-  bookingCheckOut!: string;
-
-  @ApiProperty({
-    enum: GuestRegistrationStatus,
-    enumName: 'GuestRegistrationStatus',
-    example: GuestRegistrationStatus.Pending,
-  })
-  status!: GuestRegistrationStatus;
-
-  @ApiPropertyOptional({ type: GuestDetailsResponseDto })
-  details?: GuestDetailsResponseDto;
-
-  @ApiProperty({
-    description:
-      'True when the registration is submitted but its details are ' +
-      'guest-written, which no guest link shows. A save replaces them.',
-    example: false,
-  })
-  detailsHidden!: boolean;
-
-  @ApiPropertyOptional({
-    example: '2026-07-15T10:30:00.000Z',
-    format: 'date-time',
-  })
-  submittedAt?: string;
-
-  @ApiPropertyOptional({
-    example: '2026-07-15T14:00:00.000Z',
-    format: 'date-time',
-  })
-  updatedAt?: string;
-}
-
 export class GuestRegistrationResponseDto {
   @ApiProperty({ example: '507f1f77bcf86cd799439015' })
   id!: string;
@@ -113,14 +81,6 @@ export class GuestRegistrationResponseDto {
   author?: RegistrationAuthor;
 
   @ApiPropertyOptional({
-    description:
-      'Only on guest writes: true when the details are guest-written, which ' +
-      'no guest link shows, so they are left out of the response',
-    example: false,
-  })
-  detailsHidden?: boolean;
-
-  @ApiPropertyOptional({
     example: '2026-07-15T10:30:00.000Z',
     format: 'date-time',
   })
@@ -131,4 +91,42 @@ export class GuestRegistrationResponseDto {
     format: 'date-time',
   })
   updatedAt?: string;
+}
+
+/** What the guest link shows: the booking basics, never any registration. */
+export class GuestBookingContextResponseDto {
+  @ApiProperty({
+    description:
+      'Lets the client check that the guest link cookie still belongs to the booking it shows',
+    example: '507f1f77bcf86cd799439011',
+  })
+  bookingId!: string;
+
+  @ApiProperty({ example: 'Apartment Plzeň' })
+  accommodationName!: string;
+
+  @ApiProperty({ example: '2026-08-10', format: 'date' })
+  checkIn!: string;
+
+  @ApiProperty({ example: '2026-08-14', format: 'date' })
+  checkOut!: string;
+
+  @ApiProperty({
+    enum: NewGuestAvailability,
+    enumName: 'NewGuestAvailability',
+    example: NewGuestAvailability.Available,
+  })
+  newGuests!: NewGuestAvailability;
+}
+
+/**
+ * A guest's submission went through. It carries no registration: the
+ * guest can't read back or correct what they submitted.
+ */
+export class GuestSubmissionResponseDto {
+  @ApiProperty({
+    description: 'The booking the registration was submitted to',
+    example: '507f1f77bcf86cd799439011',
+  })
+  bookingId!: string;
 }

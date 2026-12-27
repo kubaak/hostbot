@@ -29,14 +29,18 @@ const booking: CoordinatorBooking = {
   checkOut: '2030-01-03',
   guestCount: 2,
   submittedGuestCount: 1,
+  hasActiveGuestLink: false,
   guestRegistrations: [
-    { id: firstGuest, status: 'submitted', hasActiveLink: true },
-    { id: secondGuest, status: 'pending', hasActiveLink: false },
+    { id: firstGuest, status: 'submitted' },
+    { id: secondGuest, status: 'pending' },
   ],
 };
 
-const slotPath = (guestId: string, action: 'token' | 'access') =>
-  `/public/coordinator/guests/${guestId}/${action}` as const;
+const linked: CoordinatorBooking = { ...booking, hasActiveGuestLink: true };
+
+const guestLinkPath = '/public/coordinator/guest-link';
+const releasePath = (guestId: string) =>
+  `/public/coordinator/guests/${guestId}/registration` as const;
 
 afterEach(() => {
   coordinatorInvitations.clear();
@@ -44,6 +48,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
+
+function panel() {
+  return screen
+    .getByRole('heading', { level: 2, name: 'Guest link' })
+    .closest('section') as HTMLElement;
+}
 
 function slot(name: string) {
   return screen
@@ -256,28 +266,28 @@ describe('Coordinator page', () => {
     async (action) => {
       let finish!: (response: MockResponse) => void;
       const api = mockApi({
-        'GET /public/coordinator/booking': () => json(booking),
-        [`${action === 'revoke' ? 'DELETE' : 'POST'} ${slotPath(action === 'generate' ? secondGuest : firstGuest, action === 'revoke' ? 'access' : 'token')}`]:
-          () =>
-            new Promise<MockResponse>((resolve) => {
-              finish = resolve;
-            }),
+        'GET /public/coordinator/booking': () =>
+          json(action === 'generate' ? booking : linked),
+        [`${action === 'revoke' ? 'DELETE' : 'POST'} ${guestLinkPath}`]: () =>
+          new Promise<MockResponse>((resolve) => {
+            finish = resolve;
+          }),
         'DELETE /public/sessions/coordinator': () => ({ status: 204 }),
       });
       const { user } = renderApp(`/coordinator/${bookingId}`);
       await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
-      const row = within(slot(action === 'generate' ? 'Guest 2' : 'Guest 1'));
+      const link = within(panel());
       const label =
         action === 'generate'
           ? 'Generate guest link'
           : action === 'replace'
-            ? 'Create replacement link'
+            ? 'Create new guest link'
             : 'Revoke guest link';
-      await user.click(row.getByRole('button', { name: label }));
+      await user.click(link.getByRole('button', { name: label }));
       if (action !== 'generate') {
         await user.click(
-          row.getByRole('button', {
-            name: action === 'replace' ? 'Yes, replace' : 'Yes, revoke',
+          link.getByRole('button', {
+            name: action === 'replace' ? 'Yes, create' : 'Yes, revoke',
           }),
         );
       }
@@ -302,7 +312,7 @@ describe('Coordinator page', () => {
           json(
             action === 'revoke'
               ? { revoked: true }
-              : { guestToken: 'late-link' },
+              : { guestLinkToken: 'late-link' },
           ),
         );
         await Promise.resolve();
@@ -321,39 +331,78 @@ describe('Coordinator page', () => {
     },
   );
 
-  it('shows anonymous slots with their link state', async () => {
+  it('shows the guest link state and the slots', async () => {
     mockApi({ 'GET /public/coordinator/booking': () => json(booking) });
     renderApp(`/coordinator/${bookingId}`);
 
-    const first = await screen.findByRole('heading', {
-      level: 3,
-      name: 'Guest 1',
-    });
-    expect(first).toBeInTheDocument();
+    await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
+    const link = within(panel());
+    expect(
+      link.getByText('There is no active guest link.'),
+    ).toBeInTheDocument();
+    expect(
+      link.getByRole('button', { name: 'Generate guest link' }),
+    ).toBeInTheDocument();
+    expect(
+      link.queryByRole('button', { name: 'Revoke guest link' }),
+    ).not.toBeInTheDocument();
+
     expect(within(slot('Guest 1')).getByText('Submitted')).toBeInTheDocument();
     expect(
-      within(slot('Guest 1')).getByText('Link active'),
-    ).toBeInTheDocument();
-    expect(
       within(slot('Guest 1')).getByRole('button', {
-        name: 'Create replacement link',
+        name: 'Clear registration',
       }),
     ).toBeInTheDocument();
-    expect(
-      within(slot('Guest 1')).getByRole('button', {
-        name: 'Revoke guest link',
-      }),
-    ).toBeInTheDocument();
-
     expect(within(slot('Guest 2')).getByText('Pending')).toBeInTheDocument();
     expect(
-      within(slot('Guest 2')).getByText('No active link'),
-    ).toBeInTheDocument();
-    expect(
       within(slot('Guest 2')).queryByRole('button', {
-        name: 'Revoke guest link',
+        name: 'Clear registration',
       }),
     ).not.toBeInTheDocument();
+  });
+
+  it('offers replace and revoke while the guest link is active', async () => {
+    mockApi({ 'GET /public/coordinator/booking': () => json(linked) });
+    renderApp(`/coordinator/${bookingId}`);
+
+    await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
+    const link = within(panel());
+    expect(link.getByText('The guest link is active.')).toBeInTheDocument();
+    expect(
+      link.getByRole('button', { name: 'Create new guest link' }),
+    ).toBeInTheDocument();
+    expect(
+      link.getByRole('button', { name: 'Revoke guest link' }),
+    ).toBeInTheDocument();
+    expect(
+      link.queryByRole('button', { name: 'Generate guest link' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows the names of registered guests and marks the rest unnamed', async () => {
+    const named: CoordinatorBooking = {
+      ...booking,
+      guestRegistrations: [
+        {
+          ...booking.guestRegistrations[0],
+          author: 'guest',
+          surname: 'Novak',
+          givenNames: 'Jan',
+        },
+        booking.guestRegistrations[1],
+      ],
+    };
+    mockApi({ 'GET /public/coordinator/booking': () => json(named) });
+    renderApp(`/coordinator/${bookingId}`);
+
+    await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
+    expect(within(slot('Guest 1')).getByText('Jan Novak')).toBeInTheDocument();
+    expect(
+      within(slot('Guest 1')).getByText('Filled in by the guest'),
+    ).toBeInTheDocument();
+    expect(
+      within(slot('Guest 2')).getByText('Not registered yet'),
+    ).toBeInTheDocument();
   });
 
   it('requires an invitation on the bare route and never reads an existing cookie', async () => {
@@ -395,39 +444,28 @@ describe('Coordinator page', () => {
     expect(coordinatorInvitations.current()?.token ?? null).toBeNull();
   });
 
-  it('issues a guest link, shows it once and refreshes the slot', async () => {
+  it('issues the guest link, shows it once and refreshes the booking', async () => {
     let current = booking;
     const api = mockApi({
       'GET /public/coordinator/booking': () => json(current),
-      [`POST ${slotPath(secondGuest, 'token')}`]: () => {
-        current = {
-          ...booking,
-          guestRegistrations: booking.guestRegistrations.map((value) =>
-            value.id === secondGuest
-              ? { ...value, hasActiveLink: true }
-              : value,
-          ),
-        };
-        return json({ guestToken: 'fresh-guest-token' });
+      [`POST ${guestLinkPath}`]: () => {
+        current = linked;
+        return json({ guestLinkToken: 'fresh-guest-token' });
       },
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
     await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
-      within(slot('Guest 2')).getByRole('button', {
-        name: 'Generate guest link',
-      }),
+      within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
 
     expect(
-      await within(slot('Guest 2')).findByRole('textbox', {
-        name: 'Guest link',
-      }),
+      await within(panel()).findByRole('textbox', { name: 'Guest link' }),
     ).toHaveValue(`${window.location.origin}/guest#token=fresh-guest-token`);
     await waitFor(() =>
       expect(
-        within(slot('Guest 2')).getByText('Link active'),
+        within(panel()).getByText('The guest link is active.'),
       ).toBeInTheDocument(),
     );
     expect(
@@ -435,55 +473,78 @@ describe('Coordinator page', () => {
     ).toHaveLength(1);
   });
 
-  it('confirms before replacing an active link', async () => {
+  it('confirms before replacing an active guest link', async () => {
     const api = mockApi({
-      'GET /public/coordinator/booking': () => json(booking),
-      [`POST ${slotPath(firstGuest, 'token')}`]: () =>
-        json({ guestToken: 'replacement' }),
+      'GET /public/coordinator/booking': () => json(linked),
+      [`POST ${guestLinkPath}`]: () => json({ guestLinkToken: 'replacement' }),
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
     await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
     await user.click(
-      within(slot('Guest 1')).getByRole('button', {
-        name: 'Create replacement link',
-      }),
+      within(panel()).getByRole('button', { name: 'Create new guest link' }),
     );
     expect(
       api.requests.filter((request) => request.method === 'POST'),
     ).toHaveLength(0);
     await user.click(
-      within(slot('Guest 1')).getByRole('button', { name: 'Yes, replace' }),
+      within(panel()).getByRole('button', { name: 'Yes, create' }),
     );
 
     expect(
-      await within(slot('Guest 1')).findByRole('textbox', {
-        name: 'Guest link',
-      }),
+      await within(panel()).findByRole('textbox', { name: 'Guest link' }),
     ).toHaveValue(`${window.location.origin}/guest#token=replacement`);
+  });
+
+  it('revokes the guest link after confirming', async () => {
+    let current = linked;
+    const api = mockApi({
+      'GET /public/coordinator/booking': () => json(current),
+      [`DELETE ${guestLinkPath}`]: () => {
+        current = booking;
+        return json({ revoked: true });
+      },
+    });
+    const { user } = renderApp(`/coordinator/${bookingId}`);
+
+    await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
+    await user.click(
+      within(panel()).getByRole('button', { name: 'Revoke guest link' }),
+    );
+    await user.click(
+      within(panel()).getByRole('button', { name: 'Yes, revoke' }),
+    );
+
+    expect(
+      await within(panel()).findByText('Guest link revoked.'),
+    ).toBeInTheDocument();
+    expect(
+      within(panel()).getByText('There is no active guest link.'),
+    ).toBeInTheDocument();
+    expect(
+      api.requests.filter((request) => request.method === 'DELETE'),
+    ).toHaveLength(1);
   });
 
   it('keeps the page when a revoke 404s but the booking is still readable', async () => {
     mockApi({
-      'GET /public/coordinator/booking': () => json(booking),
-      [`DELETE ${slotPath(firstGuest, 'access')}`]: () =>
+      'GET /public/coordinator/booking': () => json(linked),
+      [`DELETE ${guestLinkPath}`]: () =>
         nestError(404, 'Registration not found'),
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
     await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
     await user.click(
-      within(slot('Guest 1')).getByRole('button', {
-        name: 'Revoke guest link',
-      }),
+      within(panel()).getByRole('button', { name: 'Revoke guest link' }),
     );
     await user.click(
-      within(slot('Guest 1')).getByRole('button', { name: 'Yes, revoke' }),
+      within(panel()).getByRole('button', { name: 'Yes, revoke' }),
     );
 
     expect(
-      await within(slot('Guest 1')).findByText(
-        /This guest has no active link to revoke/,
+      await within(panel()).findByText(
+        /There is no active guest link to revoke/,
       ),
     ).toBeInTheDocument();
     expect(
@@ -496,7 +557,7 @@ describe('Coordinator page', () => {
     mockApi({
       'GET /public/coordinator/booking': () =>
         accessValid ? json(booking) : nestError(404, 'Registration not found'),
-      [`POST ${slotPath(secondGuest, 'token')}`]: () => {
+      [`POST ${guestLinkPath}`]: () => {
         accessValid = false;
         return nestError(404, 'Registration not found');
       },
@@ -505,9 +566,7 @@ describe('Coordinator page', () => {
 
     await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
-      within(slot('Guest 2')).getByRole('button', {
-        name: 'Generate guest link',
-      }),
+      within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
 
     expect(
@@ -516,7 +575,7 @@ describe('Coordinator page', () => {
     expect(screen.queryByText('River Loft')).not.toBeInTheDocument();
   });
 
-  it('does not blame the slot when a write 404s and the booking re-read fails for another reason', async () => {
+  it('does not blame the link when a write 404s and the booking re-read fails for another reason', async () => {
     let reads = 0;
     mockApi({
       'GET /public/coordinator/booking': () => {
@@ -525,53 +584,47 @@ describe('Coordinator page', () => {
           ? json(booking)
           : nestError(429, 'ThrottlerException: Too Many Requests');
       },
-      [`POST ${slotPath(secondGuest, 'token')}`]: () =>
-        nestError(404, 'Registration not found'),
+      [`POST ${guestLinkPath}`]: () => nestError(404, 'Registration not found'),
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
     await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
-      within(slot('Guest 2')).getByRole('button', {
-        name: 'Generate guest link',
-      }),
+      within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
 
-    // Shown once, by the page banner, not again in the row.
+    // Shown once, by the page banner, not again in the panel.
     expect(
       await screen.findByText('The latest progress could not be loaded.'),
     ).toBeInTheDocument();
     expect(screen.getAllByText(/Too many attempts/)).toHaveLength(1);
     expect(
-      within(slot('Guest 2')).queryByText(/Too many attempts/),
+      within(panel()).queryByText(/Too many attempts/),
     ).not.toBeInTheDocument();
     expect(
-      within(slot('Guest 2')).queryByText(/A link could not be issued/),
+      within(panel()).queryByText(/could not be issued/),
     ).not.toBeInTheDocument();
     expect(reads).toBe(2);
   });
 
-  it('keeps the slot message when a generate 404s and the re-read confirms access', async () => {
+  it('keeps the link message when a generate 404s and the re-read confirms access', async () => {
     let reads = 0;
     mockApi({
       'GET /public/coordinator/booking': () => {
         reads += 1;
         return json(booking);
       },
-      [`POST ${slotPath(secondGuest, 'token')}`]: () =>
-        nestError(404, 'Registration not found'),
+      [`POST ${guestLinkPath}`]: () => nestError(404, 'Registration not found'),
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
     await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
-      within(slot('Guest 2')).getByRole('button', {
-        name: 'Generate guest link',
-      }),
+      within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
 
     expect(
-      await within(slot('Guest 2')).findByText(/A link could not be issued/),
+      await within(panel()).findByText(/The guest link could not be issued/),
     ).toBeInTheDocument();
     expect(reads).toBe(2);
     expect(
@@ -579,28 +632,26 @@ describe('Coordinator page', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('does not blame the slot when a revoke 404s and the re-read is rate limited', async () => {
+  it('does not blame the link when a revoke 404s and the re-read is rate limited', async () => {
     let reads = 0;
     mockApi({
       'GET /public/coordinator/booking': () => {
         reads += 1;
         return reads === 1
-          ? json(booking)
+          ? json(linked)
           : nestError(429, 'ThrottlerException: Too Many Requests');
       },
-      [`DELETE ${slotPath(firstGuest, 'access')}`]: () =>
+      [`DELETE ${guestLinkPath}`]: () =>
         nestError(404, 'Registration not found'),
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
     await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
     await user.click(
-      within(slot('Guest 1')).getByRole('button', {
-        name: 'Revoke guest link',
-      }),
+      within(panel()).getByRole('button', { name: 'Revoke guest link' }),
     );
     await user.click(
-      within(slot('Guest 1')).getByRole('button', { name: 'Yes, revoke' }),
+      within(panel()).getByRole('button', { name: 'Yes, revoke' }),
     );
 
     expect(
@@ -608,9 +659,7 @@ describe('Coordinator page', () => {
     ).toBeInTheDocument();
     expect(screen.getAllByText(/Too many attempts/)).toHaveLength(1);
     expect(
-      within(slot('Guest 1')).queryByText(
-        /This guest has no active link to revoke/,
-      ),
+      within(panel()).queryByText(/There is no active guest link to revoke/),
     ).not.toBeInTheDocument();
     expect(reads).toBe(2);
   });
@@ -626,35 +675,30 @@ describe('Coordinator page', () => {
           finishRead = () => resolve(json(booking));
         });
       },
-      [`POST ${slotPath(secondGuest, 'token')}`]: () =>
-        nestError(404, 'Registration not found'),
+      [`POST ${guestLinkPath}`]: () => nestError(404, 'Registration not found'),
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
     await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
-      within(slot('Guest 2')).getByRole('button', {
-        name: 'Generate guest link',
-      }),
+      within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
 
     await waitFor(() => expect(reads).toBe(2));
     expect(
-      within(slot('Guest 2')).getByRole('button', { name: 'Generating…' }),
+      within(panel()).getByRole('button', { name: 'Generating…' }),
     ).toHaveAttribute('aria-busy', 'true');
     expect(
-      within(slot('Guest 2')).queryByText(/A link could not be issued/),
+      within(panel()).queryByText(/could not be issued/),
     ).not.toBeInTheDocument();
 
     finishRead();
 
     expect(
-      await within(slot('Guest 2')).findByText(/A link could not be issued/),
+      await within(panel()).findByText(/The guest link could not be issued/),
     ).toBeInTheDocument();
     expect(
-      within(slot('Guest 2')).getByRole('button', {
-        name: 'Generate guest link',
-      }),
+      within(panel()).getByRole('button', { name: 'Generate guest link' }),
     ).not.toHaveAttribute('aria-busy');
   });
 
@@ -665,27 +709,22 @@ describe('Coordinator page', () => {
         reads += 1;
         return json(booking);
       },
-      [`POST ${slotPath(secondGuest, 'token')}`]: () =>
-        nestError(500, 'Internal server error'),
+      [`POST ${guestLinkPath}`]: () => nestError(500, 'Internal server error'),
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
     await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
-      within(slot('Guest 2')).getByRole('button', {
-        name: 'Generate guest link',
-      }),
+      within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
 
     expect(
-      await within(slot('Guest 2')).findByText(
-        /Something went wrong on our side/,
-      ),
+      await within(panel()).findByText(/Something went wrong on our side/),
     ).toBeInTheDocument();
     expect(reads).toBe(1);
   });
 
-  it('switches the row to the replace action before the booking re-read lands', async () => {
+  it('switches to the replace action before the booking re-read lands', async () => {
     let reads = 0;
     const api = mockApi({
       'GET /public/coordinator/booking': () => {
@@ -695,31 +734,29 @@ describe('Coordinator page', () => {
           ? json(booking)
           : new Promise<MockResponse>(() => {});
       },
-      [`POST ${slotPath(secondGuest, 'token')}`]: () =>
-        json({ guestToken: 'fresh-guest-token' }),
+      [`POST ${guestLinkPath}`]: () =>
+        json({ guestLinkToken: 'fresh-guest-token' }),
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
     await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
-      within(slot('Guest 2')).getByRole('button', {
-        name: 'Generate guest link',
-      }),
+      within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
-    await within(slot('Guest 2')).findByRole('textbox', { name: 'Guest link' });
+    await within(panel()).findByRole('textbox', { name: 'Guest link' });
     await waitFor(() => expect(reads).toBe(2));
 
-    const row = within(slot('Guest 2'));
-    expect(row.getByText('Link active')).toBeInTheDocument();
+    const link = within(panel());
+    expect(link.getByText('The guest link is active.')).toBeInTheDocument();
     expect(
-      row.queryByRole('button', { name: 'Generate guest link' }),
+      link.queryByRole('button', { name: 'Generate guest link' }),
     ).not.toBeInTheDocument();
     // Replacing now asks for confirmation instead of firing straight away.
     await user.click(
-      row.getByRole('button', { name: 'Create replacement link' }),
+      link.getByRole('button', { name: 'Create new guest link' }),
     );
     expect(
-      row.getByRole('button', { name: 'Yes, replace' }),
+      link.getByRole('button', { name: 'Yes, create' }),
     ).toBeInTheDocument();
     expect(
       api.requests.filter((request) => request.method === 'POST'),
@@ -731,33 +768,30 @@ describe('Coordinator page', () => {
     mockApi({
       'GET /public/coordinator/booking': () => {
         reads += 1;
-        return reads === 1
-          ? json(booking)
-          : new Promise<MockResponse>(() => {});
+        return reads === 1 ? json(linked) : new Promise<MockResponse>(() => {});
       },
-      [`DELETE ${slotPath(firstGuest, 'access')}`]: () =>
-        json({ revoked: true }),
+      [`DELETE ${guestLinkPath}`]: () => json({ revoked: true }),
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
     await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
     await user.click(
-      within(slot('Guest 1')).getByRole('button', {
-        name: 'Revoke guest link',
-      }),
+      within(panel()).getByRole('button', { name: 'Revoke guest link' }),
     );
     await user.click(
-      within(slot('Guest 1')).getByRole('button', { name: 'Yes, revoke' }),
+      within(panel()).getByRole('button', { name: 'Yes, revoke' }),
     );
 
-    const row = within(slot('Guest 1'));
-    expect(await row.findByText('No active link')).toBeInTheDocument();
+    const link = within(panel());
+    expect(
+      await link.findByText('There is no active guest link.'),
+    ).toBeInTheDocument();
     await waitFor(() => expect(reads).toBe(2));
     expect(
-      row.queryByRole('button', { name: 'Revoke guest link' }),
+      link.queryByRole('button', { name: 'Revoke guest link' }),
     ).not.toBeInTheDocument();
     expect(
-      row.getByRole('button', { name: 'Generate guest link' }),
+      link.getByRole('button', { name: 'Generate guest link' }),
     ).toBeInTheDocument();
   });
 
@@ -765,63 +799,55 @@ describe('Coordinator page', () => {
     ['generate', false],
     ['revoke', true],
   ] as const)(
-    'refreshes progress on other slots after a successful %s',
+    'refreshes progress on the slots after a successful %s',
     async (action, linkBefore) => {
       // Guest 1 submits while the page still shows them as pending.
       let server: CoordinatorBooking = {
         ...booking,
+        hasActiveGuestLink: linkBefore,
         submittedGuestCount: 0,
         guestRegistrations: [
-          { id: firstGuest, status: 'pending', hasActiveLink: true },
-          { id: secondGuest, status: 'pending', hasActiveLink: linkBefore },
+          { id: firstGuest, status: 'pending' },
+          { id: secondGuest, status: 'pending' },
         ],
       };
-      const write =
-        action === 'generate'
-          ? `POST ${slotPath(secondGuest, 'token')}`
-          : `DELETE ${slotPath(secondGuest, 'access')}`;
       mockApi({
         'GET /public/coordinator/booking': () => json(server),
-        [write]: () => {
-          server = {
-            ...booking,
-            guestRegistrations: [
-              booking.guestRegistrations[0],
-              {
-                id: secondGuest,
-                status: 'pending',
-                hasActiveLink: !linkBefore,
-              },
-            ],
-          };
-          return json(
-            action === 'generate'
-              ? { guestToken: 'fresh-link' }
-              : { revoked: true },
-          );
-        },
+        [`${action === 'generate' ? 'POST' : 'DELETE'} ${guestLinkPath}`]:
+          () => {
+            server = { ...booking, hasActiveGuestLink: !linkBefore };
+            return json(
+              action === 'generate'
+                ? { guestLinkToken: 'fresh-link' }
+                : { revoked: true },
+            );
+          },
       });
       const { user } = renderApp(`/coordinator/${bookingId}`);
       await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
       expect(within(slot('Guest 1')).getByText('Pending')).toBeInTheDocument();
 
-      const row = within(slot('Guest 2'));
+      const link = within(panel());
       if (action === 'generate') {
         await user.click(
-          row.getByRole('button', { name: 'Generate guest link' }),
+          link.getByRole('button', { name: 'Generate guest link' }),
         );
       } else {
         await user.click(
-          row.getByRole('button', { name: 'Revoke guest link' }),
+          link.getByRole('button', { name: 'Revoke guest link' }),
         );
-        await user.click(row.getByRole('button', { name: 'Yes, revoke' }));
+        await user.click(link.getByRole('button', { name: 'Yes, revoke' }));
       }
 
       expect(
         await within(slot('Guest 1')).findByText('Submitted'),
       ).toBeInTheDocument();
       expect(
-        row.getByText(linkBefore ? 'No active link' : 'Link active'),
+        link.getByText(
+          linkBefore
+            ? 'There is no active guest link.'
+            : 'The guest link is active.',
+        ),
       ).toBeInTheDocument();
     },
   );
@@ -841,8 +867,7 @@ describe('Coordinator page', () => {
         // The re-read after the write never lands, so only the patch shows.
         return new Promise<MockResponse>(() => {});
       },
-      [`POST ${slotPath(secondGuest, 'token')}`]: () =>
-        json({ guestToken: 'fresh-link' }),
+      [`POST ${guestLinkPath}`]: () => json({ guestLinkToken: 'fresh-link' }),
     });
     const { user, queryClient } = renderApp(`/coordinator/${bookingId}`);
     await screen.findByRole('heading', { name: 'Guest 2' });
@@ -851,11 +876,9 @@ describe('Coordinator page', () => {
     });
     await waitFor(() => expect(reads).toBe(2));
     await user.click(
-      within(slot('Guest 2')).getByRole('button', {
-        name: 'Generate guest link',
-      }),
+      within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
-    await within(slot('Guest 2')).findByRole('textbox', { name: 'Guest link' });
+    await within(panel()).findByRole('textbox', { name: 'Guest link' });
     // No new read while the older one is in flight.
     expect(reads).toBe(2);
 
@@ -867,12 +890,10 @@ describe('Coordinator page', () => {
     // The patch is applied once the older read has landed, not cancelled,
     // and the booking is then read again.
     expect(
-      await within(slot('Guest 2')).findByText('Link active'),
+      await within(panel()).findByText('The guest link is active.'),
     ).toBeInTheDocument();
     expect(
-      within(slot('Guest 2')).getByRole('button', {
-        name: 'Create replacement link',
-      }),
+      within(panel()).getByRole('button', { name: 'Create new guest link' }),
     ).toBeInTheDocument();
     await waitFor(() => expect(reads).toBe(3));
   });
@@ -882,15 +903,15 @@ describe('Coordinator page', () => {
     let server = booking;
     mockApi({
       'GET /public/coordinator/booking': () => json(server),
-      [`POST ${slotPath(secondGuest, 'token')}`]: () =>
+      [`POST ${guestLinkPath}`]: () =>
         new Promise<MockResponse>((resolve) => {
           finishWrite = resolve;
         }),
     });
     const { user, queryClient } = renderApp(`/coordinator/${bookingId}`);
     await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
-    const row = within(slot('Guest 2'));
-    await user.click(row.getByRole('button', { name: 'Generate guest link' }));
+    const link = within(panel());
+    await user.click(link.getByRole('button', { name: 'Generate guest link' }));
 
     try {
       // The write is already on its way; a read started now waits offline.
@@ -900,25 +921,21 @@ describe('Coordinator page', () => {
         queryClient.getQueryState(['coordinator', bookingId])?.fetchStatus,
       ).toBe('paused');
 
-      server = {
-        ...booking,
-        guestRegistrations: [
-          booking.guestRegistrations[0],
-          { id: secondGuest, status: 'pending', hasActiveLink: true },
-        ],
-      };
+      server = linked;
       act(() => {
-        finishWrite(json({ guestToken: 'fresh-link' }));
+        finishWrite(json({ guestLinkToken: 'fresh-link' }));
       });
 
       expect(
-        await row.findByRole('textbox', { name: 'Guest link' }),
+        await link.findByRole('textbox', { name: 'Guest link' }),
       ).toBeInTheDocument();
-      // Without waiting for the paused read, the row offers a confirmed
+      // Without waiting for the paused read, the panel offers a confirmed
       // replacement rather than a second plain generate.
-      expect(await row.findByText('Link active')).toBeInTheDocument();
       expect(
-        row.getByRole('button', { name: 'Create replacement link' }),
+        await link.findByText('The guest link is active.'),
+      ).toBeInTheDocument();
+      expect(
+        link.getByRole('button', { name: 'Create new guest link' }),
       ).toBeInTheDocument();
     } finally {
       onlineManager.setOnline(true);
@@ -929,7 +946,7 @@ describe('Coordinator page', () => {
         queryClient.getQueryState(['coordinator', bookingId])?.fetchStatus,
       ).toBe('idle'),
     );
-    expect(row.getByText('Link active')).toBeInTheDocument();
+    expect(link.getByText('The guest link is active.')).toBeInTheDocument();
   });
 
   it('stays unavailable when a slower write succeeds after access was lost', async () => {
@@ -942,7 +959,7 @@ describe('Coordinator page', () => {
           ? json(booking)
           : nestError(404, 'Registration not found');
       },
-      [`POST ${slotPath(secondGuest, 'token')}`]: () =>
+      [`POST ${guestLinkPath}`]: () =>
         new Promise<MockResponse>((resolve) => {
           finishWrite = resolve;
         }),
@@ -951,9 +968,7 @@ describe('Coordinator page', () => {
 
     await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
-      within(slot('Guest 2')).getByRole('button', {
-        name: 'Generate guest link',
-      }),
+      within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
     await act(() =>
       queryClient.refetchQueries({ queryKey: ['coordinator', bookingId] }),
@@ -963,7 +978,7 @@ describe('Coordinator page', () => {
     ).toBeInTheDocument();
 
     await act(async () => {
-      finishWrite(json({ guestToken: 'late-guest-token' }));
+      finishWrite(json({ guestLinkToken: 'late-guest-token' }));
       await Promise.resolve();
     });
     await waitFor(() => expect(queryClient.isMutating()).toBe(0));
@@ -977,7 +992,7 @@ describe('Coordinator page', () => {
   it("does not cancel another write's re-read when a write succeeds meanwhile", async () => {
     let reads = 0;
     let finishRead!: (response: MockResponse) => void;
-    let finishRevoke!: (response: MockResponse) => void;
+    let finishRelease!: (response: MockResponse) => void;
     mockApi({
       'GET /public/coordinator/booking': () => {
         reads += 1;
@@ -987,11 +1002,10 @@ describe('Coordinator page', () => {
               finishRead = resolve;
             });
       },
-      [`POST ${slotPath(secondGuest, 'token')}`]: () =>
-        nestError(404, 'Registration not found'),
-      [`DELETE ${slotPath(firstGuest, 'access')}`]: () =>
+      [`POST ${guestLinkPath}`]: () => nestError(404, 'Registration not found'),
+      [`DELETE ${releasePath(firstGuest)}`]: () =>
         new Promise<MockResponse>((resolve) => {
-          finishRevoke = resolve;
+          finishRelease = resolve;
         }),
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
@@ -999,22 +1013,20 @@ describe('Coordinator page', () => {
     await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
     await user.click(
       within(slot('Guest 1')).getByRole('button', {
-        name: 'Revoke guest link',
+        name: 'Clear registration',
       }),
     );
     await user.click(
-      within(slot('Guest 1')).getByRole('button', { name: 'Yes, revoke' }),
+      within(slot('Guest 1')).getByRole('button', { name: 'Yes, clear' }),
     );
     await user.click(
-      within(slot('Guest 2')).getByRole('button', {
-        name: 'Generate guest link',
-      }),
+      within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
     // The generate 404ed and is re-reading the booking.
     await waitFor(() => expect(reads).toBe(2));
 
     await act(async () => {
-      finishRevoke(json({ revoked: true }));
+      finishRelease(json({ released: true }));
       await Promise.resolve();
     });
     await act(async () => {
@@ -1029,7 +1041,7 @@ describe('Coordinator page', () => {
     expect(reads).toBe(2);
   });
 
-  it('refetches the booking after a write conflict, so the row shows current state', async () => {
+  it('refetches the booking after a write conflict, so the panel shows current state', async () => {
     let current = booking;
     let reads = 0;
     mockApi({
@@ -1037,16 +1049,9 @@ describe('Coordinator page', () => {
         reads += 1;
         return json(current);
       },
-      [`POST ${slotPath(secondGuest, 'token')}`]: () => {
-        // Someone else issued a link meanwhile.
-        current = {
-          ...booking,
-          guestRegistrations: booking.guestRegistrations.map((value) =>
-            value.id === secondGuest
-              ? { ...value, hasActiveLink: true }
-              : value,
-          ),
-        };
+      [`POST ${guestLinkPath}`]: () => {
+        // The host issued a link meanwhile.
+        current = linked;
         return nestError(409, 'Booking was changed');
       },
     });
@@ -1054,20 +1059,69 @@ describe('Coordinator page', () => {
 
     await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
-      within(slot('Guest 2')).getByRole('button', {
-        name: 'Generate guest link',
-      }),
+      within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
 
     expect(
-      await within(slot('Guest 2')).findByText('Link active'),
+      await within(panel()).findByText('The guest link is active.'),
     ).toBeInTheDocument();
     expect(reads).toBe(2);
-    expect(within(slot('Guest 2')).getByRole('alert')).toHaveTextContent(
+    expect(within(panel()).getByRole('alert')).toHaveTextContent(
       'The booking changed at the same time. Try again in a moment.',
     );
+    expect(within(panel()).queryByText(/Reload/)).not.toBeInTheDocument();
+  });
+
+  it('clears a submitted registration after confirming, before the re-read lands', async () => {
+    let reads = 0;
+    const api = mockApi({
+      'GET /public/coordinator/booking': () => {
+        reads += 1;
+        // The re-read after the write never lands, so only the patch shows.
+        return reads === 1
+          ? json(booking)
+          : new Promise<MockResponse>(() => {});
+      },
+      [`DELETE ${releasePath(firstGuest)}`]: () => json({ released: true }),
+    });
+    const { user } = renderApp(`/coordinator/${bookingId}`);
+
+    await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
+    const row = within(slot('Guest 1'));
+    await user.click(row.getByRole('button', { name: 'Clear registration' }));
     expect(
-      within(slot('Guest 2')).queryByText(/Reload/),
+      api.requests.filter((request) => request.method === 'DELETE'),
+    ).toHaveLength(0);
+    await user.click(row.getByRole('button', { name: 'Yes, clear' }));
+
+    expect(await row.findByText('Registration cleared.')).toBeInTheDocument();
+    expect(row.getByText('Pending')).toBeInTheDocument();
+    expect(row.getByText('Not registered yet')).toBeInTheDocument();
+    expect(
+      row.queryByRole('button', { name: 'Clear registration' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('0 of 2 guests submitted')).toBeInTheDocument();
+    await waitFor(() => expect(reads).toBe(2));
+  });
+
+  it('says the registration is already empty when a clear 404s and the booking is readable', async () => {
+    mockApi({
+      'GET /public/coordinator/booking': () => json(booking),
+      [`DELETE ${releasePath(firstGuest)}`]: () =>
+        nestError(404, 'Registration not found'),
+    });
+    const { user } = renderApp(`/coordinator/${bookingId}`);
+
+    await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
+    const row = within(slot('Guest 1'));
+    await user.click(row.getByRole('button', { name: 'Clear registration' }));
+    await user.click(row.getByRole('button', { name: 'Yes, clear' }));
+
+    expect(
+      await row.findByText(/This registration is already empty/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText(/This coordinator link is unavailable/),
     ).not.toBeInTheDocument();
   });
 
@@ -1258,7 +1312,6 @@ describe('Coordinator guest details', () => {
         {
           id: firstGuest,
           status: 'submitted',
-          hasActiveLink: true,
           author: 'guest',
           updatedAt: '2030-01-01T10:00:00.000Z',
         },
@@ -1386,7 +1439,6 @@ describe('Coordinator guest details', () => {
         {
           id: firstGuest,
           status: 'submitted',
-          hasActiveLink: false,
           author: 'coordinator',
           updatedAt: '2030-01-01T10:00:00.000Z',
         },

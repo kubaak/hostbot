@@ -9,7 +9,7 @@ import {
   type GuestFormValues,
 } from './guest-schema';
 import type { GuestDetails, GuestInput, IsoDateTime } from '@/api/types';
-import { describeError, isApiError } from '@/api/errors';
+import { describeError, isConcurrentChange } from '@/api/errors';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { RequiredMarker } from '@/components/ui/field-label';
@@ -202,7 +202,7 @@ export function GuestForm({
           </ul>
         </Alert>
       )}
-      {isApiError(error, 'conflict') && onReload && (
+      {isConcurrentChange(error) && onReload && (
         <>
           <Button
             variant="secondary"

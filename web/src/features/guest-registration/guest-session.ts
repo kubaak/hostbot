@@ -5,5 +5,5 @@ import { hasIdField } from '@/lib/public-context';
 export const guestInvitations = createInvitationStore<GuestSession>({
   path: '/guest',
   exchangePath: '/public/sessions/guest',
-  isSession: hasIdField('guestId'),
+  isSession: hasIdField('bookingId'),
 });

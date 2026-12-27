@@ -207,6 +207,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/bookings/{bookingId}/guest-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Every call creates a new guest link token. The previous link stops
+         *     adding guests; registrations already submitted are kept.
+         */
+        post: operations["BookingsController_generateGuestLink"];
+        delete: operations["BookingsController_revokeGuestLink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/bookings/{bookingId}/guests/{guestId}": {
         parameters: {
             query?: never;
@@ -223,7 +243,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/bookings/{bookingId}/guests/{guestId}/access": {
+    "/api/bookings/{bookingId}/guests/{guestId}/registration": {
         parameters: {
             query?: never;
             header?: never;
@@ -233,23 +253,8 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["BookingsController_revokeGuestAccess"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/bookings/{bookingId}/guests/{guestId}/token": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["BookingsController_generateGuestToken"];
-        delete?: never;
+        /** Returns a submitted registration to pending, removing its details. */
+        delete: operations["BookingsController_releaseGuestRegistration"];
         options?: never;
         head?: never;
         patch?: never;
@@ -288,7 +293,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/public/coordinator/guests/{guestId}/access": {
+    "/api/public/coordinator/guest-link": {
         parameters: {
             query?: never;
             header?: never;
@@ -297,8 +302,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post?: never;
-        delete: operations["PublicBookingsController_revokeGuestAccess"];
+        /**
+         * Every call creates a new guest link token. The previous link stops
+         *     adding guests; sessions keep the registrations they already saved.
+         */
+        post: operations["PublicBookingsController_generateGuestLink"];
+        delete: operations["PublicBookingsController_revokeGuestLink"];
         options?: never;
         head?: never;
         patch?: never;
@@ -322,13 +331,38 @@ export interface paths {
          */
         put: operations["PublicBookingsController_updateCoordinatorGuestRegistration"];
         post?: never;
+        /**
+         * Returns a submitted registration to pending, discarding its details
+         *     unseen. A pending one is a 404.
+         */
+        delete: operations["PublicBookingsController_releaseCoordinatorGuestRegistration"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/guest/booking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Guest link cookie required. The booking basics and whether a guest can
+         *     still be added; never any registration, not even one this browser
+         *     submitted.
+         */
+        get: operations["PublicBookingsController_getGuestBooking"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/public/coordinator/guests/{guestId}/token": {
+    "/api/public/guest/registrations": {
         parameters: {
             query?: never;
             header?: never;
@@ -337,25 +371,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Every call creates a new token and invalidates the previous guest link. */
-        post: operations["PublicBookingsController_generateGuestToken"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/public/guest-registration": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Guest cookie required. */
-        get: operations["PublicBookingsController_getGuestRegistration"];
-        put: operations["PublicBookingsController_updateGuestRegistration"];
-        post?: never;
+        /**
+         * Adds a guest: submits the next pending registration. The guest can't
+         *     read it back or correct it. With none pending the response is a 409
+         *     with code `BOOKING_FULL`; a document already in the booking is a 409
+         *     with `DUPLICATE_DOCUMENT`.
+         */
+        post: operations["PublicBookingsController_addGuestRegistration"];
         delete?: never;
         options?: never;
         head?: never;
@@ -397,7 +419,7 @@ export interface paths {
         put?: never;
         /**
          * Create guest access session
-         * @description Validates a guest bearer token and stores it in an HttpOnly access cookie.
+         * @description Validates the booking’s guest link token and stores it in an HttpOnly cookie.
          */
         post: operations["PublicAccessSessionsController_createGuestSession"];
         /**
@@ -466,6 +488,11 @@ export interface components {
             /** @example 3 */
             guestCount: number;
             guestRegistrations: components["schemas"]["GuestRegistrationResponseDto"][];
+            /**
+             * @description Whether the guest link has been generated and is neither revoked nor expired
+             * @example true
+             */
+            hasActiveGuestLink: boolean;
             /** @example 507f1f77bcf86cd799439013 */
             id: string;
             status: components["schemas"]["BookingStatus"];
@@ -528,6 +555,11 @@ export interface components {
             /** @example 3 */
             guestCount: number;
             guestRegistrations: components["schemas"]["CoordinatorGuestSlotResponseDto"][];
+            /**
+             * @description Whether the guest link has been generated and is neither revoked nor expired
+             * @example true
+             */
+            hasActiveGuestLink: boolean;
             /** @example 2 */
             submittedGuestCount: number;
         };
@@ -538,14 +570,19 @@ export interface components {
              */
             author?: components["schemas"]["RegistrationAuthor"];
             /**
-             * @description Whether this guest slot has an active access link
-             * @example true
+             * @description Guest given names, once submitted
+             * @example John Michael
              */
-            hasActiveLink: boolean;
+            givenNames?: string;
             /** @example 507f1f77bcf86cd799439015 */
             id: string;
             /** @example pending */
             status: components["schemas"]["GuestRegistrationStatus"];
+            /**
+             * @description Guest surname, once submitted. Of guest-written details the coordinator sees only the name.
+             * @example Smith
+             */
+            surname?: string;
             /**
              * Format: date-time
              * @description Last save time, for the expectedUpdatedAt precondition of a write
@@ -691,6 +728,27 @@ export interface components {
             id: string;
             status: components["schemas"]["BookingStatus"];
         };
+        GuestBookingContextResponseDto: {
+            /** @example Apartment Plzeň */
+            accommodationName: string;
+            /**
+             * @description Lets the client check that the guest link cookie still belongs to the booking it shows
+             * @example 507f1f77bcf86cd799439011
+             */
+            bookingId: string;
+            /**
+             * Format: date
+             * @example 2026-08-10
+             */
+            checkIn: string;
+            /**
+             * Format: date
+             * @example 2026-08-14
+             */
+            checkOut: string;
+            /** @example available */
+            newGuests: components["schemas"]["NewGuestAvailability"];
+        };
         GuestDetailsResponseDto: {
             /** @example USA */
             citizenshipCode: components["schemas"]["CitizenshipCode"];
@@ -766,6 +824,13 @@ export interface components {
              */
             visaNumber?: string;
         };
+        GuestLinkTokenResponseDto: {
+            /**
+             * @description The booking’s new guest link token, shared by all its guests - shown only once
+             * @example abc123xyz...
+             */
+            guestLinkToken: string;
+        };
         GuestRegistrationResponseDto: {
             /**
              * @description Who entered the current details; absent while pending
@@ -773,11 +838,6 @@ export interface components {
              */
             author?: components["schemas"]["RegistrationAuthor"];
             details?: components["schemas"]["GuestDetailsResponseDto"];
-            /**
-             * @description Only on guest writes: true when the details are guest-written, which no guest link shows, so they are left out of the response
-             * @example false
-             */
-            detailsHidden?: boolean;
             /** @example 507f1f77bcf86cd799439015 */
             id: string;
             /** @example submitted */
@@ -796,8 +856,18 @@ export interface components {
         /** @enum {string} */
         GuestRegistrationStatus: "pending" | "submitted";
         GuestSessionResponseDto: {
-            /** @example 507f1f77bcf86cd799439015 */
-            guestId: string;
+            /**
+             * @description The booking this guest link belongs to
+             * @example 507f1f77bcf86cd799439011
+             */
+            bookingId: string;
+        };
+        GuestSubmissionResponseDto: {
+            /**
+             * @description The booking the registration was submitted to
+             * @example 507f1f77bcf86cd799439011
+             */
+            bookingId: string;
         };
         HostResponseDto: {
             /**
@@ -813,41 +883,9 @@ export interface components {
             id: string;
             isActive: boolean;
         };
-        PublicGuestRegistrationResponseDto: {
-            /** @example Apartment Plzeň */
-            accommodationName: string;
-            /**
-             * Format: date
-             * @example 2026-08-10
-             */
-            bookingCheckIn: string;
-            /**
-             * Format: date
-             * @example 2026-08-14
-             */
-            bookingCheckOut: string;
-            details?: components["schemas"]["GuestDetailsResponseDto"];
-            /**
-             * @description True when the registration is submitted but its details are guest-written, which no guest link shows. A save replaces them.
-             * @example false
-             */
-            detailsHidden: boolean;
-            /** @example 507f1f77bcf86cd799439015 */
-            guestId: string;
-            /** @example pending */
-            status: components["schemas"]["GuestRegistrationStatus"];
-            /**
-             * Format: date-time
-             * @example 2026-07-15T10:30:00.000Z
-             */
-            submittedAt?: string;
-            /**
-             * Format: date-time
-             * @example 2026-07-15T14:00:00.000Z
-             */
-            updatedAt?: string;
-        };
-        PublicGuestSubmissionDto: {
+        /** @enum {string} */
+        NewGuestAvailability: "available" | "full";
+        NewGuestSubmissionDto: {
             /**
              * @description Citizenship country code (ISO 3166-1 alpha-3)
              * @example USA
@@ -864,17 +902,10 @@ export interface components {
              */
             documentNumber: string;
             /**
-             * Format: date-time
-             * @description Precondition: the registration updatedAt the draft was based on, or null if it was never saved. A mismatch is rejected with 409. Omit to skip the check.
-             */
-            expectedUpdatedAt?: string | null;
-            /**
              * @description Guest given names
              * @example John Michael
              */
             givenNames: string;
-            /** @description Registration identity from the guest context */
-            guestId: string;
             /**
              * @description Has permanent residence in Czech Republic
              * @example false
@@ -910,18 +941,15 @@ export interface components {
              */
             coordinatorToken: string;
         };
-        RegenerateGuestTokenResponseDto: {
-            /**
-             * @description New guest access token - shown only once
-             * @example abc123xyz...
-             */
-            guestToken: string;
-        };
         /**
          * @description Who entered the current details; absent while pending
          * @enum {string}
          */
         RegistrationAuthor: "guest" | "coordinator" | "host";
+        ReleaseRegistrationResponseDto: {
+            /** @example true */
+            released: boolean;
+        };
         RevokeAccessResponseDto: {
             /** @example true */
             revoked: boolean;
@@ -1484,6 +1512,48 @@ export interface operations {
             };
         };
     };
+    BookingsController_generateGuestLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestLinkTokenResponseDto"];
+                };
+            };
+        };
+    };
+    BookingsController_revokeGuestLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevokeAccessResponseDto"];
+                };
+            };
+        };
+    };
     BookingsController_getGuestRegistration: {
         parameters: {
             query?: never;
@@ -1532,7 +1602,7 @@ export interface operations {
             };
         };
     };
-    BookingsController_revokeGuestAccess: {
+    BookingsController_releaseGuestRegistration: {
         parameters: {
             query?: never;
             header?: never;
@@ -1549,29 +1619,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RevokeAccessResponseDto"];
-                };
-            };
-        };
-    };
-    BookingsController_generateGuestToken: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                bookingId: string;
-                guestId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RegenerateGuestTokenResponseDto"];
+                    "application/json": components["schemas"]["GuestRegistrationResponseDto"];
                 };
             };
         };
@@ -1623,13 +1671,37 @@ export interface operations {
             };
         };
     };
-    PublicBookingsController_revokeGuestAccess: {
+    PublicBookingsController_generateGuestLink: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                guestId: string;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestLinkTokenResponseDto"];
+                };
             };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PublicBookingsController_revokeGuestLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -1711,7 +1783,7 @@ export interface operations {
             };
         };
     };
-    PublicBookingsController_generateGuestToken: {
+    PublicBookingsController_releaseCoordinatorGuestRegistration: {
         parameters: {
             query?: never;
             header?: never;
@@ -1727,7 +1799,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RegenerateGuestTokenResponseDto"];
+                    "application/json": components["schemas"]["ReleaseRegistrationResponseDto"];
                 };
             };
             /** @description Too many requests */
@@ -1739,7 +1811,7 @@ export interface operations {
             };
         };
     };
-    PublicBookingsController_getGuestRegistration: {
+    PublicBookingsController_getGuestBooking: {
         parameters: {
             query?: never;
             header?: never;
@@ -1753,7 +1825,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PublicGuestRegistrationResponseDto"];
+                    "application/json": components["schemas"]["GuestBookingContextResponseDto"];
                 };
             };
             /** @description Too many requests */
@@ -1765,7 +1837,7 @@ export interface operations {
             };
         };
     };
-    PublicBookingsController_updateGuestRegistration: {
+    PublicBookingsController_addGuestRegistration: {
         parameters: {
             query?: never;
             header?: never;
@@ -1774,16 +1846,16 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PublicGuestSubmissionDto"];
+                "application/json": components["schemas"]["NewGuestSubmissionDto"];
             };
         };
         responses: {
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GuestRegistrationResponseDto"];
+                    "application/json": components["schemas"]["GuestSubmissionResponseDto"];
                 };
             };
             /** @description Too many requests */
@@ -1886,7 +1958,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description The guest access token is invalid, expired, or revoked, or the booking is closed. */
+            /** @description The guest link token is invalid, expired, or revoked, or the booking is closed. */
             404: {
                 headers: {
                     [name: string]: unknown;

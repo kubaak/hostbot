@@ -52,11 +52,15 @@ export class CoordinatorAccess {
 export const CoordinatorAccessSchema =
   SchemaFactory.createForClass(CoordinatorAccess);
 
+/**
+ * The booking's one guest link, shared by all its guests. Only a valid
+ * link lets a guest submit a pending guest registration.
+ */
 @Schema({
   _id: false,
   id: false,
 })
-export class GuestAccess {
+export class GuestLinkAccess {
   @Prop({
     required: true,
     type: String,
@@ -82,7 +86,8 @@ export class GuestAccess {
   revokedAt?: Date;
 }
 
-export const GuestAccessSchema = SchemaFactory.createForClass(GuestAccess);
+export const GuestLinkAccessSchema =
+  SchemaFactory.createForClass(GuestLinkAccess);
 
 @Schema({
   _id: false,
@@ -152,6 +157,16 @@ export class GuestDetails {
     type: Boolean,
   })
   hasPermanentResidenceInCzechRepublic!: boolean;
+
+  /**
+   * Citizenship plus normalized document number; unique within a booking.
+   * Derived from the fields above by `toDocumentKey` on every write. Absent
+   * on details saved before the key existed.
+   */
+  @Prop({
+    type: String,
+  })
+  documentKey?: string;
 }
 
 export const GuestDetailsSchema = SchemaFactory.createForClass(GuestDetails);
@@ -172,14 +187,6 @@ export class GuestRegistration {
     default: GuestRegistrationStatus.Pending,
   })
   status!: GuestRegistrationStatus;
-
-  /**
-   * Access does not exist until the host or coordinator generates a link.
-   */
-  @Prop({
-    type: GuestAccessSchema,
-  })
-  access?: GuestAccess;
 
   @Prop({
     type: GuestDetailsSchema,
@@ -283,6 +290,12 @@ export class Booking {
   })
   coordinatorAccess!: CoordinatorAccess;
 
+  /** Absent until the host or the coordinator generates the guest link. */
+  @Prop({
+    type: GuestLinkAccessSchema,
+  })
+  guestLinkAccess?: GuestLinkAccess;
+
   @Prop({
     required: true,
     type: Number,
@@ -344,12 +357,12 @@ BookingSchema.index(
 
 BookingSchema.index(
   {
-    'guestRegistrations.access.tokenHash': 1,
+    'guestLinkAccess.tokenHash': 1,
   },
   {
     unique: true,
     partialFilterExpression: {
-      'guestRegistrations.access.tokenHash': {
+      'guestLinkAccess.tokenHash': {
         $type: 'string',
       },
     },

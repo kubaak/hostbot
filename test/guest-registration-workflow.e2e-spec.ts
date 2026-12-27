@@ -14,12 +14,9 @@ import {
 } from '../src/bookings/schemas/booking.schema';
 import {
   CoordinatorBookingResponseDto,
-  RegenerateGuestTokenResponseDto,
+  GuestLinkTokenResponseDto,
 } from '../src/bookings/dto/coordinator.dto';
-import {
-  GuestRegistrationResponseDto,
-  PublicGuestRegistrationResponseDto,
-} from '../src/bookings/dto/guest-response.dto';
+import { GuestBookingContextResponseDto } from '../src/bookings/dto/guest-response.dto';
 import {
   BookingResponseDto,
   CreateBookingResponseDto,
@@ -374,7 +371,7 @@ describe('Hostbot guest registration workflow (e2e)', () => {
 
     expect(originalGuestSlot.status).toBe(GuestRegistrationStatus.Pending);
 
-    expect(originalGuestSlot.access).toBeUndefined();
+    expect(persistedBooking.guestLinkAccess).toBeUndefined();
 
     expect(originalGuestSlot.details).toBeUndefined();
 
@@ -453,42 +450,41 @@ describe('Hostbot guest registration workflow (e2e)', () => {
       'details',
     );
 
-    // 7. Generate guest token
+    // 7. Generate the guest link
 
-    const versionBeforeGuestToken = bookingAfterCoordinatorSession.__v;
+    const versionBeforeGuestLink = bookingAfterCoordinatorSession.__v;
 
-    const generateGuestTokenResponse = await coordinatorAgent.post(
-      `/api/public/coordinator/guests/${guestRegistrationId}/token`,
+    const generateGuestLinkResponse = await coordinatorAgent.post(
+      '/api/public/coordinator/guest-link',
     );
 
-    expect(generateGuestTokenResponse.status).toBe(200);
+    expect(generateGuestLinkResponse.status).toBe(200);
 
-    const guestTokenBody =
-      generateGuestTokenResponse.body as RegenerateGuestTokenResponseDto;
+    const rawGuestLinkToken = (
+      generateGuestLinkResponse.body as GuestLinkTokenResponseDto
+    ).guestLinkToken;
 
-    const rawGuestToken = guestTokenBody.guestToken;
+    expect(rawGuestLinkToken).toBeTruthy();
 
-    expect(rawGuestToken).toBeTruthy();
+    const bookingAfterGuestLink = await findBookingById(app, bookingId);
 
-    const bookingAfterGuestToken = await findBookingById(app, bookingId);
+    assert(bookingAfterGuestLink?.guestLinkAccess);
 
-    assert(bookingAfterGuestToken);
+    expect(bookingAfterGuestLink.__v).toBeGreaterThan(versionBeforeGuestLink);
 
-    expect(bookingAfterGuestToken.__v).toBeGreaterThan(versionBeforeGuestToken);
-
-    const guestSlotAfterToken = bookingAfterGuestToken.guestRegistrations[0];
-
-    assert(guestSlotAfterToken.access);
-
-    expect(guestSlotAfterToken.status).toBe(GuestRegistrationStatus.Pending);
-
-    expect(guestSlotAfterToken.access.tokenHash).toBe(hashToken(rawGuestToken));
-
-    expect(guestSlotAfterToken.access.expiresAt.getTime()).toBe(
-      bookingAfterGuestToken.coordinatorAccess.expiresAt.getTime(),
+    expect(bookingAfterGuestLink.guestLinkAccess.tokenHash).toBe(
+      hashToken(rawGuestLinkToken),
     );
 
-    expectRawTokenNotPersisted(bookingAfterGuestToken, rawGuestToken);
+    expect(bookingAfterGuestLink.guestLinkAccess.expiresAt.getTime()).toBe(
+      bookingAfterGuestLink.coordinatorAccess.expiresAt.getTime(),
+    );
+
+    expect(bookingAfterGuestLink.guestRegistrations[0].status).toBe(
+      GuestRegistrationStatus.Pending,
+    );
+
+    expectRawTokenNotPersisted(bookingAfterGuestLink, rawGuestLinkToken);
 
     // 8. End coordinator session
 
@@ -515,62 +511,50 @@ describe('Hostbot guest registration workflow (e2e)', () => {
       bookingAfterCoordinatorLogout.coordinatorAccess.revokedAt,
     ).toBeUndefined();
 
-    // 9. Create guest session
+    // 9. Open the guest link
 
     const createGuestSessionResponse = await guestAgent
       .post('/api/public/sessions/guest')
-      .set('Authorization', `Bearer ${rawGuestToken}`);
+      .set('Authorization', `Bearer ${rawGuestLinkToken}`);
 
     expect(createGuestSessionResponse.status).toBe(200);
-    expect(createGuestSessionResponse.body).toEqual({
-      guestId: guestRegistrationId,
-    });
+    expect(createGuestSessionResponse.body).toEqual({ bookingId });
 
-    const guestCookie = findCookieHeader(
-      getSetCookieHeaders(createGuestSessionResponse.headers['set-cookie']),
-      PublicAccessCookie.Guest,
+    const guestCookies = getSetCookieHeaders(
+      createGuestSessionResponse.headers['set-cookie'],
     );
 
-    expectCookieAttributes(guestCookie, {
-      sameSite: 'Lax',
-      secure: false,
-    });
-
-    const guestReadResponse = await guestAgent.get(
-      '/api/public/guest-registration',
+    expectCookieAttributes(
+      findCookieHeader(guestCookies, PublicAccessCookie.GuestLink),
+      { sameSite: 'Lax', secure: false },
     );
+
+    // The guest link sets no other cookie: no per-browser guest state.
+    expect(guestCookies).toHaveLength(1);
+
+    const guestReadResponse = await guestAgent.get('/api/public/guest/booking');
 
     expect(guestReadResponse.status).toBe(200);
 
-    const guestReadBody =
-      guestReadResponse.body as PublicGuestRegistrationResponseDto;
+    expect(guestReadResponse.body).toEqual({
+      bookingId,
+      accommodationName: TEST_ACCOMMODATION_NAME,
+      checkIn,
+      checkOut,
+      newGuests: 'available',
+    });
 
-    expect(guestReadBody.accommodationName).toBe(TEST_ACCOMMODATION_NAME);
-
-    expect(guestReadBody.bookingCheckIn).toBe(checkIn);
-
-    expect(guestReadBody.bookingCheckOut).toBe(checkOut);
-
-    expect(guestReadBody.status).toBe(GuestRegistrationStatus.Pending);
-    expect(guestReadBody.guestId).toBe(guestRegistrationId);
-
-    expect(guestReadBody.details).toBeUndefined();
-
-    // 10. Complete registration
+    // 10. The guest submits: the pending registration is filled, write-once
 
     const bookingBeforeSubmission = await findBookingById(app, bookingId);
 
     assert(bookingBeforeSubmission);
 
-    const missingIdentity = await guestAgent
-      .put('/api/public/guest-registration')
-      .send(TEST_GUEST_DETAILS);
-    expect(missingIdentity.status).toBe(400);
+    const invalidSubmission = await guestAgent
+      .post('/api/public/guest/registrations')
+      .send({ ...TEST_GUEST_DETAILS, guestId: guestRegistrationId });
+    expect(invalidSubmission.status).toBe(400);
 
-    const wrongIdentity = await guestAgent
-      .put('/api/public/guest-registration')
-      .send({ ...TEST_GUEST_DETAILS, guestId: 'a'.repeat(24) });
-    expect(wrongIdentity.status).toBe(404);
     const bookingAfterRejectedSubmission = await findBookingById(
       app,
       bookingId,
@@ -579,31 +563,14 @@ describe('Hostbot guest registration workflow (e2e)', () => {
       bookingBeforeSubmission.__v,
     );
 
-    const updateResponse = await guestAgent
-      .put('/api/public/guest-registration')
-      .send({ ...TEST_GUEST_DETAILS, guestId: guestRegistrationId });
+    const submitResponse = await guestAgent
+      .post('/api/public/guest/registrations')
+      .send(TEST_GUEST_DETAILS);
 
-    expect(updateResponse.status).toBe(200);
+    expect(submitResponse.status).toBe(201);
 
-    const updateBody = updateResponse.body as GuestRegistrationResponseDto;
-
-    expect(updateBody.id).toBe(guestRegistrationId);
-
-    expect(updateBody.status).toBe(GuestRegistrationStatus.Submitted);
-
-    // No guest link echoes guest-written details: the coordinator may hold
-    // the token (ADR 0001).
-    expect(updateBody.details).toBeUndefined();
-
-    expect(updateBody.detailsHidden).toBe(true);
-
-    expect(updateBody.author).toBe('guest');
-
-    assert(updateBody.submittedAt);
-    expect(Number.isNaN(Date.parse(updateBody.submittedAt))).toBe(false);
-
-    assert(updateBody.updatedAt);
-    expect(Number.isNaN(Date.parse(updateBody.updatedAt))).toBe(false);
+    // Nothing the guest submitted comes back, not even the registration ID.
+    expect(submitResponse.body).toEqual({ bookingId });
 
     const finalBooking = await findBookingById(app, bookingId);
 
@@ -615,9 +582,13 @@ describe('Hostbot guest registration workflow (e2e)', () => {
 
     const finalSlot = finalBooking.guestRegistrations[0];
 
+    expect(finalSlot._id.toString()).toBe(guestRegistrationId);
+
     expect(finalSlot.status).toBe(GuestRegistrationStatus.Submitted);
 
     expect(finalSlot.details).toMatchObject(STORED_GUEST_DETAILS);
+
+    expect(finalSlot.details?.documentKey).toBe('CZE:AB123456');
 
     expect(finalSlot.details).not.toHaveProperty('purposeCode');
 
@@ -627,32 +598,42 @@ describe('Hostbot guest registration workflow (e2e)', () => {
 
     expect(finalSlot.updatedAt).toBeInstanceOf(Date);
 
-    expect(finalSlot.access).toBeDefined();
-
-    expect(finalSlot.access?.revokedAt).toBeUndefined();
-
     expect(finalBooking.status).toBe(BookingStatus.Open);
 
     expect(finalBooking.guestCount).toBe(1);
 
     expectRawTokenNotPersisted(finalBooking, rawCoordinatorToken);
 
-    expectRawTokenNotPersisted(finalBooking, rawGuestToken);
+    expectRawTokenNotPersisted(finalBooking, rawGuestLinkToken);
 
     const finalGuestReadResponse = await guestAgent.get(
-      '/api/public/guest-registration',
+      '/api/public/guest/booking',
     );
 
     expect(finalGuestReadResponse.status).toBe(200);
 
     const finalReadBody =
-      finalGuestReadResponse.body as PublicGuestRegistrationResponseDto;
+      finalGuestReadResponse.body as GuestBookingContextResponseDto;
 
-    expect(finalReadBody.status).toBe(GuestRegistrationStatus.Submitted);
+    expect(finalReadBody.newGuests).toBe('full');
 
-    expect(finalReadBody.details).toBeUndefined();
+    expect(JSON.stringify(finalReadBody)).not.toContain(
+      TEST_GUEST_DETAILS.documentNumber,
+    );
 
-    expect(finalReadBody.detailsHidden).toBe(true);
+    // A retry of the same submission adds no second guest.
+    const retriedSubmission = await guestAgent
+      .post('/api/public/guest/registrations')
+      .send(TEST_GUEST_DETAILS);
+
+    expect(retriedSubmission.status).toBe(409);
+
+    const fullBooking = await guestAgent
+      .post('/api/public/guest/registrations')
+      .send({ ...TEST_GUEST_DETAILS, documentNumber: 'XY987654' });
+
+    expect(fullBooking.status).toBe(409);
+    expect(fullBooking.body).toMatchObject({ code: 'BOOKING_FULL' });
 
     // 11. Host lists bookings: summary only, no credentials or guest data
 
@@ -690,9 +671,7 @@ describe('Hostbot guest registration workflow (e2e)', () => {
       TEST_GUEST_DETAILS.documentNumber,
     );
 
-    // 12. Stale drafts get a 409 instead of overwriting newer details
-
-    expect(finalReadBody.updatedAt).toBe(updateBody.updatedAt);
+    // 12. Stale host drafts get a 409 instead of overwriting newer details
 
     const guestPath = `/api/bookings/${bookingId}/guests/${guestRegistrationId}`;
 
@@ -705,39 +684,66 @@ describe('Hostbot guest registration workflow (e2e)', () => {
     const hostSave = await hostAgent.put(guestPath).send({
       ...TEST_GUEST_DETAILS,
       surname: 'Host-Corrected',
-      expectedUpdatedAt: updateBody.updatedAt,
+      expectedUpdatedAt: finalSlot.updatedAt?.toISOString(),
     });
 
     expect(hostSave.status).toBe(200);
 
-    const hostSaveBody = hostSave.body as GuestRegistrationResponseDto;
+    const afterHostSave = await findBookingById(app, bookingId);
 
-    expect(hostSaveBody.updatedAt).not.toBe(updateBody.updatedAt);
-
-    const staleGuestSave = await guestAgent
-      .put('/api/public/guest-registration')
-      .send({
-        ...TEST_GUEST_DETAILS,
-        guestId: guestRegistrationId,
-        expectedUpdatedAt: updateBody.updatedAt,
-      });
-
-    expect(staleGuestSave.status).toBe(409);
-
-    const afterConflicts = await findBookingById(app, bookingId);
-
-    expect(afterConflicts?.guestRegistrations[0].details?.surname).toBe(
+    expect(afterHostSave?.guestRegistrations[0].details?.surname).toBe(
       'Host-Corrected',
     );
 
-    const currentGuestSave = await guestAgent
-      .put('/api/public/guest-registration')
-      .send({
-        ...TEST_GUEST_DETAILS,
-        guestId: guestRegistrationId,
-        expectedUpdatedAt: hostSaveBody.updatedAt,
-      });
+    // The guest link has no route to correct a registration.
+    expect(
+      (
+        await guestAgent
+          .put(`/api/public/guest/registrations/${guestRegistrationId}`)
+          .send(TEST_GUEST_DETAILS)
+      ).status,
+    ).toBe(404);
 
-    expect(currentGuestSave.status).toBe(200);
+    // 13. Releasing the registration lets the guest submit again
+
+    const releaseResponse = await hostAgent.delete(`${guestPath}/registration`);
+
+    expect(releaseResponse.status).toBe(200);
+    expect(releaseResponse.body).toMatchObject({
+      id: guestRegistrationId,
+      status: GuestRegistrationStatus.Pending,
+    });
+
+    expect(
+      (
+        (await guestAgent.get('/api/public/guest/booking'))
+          .body as GuestBookingContextResponseDto
+      ).newGuests,
+    ).toBe('available');
+
+    expect(
+      (
+        await guestAgent
+          .post('/api/public/guest/registrations')
+          .send(TEST_GUEST_DETAILS)
+      ).status,
+    ).toBe(201);
+
+    // 14. Ending the guest's visit clears the guest link cookie
+
+    const endGuestSession = await guestAgent.delete(
+      '/api/public/sessions/guest',
+    );
+
+    expect(endGuestSession.status).toBe(204);
+
+    expectCookieCleared(
+      getSetCookieHeaders(endGuestSession.headers['set-cookie']),
+      PublicAccessCookie.GuestLink,
+    );
+
+    expect((await guestAgent.get('/api/public/guest/booking')).status).toBe(
+      401,
+    );
   });
 });

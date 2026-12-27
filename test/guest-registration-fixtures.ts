@@ -6,10 +6,11 @@ import { Types } from 'mongoose';
 import request from 'supertest';
 
 import type { BookingDocument } from '../src/bookings/schemas/booking.schema';
-import type { RegenerateGuestTokenResponseDto } from '../src/bookings/dto/coordinator.dto';
+import type { GuestLinkTokenResponseDto } from '../src/bookings/dto/coordinator.dto';
 import type { CreateBookingResponseDto } from '../src/bookings/dto/booking-response.dto';
 import type { AccommodationResponseDto } from '../src/accommodations/dto/accommodation-response.dto';
 import { getConnection } from './e2e-app';
+import { toDocumentKey } from '../src/bookings/services/document-key';
 import { CitizenshipCode } from '../src/bookings/schemas/citizenship-code.enum';
 import { PurposeCode } from '../src/bookings/schemas/purpose-code.enum';
 
@@ -26,11 +27,12 @@ export const GUEST_DETAILS = {
 
 export type TestAgent = ReturnType<typeof request.agent>;
 
-export interface BookingWithGuestToken {
+export interface BookingWithGuestLink {
   hostAgent: TestAgent;
   bookingId: string;
-  guestId: string;
-  rawGuestToken: string;
+  /** The booking's guest registrations, in order. */
+  guestIds: string[];
+  rawGuestLinkToken: string;
   rawCoordinatorToken: string;
 }
 
@@ -47,15 +49,14 @@ export async function findBooking(
 
 /**
  * Signs up a host, creates an accommodation and a booking with pending
- * guest registrations (one by default), and issues the token of the guest
- * registration at `guestIndex`.
+ * guest registrations (one by default), and issues its guest link.
  */
-export async function createBookingWithGuestToken(
+export async function createBookingWithGuestLink(
   app: INestApplication<Server>,
   hostEmail: string,
-  options: { guestCount?: number; guestIndex?: number } = {},
-): Promise<BookingWithGuestToken> {
-  const { guestCount = 1, guestIndex = 0 } = options;
+  options: { guestCount?: number } = {},
+): Promise<BookingWithGuestLink> {
+  const { guestCount = 1 } = options;
   const hostAgent = request.agent(app.getHttpServer());
   const credentials = { email: hostEmail, password: 'SecurePassword123!' };
 
@@ -88,49 +89,82 @@ export async function createBookingWithGuestToken(
   const { id: bookingId, coordinatorToken: rawCoordinatorToken } =
     booking.body as CreateBookingResponseDto;
 
-  const guestId = (await findBooking(app, bookingId)).guestRegistrations[
-    guestIndex
-  ]._id.toString();
+  const guestIds = (await findBooking(app, bookingId)).guestRegistrations.map(
+    (registration) => registration._id.toString(),
+  );
 
   return {
     hostAgent,
     bookingId,
-    guestId,
-    rawGuestToken: await issueGuestToken(hostAgent, bookingId, guestId),
+    guestIds,
+    rawGuestLinkToken: await issueGuestLink(hostAgent, bookingId),
     rawCoordinatorToken,
   };
 }
 
-/** Issues a new guest token for one guest registration, as its host. */
-export async function issueGuestToken(
+/** Issues a new guest link for the booking, as its host. */
+export async function issueGuestLink(
   hostAgent: TestAgent,
   bookingId: string,
-  guestId: string,
 ): Promise<string> {
-  const token = await hostAgent.post(
-    `/api/bookings/${bookingId}/guests/${guestId}/token`,
-  );
+  const token = await hostAgent.post(`/api/bookings/${bookingId}/guest-link`);
   expect(token.status).toBe(200);
 
-  return (token.body as RegenerateGuestTokenResponseDto).guestToken;
+  return (token.body as GuestLinkTokenResponseDto).guestLinkToken;
 }
 
-/** Exchanges a guest token for a guest session cookie on a new agent. */
-export async function createGuestSession(
+/**
+ * Opens the guest link on an agent: exchanges it for the guest link cookie.
+ * A new agent, so a new browser, unless one is given.
+ */
+export async function openGuestLink(
   app: INestApplication<Server>,
-  rawGuestToken: string,
+  rawGuestLinkToken: string,
+  guestAgent: TestAgent = request.agent(app.getHttpServer()),
 ): Promise<TestAgent> {
-  const guestAgent = request.agent(app.getHttpServer());
-
   expect(
     (
       await guestAgent
         .post('/api/public/sessions/guest')
-        .set('Authorization', `Bearer ${rawGuestToken}`)
+        .set('Authorization', `Bearer ${rawGuestLinkToken}`)
     ).status,
   ).toBe(200);
 
   return guestAgent;
+}
+
+/** A guest's submission through the guest link; returns the response. */
+export function addGuest(
+  guestAgent: TestAgent,
+  details: Record<string, unknown> = {},
+) {
+  return guestAgent
+    .post('/api/public/guest/registrations')
+    .send({ ...GUEST_DETAILS, ...details });
+}
+
+/**
+ * The ID of the registration that holds the given details' document. A
+ * guest's submission doesn't return it, so tests read it from the database.
+ */
+export async function findRegistrationIdByDocument(
+  app: INestApplication<Server>,
+  bookingId: string,
+  details: Record<string, unknown> = {},
+): Promise<string> {
+  const { citizenshipCode, documentNumber } = {
+    ...GUEST_DETAILS,
+    ...details,
+  };
+  const documentKey = toDocumentKey(citizenshipCode, documentNumber);
+  const registration = (
+    await findBooking(app, bookingId)
+  ).guestRegistrations.find(
+    ({ details: stored }) => stored?.documentKey === documentKey,
+  );
+  assert(registration);
+
+  return registration._id.toString();
 }
 
 /** Exchanges a coordinator token for a coordinator session on a new agent. */

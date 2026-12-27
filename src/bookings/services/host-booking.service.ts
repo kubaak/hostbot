@@ -23,8 +23,8 @@ import {
   CreateBookingResponseDto,
 } from '../dto/booking-response.dto';
 import {
+  GuestLinkTokenResponseDto,
   RegenerateCoordinatorTokenResponseDto,
-  RegenerateGuestTokenResponseDto,
 } from '../dto/coordinator.dto';
 import { GuestRegistrationResponseDto } from '../dto/guest-response.dto';
 
@@ -183,18 +183,21 @@ export class HostBookingService {
     // submission made after the host loaded the page.
     this.guestSlotService.assertExpectedUpdatedAt(slot, dto.expectedUpdatedAt);
 
-    this.guestSlotService.applyHostGuestDetails(slot, dto, new Date());
+    this.guestSlotService.applyHostGuestDetails(booking, slot, dto, new Date());
 
     await this.repository.save(booking);
 
     return this.mapper.toGuestRegistrationResponse(slot);
   }
 
-  async generateGuestToken(
+  /**
+   * Generates or replaces the booking's guest link. The old link stops
+   * submitting registrations; those already submitted are kept.
+   */
+  async generateGuestLink(
     hostId: string,
     bookingId: string,
-    guestId: string,
-  ): Promise<RegenerateGuestTokenResponseDto> {
+  ): Promise<GuestLinkTokenResponseDto> {
     const booking = await this.repository.findOpenByIdForHost(
       hostId,
       bookingId,
@@ -204,39 +207,33 @@ export class HostBookingService {
 
     this.ensureAccessNotExpired(booking.coordinatorAccess.expiresAt, now);
 
-    const slot = this.guestSlotService.findSlot(booking, guestId);
-
-    const { rawToken, access } = this.accessService.rotateGuestAccess(
-      booking.coordinatorAccess.expiresAt,
+    const { rawToken, access } = this.accessService.createGuestLinkAccess(
       now,
+      booking.coordinatorAccess.expiresAt,
     );
 
-    /*
-     * Replacing the complete access object invalidates the previous token
-     * and clears any previous revokedAt value.
-     */
-    slot.access = access;
+    booking.guestLinkAccess = access;
 
     await this.repository.save(booking);
 
-    return Object.assign(new RegenerateGuestTokenResponseDto(), {
-      guestToken: rawToken,
+    return Object.assign(new GuestLinkTokenResponseDto(), {
+      guestLinkToken: rawToken,
     });
   }
 
-  async revokeGuestAccess(
+  async revokeGuestLink(
     hostId: string,
     bookingId: string,
-    guestId: string,
   ): Promise<{ revoked: boolean }> {
     const booking = await this.repository.findByIdForHost(hostId, bookingId);
 
-    const slot = this.guestSlotService.findSlot(booking, guestId);
-
-    const revoked = this.accessService.revokeGuestAccess(slot, new Date());
+    const revoked = this.accessService.revokeGuestLinkAccess(
+      booking,
+      new Date(),
+    );
 
     if (!revoked) {
-      throw new NotFoundException('Guest access not found');
+      throw new NotFoundException('Guest link not found');
     }
 
     await this.repository.save(booking);
@@ -244,6 +241,28 @@ export class HostBookingService {
     return {
       revoked: true,
     };
+  }
+
+  /**
+   * Returns a submitted registration to pending, removing its details.
+   */
+  async releaseGuestRegistration(
+    hostId: string,
+    bookingId: string,
+    guestId: string,
+  ): Promise<GuestRegistrationResponseDto> {
+    const booking = await this.repository.findOpenByIdForHost(
+      hostId,
+      bookingId,
+    );
+
+    const slot = this.guestSlotService.findSlot(booking, guestId);
+
+    this.guestSlotService.releaseSlot(slot);
+
+    await this.repository.save(booking);
+
+    return this.mapper.toGuestRegistrationResponse(slot);
   }
 
   async regenerateCoordinatorToken(

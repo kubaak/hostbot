@@ -1,14 +1,6 @@
 import { getConnection } from './e2e-app';
-import {
-  createGuestSession,
-  findBooking,
-  GUEST_DETAILS,
-  issueGuestToken,
-} from './guest-registration-fixtures';
-import {
-  type NotificationFixture,
-  useNotificationTestContext,
-} from './guest-registration-notification-fixtures';
+import { GUEST_DETAILS } from './guest-registration-fixtures';
+import { useNotificationTestContext } from './guest-registration-notification-fixtures';
 
 const HOST_EMAIL = 'edge-case-host@hostbot.test';
 
@@ -19,29 +11,34 @@ const HOST_EMAIL = 'edge-case-host@hostbot.test';
  * several guests on one booking.
  */
 describe('Guest registration notification edge cases (e2e)', () => {
-  const { app, emailSender, logger, setUp, guestWrite, waitForEmails } =
-    useNotificationTestContext(HOST_EMAIL);
+  const {
+    app,
+    emailSender,
+    logger,
+    setUp,
+    anotherGuest,
+    guestSubmit,
+    waitForEmails,
+  } = useNotificationTestContext(HOST_EMAIL);
 
-  it('sends no email when the host is inactive, and the guest can still submit and correct', async () => {
+  it('sends no email when the host is inactive, and the guest can still submit', async () => {
     const fixture = await setUp();
     await getConnection(app())
       .collection('hosts')
       .updateOne({ email: HOST_EMAIL }, { $set: { isActive: false } });
 
-    await guestWrite(fixture);
-    await guestWrite(fixture, { surname: 'Corrected' });
+    await guestSubmit(fixture);
 
     await waitForEmails(0);
   });
 
-  it('sends no email when the host no longer exists, and the guest can still submit and correct', async () => {
+  it('sends no email when the host no longer exists, and the guest can still submit', async () => {
     const fixture = await setUp();
     await getConnection(app())
       .collection('hosts')
       .deleteOne({ email: HOST_EMAIL });
 
-    await guestWrite(fixture);
-    await guestWrite(fixture, { surname: 'Corrected' });
+    await guestSubmit(fixture);
 
     await waitForEmails(0);
   });
@@ -60,15 +57,11 @@ describe('Guest registration notification edge cases (e2e)', () => {
         emailSender.failure = failure;
 
         const response = await fixture.guestAgent
-          .put('/api/public/guest-registration')
-          .send({ ...GUEST_DETAILS, guestId: fixture.guestId });
+          .post('/api/public/guest/registrations')
+          .send(GUEST_DETAILS);
 
-        expect(response.status).toBe(200);
-        expect(response.body).toMatchObject({
-          id: fixture.guestId,
-          status: 'submitted',
-          detailsHidden: true,
-        });
+        expect(response.status).toBe(201);
+        expect(response.body).toEqual({ bookingId: fixture.bookingId });
         await waitForEmails(1);
         expect(unhandledRejections).toEqual([]);
       } finally {
@@ -81,7 +74,7 @@ describe('Guest registration notification edge cases (e2e)', () => {
     const fixture = await setUp();
     emailSender.failure = 'reject';
 
-    await guestWrite(fixture);
+    await guestSubmit(fixture);
     await waitForEmails(1);
 
     const errors = logger.entries.filter(({ level }) => level === 'error');
@@ -99,7 +92,7 @@ describe('Guest registration notification edge cases (e2e)', () => {
 
     for (const secret of [
       HOST_EMAIL,
-      fixture.rawGuestToken,
+      fixture.rawGuestLinkToken,
       GUEST_DETAILS.surname,
       GUEST_DETAILS.givenNames,
       GUEST_DETAILS.documentNumber,
@@ -110,19 +103,12 @@ describe('Guest registration notification edge cases (e2e)', () => {
 
   it('sends each of two guests on one booking their own email, with running totals', async () => {
     const first = await setUp({ guestCount: 3 });
-    const secondGuestId = (
-      await findBooking(app(), first.bookingId)
-    ).guestRegistrations[1]._id.toString();
-    const second: NotificationFixture = {
-      ...first,
-      guestId: secondGuestId,
-      guestAgent: await createGuestSession(
-        app(),
-        await issueGuestToken(first.hostAgent, first.bookingId, secondGuestId),
-      ),
-    };
+    const second = await anotherGuest(first);
 
-    await Promise.all([guestWrite(first), guestWrite(second)]);
+    await Promise.all([
+      guestSubmit(first),
+      guestSubmit(second, { documentNumber: 'CD999' }),
+    ]);
 
     const emails = await waitForEmails(2);
     const pattern =

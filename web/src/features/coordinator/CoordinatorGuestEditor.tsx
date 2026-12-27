@@ -1,7 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { apiRequest } from '@/api/client';
-import { describeError, isApiError, isPublicAccessLost } from '@/api/errors';
+import {
+  describeError,
+  isConcurrentChange,
+  isPublicAccessLost,
+} from '@/api/errors';
 import { queryKeys } from '@/api/query-keys';
 import type {
   CoordinatorBooking,
@@ -108,7 +112,7 @@ export function CoordinatorGuestEditor({
       setMode('edit');
       return saved.updatedAt ?? null;
     } catch (cause) {
-      if (isPublicAccessLost(cause) || isApiError(cause, 'conflict')) {
+      if (isPublicAccessLost(cause) || isConcurrentChange(cause)) {
         void queryClient.invalidateQueries({ queryKey: bookingKey });
       }
       throw cause;

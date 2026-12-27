@@ -7,11 +7,13 @@ import type {
 } from '../src/notifications/email-sender';
 import { clearTestDatabase, createE2eApp } from './e2e-app';
 import {
-  type BookingWithGuestToken,
-  createBookingWithGuestToken,
-  createGuestSession,
+  addGuest,
+  type BookingWithGuestLink,
+  createBookingWithGuestLink,
   findBooking,
+  findRegistrationIdByDocument,
   GUEST_DETAILS,
+  openGuestLink,
   type TestAgent,
 } from './guest-registration-fixtures';
 
@@ -87,8 +89,11 @@ export class RecordingEmailSender implements EmailSender {
   }
 }
 
-export interface NotificationFixture extends BookingWithGuestToken {
+export interface NotificationFixture extends BookingWithGuestLink {
+  /** One guest's browser, with the guest link opened. */
   guestAgent: TestAgent;
+  /** The registration this guest's submission filled. */
+  submittedGuestId?: string;
   stay: string;
 }
 
@@ -96,17 +101,19 @@ export interface NotificationTestContext {
   app: () => INestApplication<Server>;
   emailSender: RecordingEmailSender;
   logger: RecordingLogger;
-  /** Creates the host's booking and a guest session for one of its guests. */
-  setUp: (options?: {
-    guestCount?: number;
-    guestIndex?: number;
-  }) => Promise<NotificationFixture>;
-  /** A guest's own write through their guest link; expects a 200. */
-  guestWrite: (
+  /** Creates the host's booking and opens its guest link in one browser. */
+  setUp: (options?: { guestCount?: number }) => Promise<NotificationFixture>;
+  /** Another guest's browser on the same booking, with the guest link opened. */
+  anotherGuest: (fixture: NotificationFixture) => Promise<NotificationFixture>;
+  /** The guest's submission through the guest link; expects a 201. */
+  guestSubmit: (
     fixture: NotificationFixture,
     details?: Record<string, unknown>,
   ) => Promise<void>;
-  /** The host's write in the guest editor; expects a 200. */
+  /**
+   * The host's write in the guest editor, of the guest's registration or
+   * else the first one; expects a 200.
+   */
   hostWrite: (
     fixture: NotificationFixture,
     details?: Record<string, unknown>,
@@ -157,14 +164,14 @@ export function useNotificationTestContext(
     logger,
 
     async setUp(options = {}) {
-      const booking = await createBookingWithGuestToken(
+      const booking = await createBookingWithGuestLink(
         getApp(),
         hostEmail,
         options,
       );
-      const guestAgent = await createGuestSession(
+      const guestAgent = await openGuestLink(
         getApp(),
-        booking.rawGuestToken,
+        booking.rawGuestLinkToken,
       );
       const { checkIn, checkOut } = await findBooking(
         getApp(),
@@ -174,17 +181,29 @@ export function useNotificationTestContext(
       return { ...booking, guestAgent, stay: `${checkIn}–${checkOut}` };
     },
 
-    async guestWrite(fixture, details = {}) {
-      const response = await fixture.guestAgent
-        .put('/api/public/guest-registration')
-        .send({ ...GUEST_DETAILS, guestId: fixture.guestId, ...details });
+    async anotherGuest(fixture) {
+      return {
+        ...fixture,
+        guestAgent: await openGuestLink(getApp(), fixture.rawGuestLinkToken),
+        submittedGuestId: undefined,
+      };
+    },
 
-      expect(response.status).toBe(200);
+    async guestSubmit(fixture, details = {}) {
+      const response = await addGuest(fixture.guestAgent, details);
+
+      expect(response.status).toBe(201);
+      fixture.submittedGuestId = await findRegistrationIdByDocument(
+        getApp(),
+        fixture.bookingId,
+        details,
+      );
     },
 
     async hostWrite(fixture, details = {}) {
+      const guestId = fixture.submittedGuestId ?? fixture.guestIds[0];
       const response = await fixture.hostAgent
-        .put(`/api/bookings/${fixture.bookingId}/guests/${fixture.guestId}`)
+        .put(`/api/bookings/${fixture.bookingId}/guests/${guestId}`)
         .send({ ...GUEST_DETAILS, ...details });
 
       expect(response.status).toBe(200);

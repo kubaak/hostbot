@@ -23,10 +23,14 @@ export class PublicAccessCookieService {
     );
   }
 
-  setGuestAccess(response: Response, rawToken: string, expiresAt: Date): void {
+  setGuestAccess(
+    response: Response,
+    guestLinkToken: string,
+    expiresAt: Date,
+  ): void {
     response.cookie(
-      PublicAccessCookie.Guest,
-      rawToken,
+      PublicAccessCookie.GuestLink,
+      guestLinkToken,
       this.createOptions(expiresAt),
     );
   }
@@ -39,7 +43,10 @@ export class PublicAccessCookieService {
   }
 
   clearGuestAccess(response: Response): void {
-    response.clearCookie(PublicAccessCookie.Guest, this.createClearOptions());
+    response.clearCookie(
+      PublicAccessCookie.GuestLink,
+      this.createClearOptions(),
+    );
   }
 
   private createOptions(expiresAt: Date): CookieOptions {

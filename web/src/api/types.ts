@@ -68,9 +68,14 @@ export interface GuestSaveBody extends GuestInput {
   expectedUpdatedAt: IsoDateTime | null;
 }
 
-/** `updatedAt` is sent back as `expectedUpdatedAt` on the next save. */
-export type PublicGuestRegistration =
-  Schemas['PublicGuestRegistrationResponseDto'];
+/**
+ * What the guest link shows: the booking basics and whether a guest can be
+ * added now. Never a registration, not even one this browser submitted.
+ */
+export type GuestBookingContext = Schemas['GuestBookingContextResponseDto'];
+/** A guest's submission went through; nothing of it comes back. */
+export type GuestSubmission = Schemas['GuestSubmissionResponseDto'];
+export type NewGuestAvailability = Schemas['NewGuestAvailability'];
 
 export type GuestSession = Schemas['GuestSessionResponseDto'];
 export type CoordinatorSession = Schemas['CoordinatorSessionResponseDto'];
@@ -79,9 +84,10 @@ export type CoordinatorSession = Schemas['CoordinatorSessionResponseDto'];
 export type RegistrationAuthor = Schemas['RegistrationAuthor'];
 
 /**
- * Slot state only, never personal data. Details the coordinator may see
- * (author coordinator or host) are read one registration at a time; guest-
- * written ones are never sent to the coordinator and can only be replaced.
+ * Slot state and the guest's name only. Details the coordinator may see
+ * (author coordinator or host) are read one registration at a time; the rest
+ * of guest-written ones are never sent to the coordinator, which can only
+ * replace or release them.
  */
 export type CoordinatorGuestSlot = Schemas['CoordinatorGuestSlotResponseDto'];
 
@@ -96,5 +102,8 @@ export type CoordinatorBooking = Schemas['CoordinatorBookingResponseDto'];
 
 export type CoordinatorTokenResponse =
   Schemas['RegenerateCoordinatorTokenResponseDto'];
-export type GuestTokenResponse = Schemas['RegenerateGuestTokenResponseDto'];
+/** The booking's one guest link, shared by all its guests; shown once. */
+export type GuestLinkTokenResponse = Schemas['GuestLinkTokenResponseDto'];
 export type RevokeAccessResponse = Schemas['RevokeAccessResponseDto'];
+export type ReleaseRegistrationResponse =
+  Schemas['ReleaseRegistrationResponseDto'];

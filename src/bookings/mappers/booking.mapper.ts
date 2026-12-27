@@ -14,14 +14,12 @@ import {
   CoordinatorGuestSlotResponseDto,
 } from '../dto/coordinator.dto';
 import {
+  GuestBookingContextResponseDto,
   GuestDetailsResponseDto,
   GuestRegistrationResponseDto,
-  PublicGuestRegistrationResponseDto,
+  NewGuestAvailability,
 } from '../dto/guest-response.dto';
-import {
-  effectiveAuthor,
-  hidesDetailsFromGuestLink,
-} from '../services/registration-visibility';
+import { effectiveAuthor } from '../services/registration-visibility';
 
 /**
  * Stateless mapper for constructing response DTOs from booking domain objects.
@@ -48,7 +46,10 @@ export class BookingMapper {
   /**
    * Map a booking document to a detail response including guest registrations.
    */
-  toBookingDetailResponse(booking: BookingDocument): BookingDetailResponseDto {
+  toBookingDetailResponse(
+    booking: BookingDocument,
+    now: Date = new Date(),
+  ): BookingDetailResponseDto {
     return Object.assign(new BookingDetailResponseDto(), {
       id: booking._id.toString(),
       accommodationId: booking.accommodationId.toString(),
@@ -61,6 +62,7 @@ export class BookingMapper {
       submittedGuestCount: booking.guestRegistrations.filter(
         (guest) => guest.status === GuestRegistrationStatus.Submitted,
       ).length,
+      hasActiveGuestLink: this.hasActiveGuestLink(booking, now),
       guestRegistrations: booking.guestRegistrations.map((slot) =>
         this.toGuestRegistrationResponse(slot),
       ),
@@ -91,8 +93,8 @@ export class BookingMapper {
   }
 
   /**
-   * Map a booking document to a coordinator response.
-   * Does not expose guest PII.
+   * Map a booking document to a coordinator response. Of the details, only
+   * the guest's name is included, whoever wrote them.
    */
   toCoordinatorBookingResponse(
     booking: BookingDocument,
@@ -103,7 +105,8 @@ export class BookingMapper {
         Object.assign(new CoordinatorGuestSlotResponseDto(), {
           id: slot._id.toString(),
           status: slot.status,
-          hasActiveLink: this.hasActiveGuestAccess(slot, now),
+          surname: slot.details?.surname,
+          givenNames: slot.details?.givenNames,
           author: effectiveAuthor(slot),
           updatedAt: slot.updatedAt?.toISOString(),
         }),
@@ -118,20 +121,20 @@ export class BookingMapper {
       submittedGuestCount: booking.guestRegistrations.filter(
         (slot) => slot.status === GuestRegistrationStatus.Submitted,
       ).length,
+      hasActiveGuestLink: this.hasActiveGuestLink(booking, now),
       guestRegistrations,
     });
   }
 
   /**
-   * Map a guest registration to a response with full details, for the host
-   * and for a coordinator allowed to see them.
-   *
-   * With `throughGuestLink`, details the guest link may not show are left
-   * out and `detailsHidden` says so.
+   * Map a guest registration to a response with full details: for the
+   * host, and for a coordinator allowed to see them.
    */
   toGuestRegistrationResponse(
-    slot: GuestRegistration,
-    { throughGuestLink = false }: { throughGuestLink?: boolean } = {},
+    slot: Pick<
+      GuestRegistration,
+      '_id' | 'status' | 'details' | 'author' | 'submittedAt' | 'updatedAt'
+    >,
   ): GuestRegistrationResponseDto {
     const response = Object.assign(new GuestRegistrationResponseDto(), {
       id: slot._id.toString(),
@@ -144,13 +147,7 @@ export class BookingMapper {
       response.author = author;
     }
 
-    const detailsHidden = throughGuestLink && hidesDetailsFromGuestLink(slot);
-
-    if (throughGuestLink) {
-      response.detailsHidden = detailsHidden;
-    }
-
-    if (slot.details && !detailsHidden) {
+    if (slot.details) {
       response.details = this.toGuestDetailsResponse(slot.details);
     }
 
@@ -165,45 +162,23 @@ export class BookingMapper {
     return response;
   }
 
-  /**
-   * Map a guest registration to a public response for guest access.
-   * Does not expose guest PII until status is Submitted, nor guest-written
-   * details through any guest link (the coordinator may hold its token).
-   */
-  toPublicGuestRegistrationResponse(
-    booking: BookingDocument,
-    slot: GuestRegistration,
-  ): PublicGuestRegistrationResponseDto {
-    const detailsHidden =
-      slot.status === GuestRegistrationStatus.Submitted &&
-      hidesDetailsFromGuestLink(slot);
-
-    const response = Object.assign(new PublicGuestRegistrationResponseDto(), {
-      guestId: slot._id.toString(),
+  /** Map what the guest link shows: the booking basics, no registration. */
+  toGuestBookingContextResponse(
+    booking: Pick<
+      BookingDocument,
+      '_id' | 'accommodationName' | 'checkIn' | 'checkOut'
+    >,
+    hasPendingRegistration: boolean,
+  ): GuestBookingContextResponseDto {
+    return Object.assign(new GuestBookingContextResponseDto(), {
+      bookingId: booking._id.toString(),
       accommodationName: booking.accommodationName,
-      bookingCheckIn: booking.checkIn,
-      bookingCheckOut: booking.checkOut,
-      status: slot.status,
-      detailsHidden,
+      checkIn: booking.checkIn,
+      checkOut: booking.checkOut,
+      newGuests: hasPendingRegistration
+        ? NewGuestAvailability.Available
+        : NewGuestAvailability.Full,
     });
-
-    if (
-      slot.details &&
-      slot.status === GuestRegistrationStatus.Submitted &&
-      !detailsHidden
-    ) {
-      response.details = this.toGuestDetailsResponse(slot.details);
-    }
-
-    if (slot.submittedAt) {
-      response.submittedAt = slot.submittedAt.toISOString();
-    }
-
-    if (slot.updatedAt) {
-      response.updatedAt = slot.updatedAt.toISOString();
-    }
-
-    return response;
   }
 
   /**
@@ -224,11 +199,13 @@ export class BookingMapper {
     });
   }
 
-  private hasActiveGuestAccess(slot: GuestRegistration, now: Date): boolean {
+  private hasActiveGuestLink(booking: BookingDocument, now: Date): boolean {
+    const access = booking.guestLinkAccess;
+
     return (
-      slot.access !== undefined &&
-      slot.access.revokedAt === undefined &&
-      slot.access.expiresAt > now
+      access !== undefined &&
+      access.revokedAt === undefined &&
+      access.expiresAt > now
     );
   }
 }

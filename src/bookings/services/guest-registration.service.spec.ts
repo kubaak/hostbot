@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { Types } from 'mongoose';
 import { GuestRegistrationService } from './guest-registration.service';
@@ -11,176 +11,276 @@ import {
   BookingDocument,
   GuestRegistrationStatus,
 } from '../schemas/booking.schema';
-import { PublicGuestSubmissionDto } from '../dto/guest.dto';
+import type { NewGuestSubmissionDto } from '../dto/guest.dto';
 import { CitizenshipCode } from '../schemas/citizenship-code.enum';
 import { PurposeCode } from '../schemas/purpose-code.enum';
+import { RegistrationAuthor } from '../schemas/registration-author.enum';
 
-describe('Public guest identity precondition', () => {
-  const id = new Types.ObjectId();
-  const booking = {
-    _id: new Types.ObjectId(),
-    accommodationName: 'Apartment',
-    checkIn: '2030-01-01',
-    checkOut: '2030-01-03',
-    guestRegistrations: [
-      {
-        _id: id,
-        status: GuestRegistrationStatus.Pending,
-        access: { tokenHash: 'hash', expiresAt: new Date('2030-01-01') },
-      },
-    ],
-  } as unknown as BookingDocument;
+const dto: NewGuestSubmissionDto = {
+  surname: 'Smith',
+  givenNames: 'Jane',
+  dateOfBirth: '1990-01-01',
+  citizenshipCode: CitizenshipCode.USA,
+  purposeCode: PurposeCode.Tourism,
+  documentNumber: '123',
+  permanentHomeAddress: 'Home',
+  hasPermanentResidenceInCzechRepublic: false,
+};
+
+function codeOf(error: unknown): unknown {
+  return error instanceof ConflictException
+    ? (error.getResponse() as { code?: string }).code
+    : undefined;
+}
+
+describe('GuestRegistrationService', () => {
+  const expiresAt = new Date('2030-01-01');
+  const firstId = new Types.ObjectId();
+  const secondId = new Types.ObjectId();
+  const bookingId = new Types.ObjectId();
+
+  const linkBooking = (statuses: GuestRegistrationStatus[]): BookingDocument =>
+    ({
+      _id: bookingId,
+      accommodationName: 'Apartment',
+      checkIn: '2030-01-01',
+      checkOut: '2030-01-05',
+      guestLinkAccess: { expiresAt },
+      guestRegistrations: statuses.map((status, index) => ({
+        _id: [firstId, secondId][index],
+        status,
+      })),
+    }) as unknown as BookingDocument;
+
+  const writtenBooking = (guestId: Types.ObjectId): BookingDocument =>
+    ({
+      _id: bookingId,
+      guestRegistrations: [
+        {
+          _id: guestId,
+          status: GuestRegistrationStatus.Submitted,
+          author: RegistrationAuthor.Guest,
+          details: { ...dto, documentKey: 'USA:123' },
+          updatedAt: new Date('2029-12-01T00:00:00.000Z'),
+        },
+      ],
+    }) as unknown as BookingDocument;
+
   const repository = {
-    findByGuestToken: jest.fn(),
-    updateGuestRegistrationByToken: jest.fn(),
+    findByGuestLinkToken: jest.fn(),
+    submitGuestRegistration: jest.fn(),
+    hasDuplicateDocument: jest.fn(),
   };
+  const notifier = { notify: jest.fn() };
   let service: GuestRegistrationService;
+
   beforeEach(async () => {
     jest.clearAllMocks();
-    repository.findByGuestToken.mockResolvedValue(booking);
-    repository.updateGuestRegistrationByToken.mockResolvedValue({
-      booking,
-      outcome: 'submission',
-    });
+    notifier.notify.mockResolvedValue(undefined);
+    repository.hasDuplicateDocument.mockResolvedValue(false);
+
     const module = await Test.createTestingModule({
       providers: [
         GuestRegistrationService,
         BookingMapper,
         GuestSlotService,
+        BookingAccessService,
         { provide: BookingRepository, useValue: repository },
-        {
-          provide: BookingAccessService,
-          useValue: { hashToken: () => 'hash' },
-        },
-        {
-          provide: GuestRegistrationNotifier,
-          useValue: { notify: () => Promise.resolve() },
-        },
+        { provide: GuestRegistrationNotifier, useValue: notifier },
       ],
     }).compile();
     service = module.get(GuestRegistrationService);
   });
 
-  it('returns the cookie-authorized slot identity', async () => {
-    expect(await service.getRegistration('token')).toMatchObject({
-      guestId: id.toString(),
-      accommodationName: 'Apartment',
+  const access = new BookingAccessService();
+
+  describe('validateGuestLink', () => {
+    it('returns the booking and the link expiry for the cookie', async () => {
+      repository.findByGuestLinkToken.mockResolvedValue(
+        linkBooking([GuestRegistrationStatus.Pending]),
+      );
+
+      expect(await service.validateGuestLink('link')).toEqual({
+        bookingId: bookingId.toString(),
+        expiresAt,
+      });
+      expect(repository.findByGuestLinkToken).toHaveBeenCalledWith(
+        access.hashToken('link'),
+        expect.any(Date),
+      );
+    });
+
+    it('is the uniform 404 without an active link', async () => {
+      repository.findByGuestLinkToken.mockResolvedValue(null);
+
+      await expect(service.validateGuestLink('stale')).rejects.toThrow(
+        NotFoundException,
+      );
     });
   });
 
-  it('binds the session exchange identity and cookie expiry to the same validated slot', async () => {
-    expect(await service.validateToken('invitation-token')).toEqual({
-      guestId: id.toString(),
-      expiresAt: booking.guestRegistrations[0].access?.expiresAt,
+  describe('getBookingContext', () => {
+    it('shows the booking basics, and that a guest can still be added', async () => {
+      repository.findByGuestLinkToken.mockResolvedValue(
+        linkBooking([
+          GuestRegistrationStatus.Submitted,
+          GuestRegistrationStatus.Pending,
+        ]),
+      );
+
+      const context = await service.getBookingContext('link');
+
+      expect(context).toEqual({
+        bookingId: bookingId.toString(),
+        accommodationName: 'Apartment',
+        checkIn: '2030-01-01',
+        checkOut: '2030-01-05',
+        newGuests: 'available',
+      });
+      expect(repository.findByGuestLinkToken).toHaveBeenCalledWith(
+        access.hashToken('link'),
+        expect.any(Date),
+      );
     });
-    expect(repository.findByGuestToken).toHaveBeenCalledTimes(1);
-  });
 
-  it('rejects a draft for another slot without invoking the atomic write', async () => {
-    await expect(
-      service.writeRegistration('token', {
-        guestId: new Types.ObjectId().toString(),
-      } as PublicGuestSubmissionDto),
-    ).rejects.toThrow('Registration not found');
-    expect(repository.updateGuestRegistrationByToken).not.toHaveBeenCalled();
-  });
+    it('says the booking is full when nothing is pending', async () => {
+      repository.findByGuestLinkToken.mockResolvedValue(
+        linkBooking([GuestRegistrationStatus.Submitted]),
+      );
 
-  it('rejects the prior slot identity when the cookie now authorizes a different guest', async () => {
-    const otherSlotId = new Types.ObjectId();
-    repository.findByGuestToken.mockResolvedValue({
-      ...booking,
-      guestRegistrations: [
-        { ...booking.guestRegistrations[0], _id: otherSlotId },
-      ],
+      const context = await service.getBookingContext('link');
+
+      expect(context.newGuests).toBe('full');
     });
-    await expect(
-      service.writeRegistration('new-cookie-token', {
-        guestId: id.toString(),
-      } as PublicGuestSubmissionDto),
-    ).rejects.toThrow('Registration not found');
-    expect(repository.updateGuestRegistrationByToken).not.toHaveBeenCalled();
-  });
 
-  it('preserves the slot and token conditions on an authorized atomic write', async () => {
-    await service.writeRegistration('token', dto);
-    expect(repository.updateGuestRegistrationByToken).toHaveBeenCalledWith(
-      booking._id,
-      'hash',
-      id,
-      expect.objectContaining({ surname: 'Smith' }),
-      expect.any(Date),
-      undefined,
-    );
-  });
+    it('is the uniform 404 without an active link', async () => {
+      repository.findByGuestLinkToken.mockResolvedValue(null);
 
-  const dto: PublicGuestSubmissionDto = {
-    guestId: id.toString(),
-    surname: 'Smith',
-    givenNames: 'Jane',
-    dateOfBirth: '1990-01-01',
-    citizenshipCode: CitizenshipCode.USA,
-    purposeCode: PurposeCode.Tourism,
-    documentNumber: '123',
-    permanentHomeAddress: 'Home',
-    hasPermanentResidenceInCzechRepublic: false,
-  };
-
-  it('rejects a draft based on an older save with 409, without writing', async () => {
-    await expect(
-      service.writeRegistration('token', {
-        ...dto,
-        expectedUpdatedAt: '2026-01-01T00:00:00.000Z',
-      }),
-    ).rejects.toBeInstanceOf(ConflictException);
-    expect(repository.updateGuestRegistrationByToken).not.toHaveBeenCalled();
-  });
-
-  it('passes the precondition to the atomic write', async () => {
-    await service.writeRegistration('token', {
-      ...dto,
-      expectedUpdatedAt: null,
+      await expect(service.getBookingContext('stale')).rejects.toThrow(
+        NotFoundException,
+      );
     });
-    expect(repository.updateGuestRegistrationByToken).toHaveBeenCalledWith(
-      booking._id,
-      'hash',
-      id,
-      expect.any(Object),
-      expect.any(Date),
-      null,
-    );
   });
 
-  it('reports a lost write race as 409 while the same slot is still accessible', async () => {
-    repository.updateGuestRegistrationByToken.mockResolvedValue(null);
-    await expect(
-      service.writeRegistration('token', dto),
-    ).rejects.toBeInstanceOf(ConflictException);
-  });
+  describe('submitRegistration', () => {
+    it('submits the next pending registration and notifies the host', async () => {
+      repository.findByGuestLinkToken.mockResolvedValue(
+        linkBooking([
+          GuestRegistrationStatus.Submitted,
+          GuestRegistrationStatus.Pending,
+        ]),
+      );
+      repository.submitGuestRegistration.mockResolvedValue({
+        booking: writtenBooking(secondId),
+        outcome: 'submission',
+      });
 
-  it('surfaces a database failure during the lost-race re-read instead of a 404', async () => {
-    const failure = new Error('connection reset');
-    repository.updateGuestRegistrationByToken.mockResolvedValue(null);
-    repository.findByGuestToken
-      .mockResolvedValueOnce(booking)
-      .mockRejectedValueOnce(failure);
-    await expect(service.writeRegistration('token', dto)).rejects.toBe(failure);
-  });
+      const result = await service.submitRegistration('link', dto);
 
-  it('accepts the slot identity in uppercase hex', async () => {
-    await service.writeRegistration('token', {
-      ...dto,
-      guestId: id.toString().toUpperCase(),
+      expect(repository.submitGuestRegistration).toHaveBeenCalledWith(
+        access.hashToken('link'),
+        secondId,
+        expect.objectContaining({ surname: 'Smith', documentKey: 'USA:123' }),
+        expect.any(Date),
+      );
+      expect(result).toEqual({ bookingId: bookingId.toString() });
+      expect(notifier.notify).toHaveBeenCalledWith(
+        expect.objectContaining({
+          guestId: secondId,
+          outcome: 'submission',
+          writer: 'guest',
+        }),
+      );
     });
-    expect(repository.updateGuestRegistrationByToken).toHaveBeenCalledTimes(1);
-  });
 
-  it('keeps the uniform 404 when access ended before the write', async () => {
-    repository.updateGuestRegistrationByToken.mockResolvedValue(null);
-    repository.findByGuestToken
-      .mockResolvedValueOnce(booking)
-      .mockResolvedValueOnce(null);
-    await expect(service.writeRegistration('token', dto)).rejects.toThrow(
-      'Registration not found',
-    );
+    it('is a BOOKING_FULL 409 when nothing is pending', async () => {
+      repository.findByGuestLinkToken.mockResolvedValue(
+        linkBooking([GuestRegistrationStatus.Submitted]),
+      );
+
+      const error = await service
+        .submitRegistration('link', dto)
+        .catch((caught: unknown) => caught);
+
+      expect(codeOf(error)).toBe('BOOKING_FULL');
+      expect(repository.submitGuestRegistration).not.toHaveBeenCalled();
+    });
+
+    it('moves on to the next pending registration after losing a race', async () => {
+      repository.findByGuestLinkToken
+        .mockResolvedValueOnce(
+          linkBooking([
+            GuestRegistrationStatus.Pending,
+            GuestRegistrationStatus.Pending,
+          ]),
+        )
+        .mockResolvedValueOnce(
+          linkBooking([
+            GuestRegistrationStatus.Submitted,
+            GuestRegistrationStatus.Pending,
+          ]),
+        );
+      repository.submitGuestRegistration
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce({
+          booking: writtenBooking(secondId),
+          outcome: 'submission',
+        });
+
+      const result = await service.submitRegistration('link', dto);
+
+      expect(result).toEqual({ bookingId: bookingId.toString() });
+      expect(repository.submitGuestRegistration).toHaveBeenLastCalledWith(
+        access.hashToken('link'),
+        secondId,
+        expect.anything(),
+        expect.any(Date),
+      );
+    });
+
+    it('is BOOKING_FULL when another submission took the last registration', async () => {
+      repository.findByGuestLinkToken
+        .mockResolvedValueOnce(linkBooking([GuestRegistrationStatus.Pending]))
+        .mockResolvedValueOnce(
+          linkBooking([GuestRegistrationStatus.Submitted]),
+        );
+      repository.submitGuestRegistration.mockResolvedValue(null);
+
+      const error = await service
+        .submitRegistration('link', dto)
+        .catch((caught: unknown) => caught);
+
+      expect(codeOf(error)).toBe('BOOKING_FULL');
+    });
+
+    it('is a DUPLICATE_DOCUMENT 409 when the booking already holds the document, as on a retried submission', async () => {
+      repository.findByGuestLinkToken.mockResolvedValue(
+        linkBooking([GuestRegistrationStatus.Pending]),
+      );
+      repository.submitGuestRegistration.mockResolvedValue(null);
+      repository.hasDuplicateDocument.mockResolvedValue(true);
+
+      const error = await service
+        .submitRegistration('link', dto)
+        .catch((caught: unknown) => caught);
+
+      expect(codeOf(error)).toBe('DUPLICATE_DOCUMENT');
+      expect(repository.hasDuplicateDocument).toHaveBeenCalledWith(
+        bookingId,
+        'USA:123',
+      );
+    });
+
+    it('is the uniform 404 when the link stops working mid-submission', async () => {
+      repository.findByGuestLinkToken
+        .mockResolvedValueOnce(linkBooking([GuestRegistrationStatus.Pending]))
+        .mockResolvedValueOnce(null);
+      repository.submitGuestRegistration.mockResolvedValue(null);
+
+      await expect(service.submitRegistration('link', dto)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(notifier.notify).not.toHaveBeenCalled();
+    });
   });
 });

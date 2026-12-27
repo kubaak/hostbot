@@ -58,13 +58,156 @@ describe('GuestSlotService', () => {
     return {
       _id: new Types.ObjectId(),
       status: GuestRegistrationStatus.Pending,
-      access: undefined,
       details: undefined,
       submittedAt: undefined,
       updatedAt: undefined,
       ...overrides,
     };
   };
+
+  const bookingOf = (...slots: GuestRegistration[]): BookingDocument =>
+    createMockBooking({
+      guestRegistrations: slots,
+      guestCount: slots.length,
+    });
+
+  const guestDto = {
+    surname: 'Smith',
+    givenNames: 'John',
+    dateOfBirth: '1988-05-12',
+    citizenshipCode: CitizenshipCode.USA,
+    purposeCode: PurposeCode.Tourism,
+    documentNumber: 'ab 123-456',
+    permanentHomeAddress: '123 Main St',
+    hasPermanentResidenceInCzechRepublic: false,
+  };
+
+  describe('createGuestDetails', () => {
+    it('derives the document key from citizenship and the normalized number', () => {
+      expect(service.createGuestDetails(guestDto).documentKey).toBe(
+        'USA:AB123456',
+      );
+    });
+  });
+
+  describe('assertUniqueDocument', () => {
+    const submittedWith = (
+      documentNumber: string,
+      citizenshipCode = CitizenshipCode.USA,
+      withKey = true,
+    ): GuestRegistration => {
+      const details = service.createGuestDetails({
+        ...guestDto,
+        documentNumber,
+        citizenshipCode,
+      });
+
+      if (!withKey) delete details.documentKey;
+
+      return createMockSlot({
+        status: GuestRegistrationStatus.Submitted,
+        details,
+      });
+    };
+
+    it('rejects a document another registration holds, however it was typed', () => {
+      const slot = createMockSlot();
+      const booking = bookingOf(slot, submittedWith('AB123456'));
+
+      expect(() =>
+        service.assertUniqueDocument(
+          booking,
+          slot,
+          service.createGuestDetails(guestDto),
+        ),
+      ).toThrow(ConflictException);
+    });
+
+    it('checks details saved before the key existed', () => {
+      const slot = createMockSlot();
+      const booking = bookingOf(
+        slot,
+        submittedWith('AB123456', undefined, false),
+      );
+
+      expect(() =>
+        service.assertUniqueDocument(
+          booking,
+          slot,
+          service.createGuestDetails(guestDto),
+        ),
+      ).toThrow(ConflictException);
+    });
+
+    it('allows the same number with another citizenship, and the registration itself', () => {
+      const slot = submittedWith('AB123456');
+      const booking = bookingOf(
+        slot,
+        submittedWith('AB123456', CitizenshipCode.CZE),
+      );
+
+      expect(() =>
+        service.assertUniqueDocument(
+          booking,
+          slot,
+          service.createGuestDetails(guestDto),
+        ),
+      ).not.toThrow();
+    });
+
+    it('refuses a host write of a duplicate document', () => {
+      const slot = createMockSlot();
+      const booking = bookingOf(slot, submittedWith('AB123456'));
+
+      expect(() =>
+        service.applyHostGuestDetails(booking, slot, guestDto, new Date()),
+      ).toThrow(ConflictException);
+      expect(slot.status).toBe(GuestRegistrationStatus.Pending);
+    });
+  });
+
+  describe('findNextPendingSlot', () => {
+    it('returns the first pending registration, or undefined when full', () => {
+      const submitted = createMockSlot({
+        status: GuestRegistrationStatus.Submitted,
+      });
+      const pending = createMockSlot();
+
+      expect(service.findNextPendingSlot(bookingOf(submitted, pending))).toBe(
+        pending,
+      );
+      expect(service.findNextPendingSlot(bookingOf(submitted))).toBeUndefined();
+    });
+  });
+
+  describe('releaseSlot', () => {
+    it('returns a submitted registration to pending and removes its details', () => {
+      const slot = createMockSlot({
+        status: GuestRegistrationStatus.Submitted,
+        details: service.createGuestDetails(guestDto),
+        author: RegistrationAuthor.Guest,
+        submittedAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      service.releaseSlot(slot);
+
+      expect(slot).toEqual({
+        _id: slot._id,
+        status: GuestRegistrationStatus.Pending,
+        details: undefined,
+        author: undefined,
+        submittedAt: undefined,
+        updatedAt: undefined,
+      });
+    });
+
+    it('rejects a pending registration with 409', () => {
+      expect(() => service.releaseSlot(createMockSlot())).toThrow(
+        ConflictException,
+      );
+    });
+  });
 
   describe('createPendingSlots', () => {
     it('should create pending slots with correct count', () => {
@@ -98,7 +241,7 @@ describe('GuestSlotService', () => {
     it('makes the host the author when filling a pending registration', () => {
       const slot = createMockSlot({ status: GuestRegistrationStatus.Pending });
 
-      service.applyHostGuestDetails(slot, dto, new Date());
+      service.applyHostGuestDetails(bookingOf(slot), slot, dto, new Date());
 
       expect(slot.author).toBe(RegistrationAuthor.Host);
     });
@@ -111,7 +254,7 @@ describe('GuestSlotService', () => {
           author,
         });
 
-        service.applyHostGuestDetails(slot, dto, new Date());
+        service.applyHostGuestDetails(bookingOf(slot), slot, dto, new Date());
 
         expect(slot.author).toBe(author);
       },
@@ -122,7 +265,7 @@ describe('GuestSlotService', () => {
         status: GuestRegistrationStatus.Submitted,
       });
 
-      service.applyHostGuestDetails(slot, dto, new Date());
+      service.applyHostGuestDetails(bookingOf(slot), slot, dto, new Date());
 
       expect(slot.author).toBeUndefined();
     });
@@ -280,7 +423,7 @@ describe('GuestSlotService', () => {
       };
       const now = new Date();
 
-      service.applyHostGuestDetails(slot, dto, now);
+      service.applyHostGuestDetails(bookingOf(slot), slot, dto, now);
 
       expect(slot.status).toBe(GuestRegistrationStatus.Submitted);
       expect(slot.submittedAt).toBe(now);
@@ -306,7 +449,7 @@ describe('GuestSlotService', () => {
       };
       const now = new Date('2026-07-15');
 
-      service.applyHostGuestDetails(slot, dto, now);
+      service.applyHostGuestDetails(bookingOf(slot), slot, dto, now);
 
       expect(slot.status).toBe(GuestRegistrationStatus.Submitted);
       expect(slot.submittedAt).toBe(originalSubmittedAt);
@@ -328,7 +471,7 @@ describe('GuestSlotService', () => {
       };
       const now = new Date();
 
-      service.applyHostGuestDetails(slot, dto, now);
+      service.applyHostGuestDetails(bookingOf(slot), slot, dto, now);
 
       expect(slot.details?.visaNumber).toBe('V123456');
     });
@@ -347,7 +490,7 @@ describe('GuestSlotService', () => {
         visaNumber: 'V123456',
       };
 
-      service.applyHostGuestDetails(slot, dto, new Date());
+      service.applyHostGuestDetails(bookingOf(slot), slot, dto, new Date());
 
       expect(slot.details).not.toHaveProperty('purposeCode');
       expect(slot.details).not.toHaveProperty('visaNumber');

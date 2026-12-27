@@ -10,7 +10,8 @@ import { isApiError, isPublicAccessLost } from '@/api/errors';
 import { queryKeys } from '@/api/query-keys';
 import type {
   CoordinatorBooking,
-  GuestTokenResponse,
+  GuestLinkTokenResponse,
+  ReleaseRegistrationResponse,
   RevokeAccessResponse,
 } from '@/api/types';
 import { readScopedPublicContext } from '@/lib/public-context';
@@ -63,7 +64,7 @@ export function useCoordinatorBooking(
 
 /**
  * A 404 from a write doesn't by itself mean the session is gone: the host may
- * have revoked that guest's link or removed the slot first. Re-reading the
+ * have revoked the guest link, released or removed the slot first. Re-reading the
  * booking tells the two apart, so the mutation stays pending until the read
  * finishes:
  *
@@ -73,10 +74,11 @@ export function useCoordinatorBooking(
  *   message; the page banner shows the read's error.
  * - The read succeeds: the original error stands and is about the slot.
  */
-function useCoordinatorWrite<T>(
+function useCoordinatorWrite<T, V>(
   bookingId: string,
-  write: (guestId: string) => Promise<T>,
-  hasActiveLinkAfter: boolean,
+  write: (variables: V) => Promise<T>,
+  /** The booking as the write leaves it, shown until the re-read lands. */
+  applyWrite: (booking: CoordinatorBooking, variables: V) => CoordinatorBooking,
 ) {
   const queryClient = useQueryClient();
   const queryKey = queryKeys.coordinator.booking(bookingId);
@@ -86,9 +88,9 @@ function useCoordinatorWrite<T>(
     // A generate response holds a one-time token: don't keep it in the
     // mutation cache.
     gcTime: 0,
-    mutationFn: async (guestId: string) => {
+    mutationFn: async (variables: V) => {
       try {
-        return await write(guestId);
+        return await write(variables);
       } catch (error) {
         if (isPublicAccessLost(error)) {
           try {
@@ -109,9 +111,9 @@ function useCoordinatorWrite<T>(
         throw error;
       }
     },
-    onSuccess: (_response, guestId) => {
-      // Update the slot right away, so the row offers the matching action
-      // (replace with confirmation, or no revoke), then re-read the booking:
+    onSuccess: (_response, variables) => {
+      // Update the booking right away, so the page offers the matching
+      // action (replace with confirmation, or no revoke), then re-read it:
       // other slots may have changed since the last read (a guest submitted),
       // and setQueryData would otherwise mark the old data fresh.
       const patch = () => {
@@ -126,15 +128,7 @@ function useCoordinatorWrite<T>(
         if (isPublicAccessLost(cached.state.error)) return;
         queryClient.setQueryData<CoordinatorBooking>(
           queryKey,
-          (current) =>
-            current && {
-              ...current,
-              guestRegistrations: current.guestRegistrations.map((slot) =>
-                slot.id === guestId
-                  ? { ...slot, hasActiveLink: hasActiveLinkAfter }
-                  : slot,
-              ),
-            },
+          (current) => current && applyWrite(current, variables),
         );
         // Starts after the write, so the read includes it. Not awaited.
         void queryClient.invalidateQueries({ queryKey });
@@ -163,26 +157,51 @@ function useCoordinatorWrite<T>(
   });
 }
 
+const withGuestLink =
+  (hasActiveGuestLink: boolean) =>
+  (booking: CoordinatorBooking): CoordinatorBooking => ({
+    ...booking,
+    hasActiveGuestLink,
+  });
+
+/** The booking's one guest link. The old link stops adding guests. */
 export function useGenerateGuestLink(bookingId: string) {
-  return useCoordinatorWrite(
+  return useCoordinatorWrite<GuestLinkTokenResponse, void>(
     bookingId,
-    (guestId) =>
-      apiRequest<GuestTokenResponse>(
-        `/public/coordinator/guests/${encodeURIComponent(guestId)}/token`,
-        { method: 'POST' },
-      ),
-    true,
+    () =>
+      apiRequest<GuestLinkTokenResponse>('/public/coordinator/guest-link', {
+        method: 'POST',
+      }),
+    withGuestLink(true),
   );
 }
 
 export function useRevokeGuestLink(bookingId: string) {
-  return useCoordinatorWrite(
+  return useCoordinatorWrite<RevokeAccessResponse, void>(
+    bookingId,
+    () =>
+      apiRequest<RevokeAccessResponse>('/public/coordinator/guest-link', {
+        method: 'DELETE',
+      }),
+    withGuestLink(false),
+  );
+}
+
+/** Returns a submitted registration to pending, discarding its details unseen. */
+export function useReleaseGuestRegistration(bookingId: string) {
+  return useCoordinatorWrite<ReleaseRegistrationResponse, string>(
     bookingId,
     (guestId) =>
-      apiRequest<RevokeAccessResponse>(
-        `/public/coordinator/guests/${encodeURIComponent(guestId)}/access`,
+      apiRequest<ReleaseRegistrationResponse>(
+        `/public/coordinator/guests/${encodeURIComponent(guestId)}/registration`,
         { method: 'DELETE' },
       ),
-    false,
+    (booking, guestId) => ({
+      ...booking,
+      submittedGuestCount: Math.max(0, booking.submittedGuestCount - 1),
+      guestRegistrations: booking.guestRegistrations.map((slot) =>
+        slot.id === guestId ? { id: slot.id, status: 'pending' } : slot,
+      ),
+    }),
   );
 }

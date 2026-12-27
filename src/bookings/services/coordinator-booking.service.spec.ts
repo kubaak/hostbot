@@ -88,6 +88,7 @@ describe('CoordinatorBookingService.writeGuestRegistration', () => {
   const repository = {
     findByCoordinatorToken: jest.fn(),
     updateGuestRegistrationByCoordinator: jest.fn(),
+    hasDuplicateDocument: jest.fn(),
   };
   const notifier = { notify: jest.fn() };
   let service: CoordinatorBookingService;
@@ -95,6 +96,7 @@ describe('CoordinatorBookingService.writeGuestRegistration', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     notifier.notify.mockResolvedValue(undefined);
+    repository.hasDuplicateDocument.mockResolvedValue(false);
     const module = await Test.createTestingModule({
       providers: [
         CoordinatorBookingService,
@@ -185,6 +187,28 @@ describe('CoordinatorBookingService.writeGuestRegistration', () => {
     await expect(
       service.writeGuestRegistration('token', guestId.toString(), dto),
     ).rejects.toThrow(ConflictException);
+  });
+
+  it('is a coded 409 when another registration holds the document', async () => {
+    repository.findByCoordinatorToken.mockResolvedValue(
+      bookingWith({ status: GuestRegistrationStatus.Pending }),
+    );
+    repository.updateGuestRegistrationByCoordinator.mockResolvedValue(null);
+    repository.hasDuplicateDocument.mockResolvedValue(true);
+
+    const error: unknown = await service
+      .writeGuestRegistration('token', guestId.toString(), dto)
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ConflictException);
+    expect((error as ConflictException).getResponse()).toMatchObject({
+      code: 'DUPLICATE_DOCUMENT',
+    });
+    expect(repository.hasDuplicateDocument).toHaveBeenCalledWith(
+      expect.any(Types.ObjectId),
+      'USA:123456',
+      guestId,
+    );
   });
 
   it('is the uniform 404 when access ends before the write', async () => {

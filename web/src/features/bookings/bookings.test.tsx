@@ -72,6 +72,7 @@ const G3 = 'c'.repeat(24);
 const detail: BookingDetail = {
   ...booking,
   submittedGuestCount: 1,
+  hasActiveGuestLink: false,
   guestRegistrations: [slot(G1, false), slot(G2, true), slot(G3, false)],
 };
 
@@ -593,7 +594,7 @@ describe('booking detail', () => {
       expect(alert).not.toHaveTextContent('could not be found');
     });
 
-    it('revokes after confirming and notes guest links are unaffected', async () => {
+    it('revokes after confirming and notes the guest link is unaffected', async () => {
       const { requests } = mockApi({
         ...baseRoutes(),
         [`DELETE ${detailPath}/coordinator-access`]: () =>
@@ -606,9 +607,7 @@ describe('booking detail', () => {
           name: 'Revoke coordinator access',
         }),
       );
-      expect(
-        screen.getByText(/Guest links you already issued keep working/),
-      ).toBeVisible();
+      expect(screen.getByText(/The guest link keeps working/)).toBeVisible();
       await user.click(screen.getByRole('button', { name: 'Yes, revoke' }));
 
       expect(
@@ -624,7 +623,7 @@ describe('booking detail', () => {
     });
   });
 
-  describe('guest links', () => {
+  describe('guest registrations', () => {
     const rowFor = async (index: number) => {
       const section = await screen.findByRole('region', {
         name: 'Guest registrations',
@@ -644,92 +643,167 @@ describe('booking detail', () => {
       expect(within(await rowFor(0)).getByText('Pending')).toBeInTheDocument();
     });
 
-    it('generates a guest link after confirming and revokes it', async () => {
+    it('offers to clear submitted registrations only', async () => {
+      mockApi(baseRoutes());
+      renderApp(detailUrl);
+
+      expect(
+        within(await rowFor(1)).getByRole('button', {
+          name: 'Clear registration',
+        }),
+      ).toBeInTheDocument();
+      expect(
+        within(await rowFor(0)).queryByRole('button', {
+          name: 'Clear registration',
+        }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('clears a registration after confirming and shows it pending', async () => {
+      let current = detail;
       const { requests } = mockApi({
         ...baseRoutes(),
-        [`POST ${detailPath}/guests/${G2}/token`]: () =>
-          json({ guestToken: 'guest-secret' }),
-        [`DELETE ${detailPath}/guests/${G2}/access`]: () =>
-          json({ revoked: true }),
+        [`GET ${detailPath}`]: () => json(current),
+        [`DELETE ${detailPath}/guests/${G2}/registration`]: () => {
+          current = {
+            ...detail,
+            submittedGuestCount: 0,
+            guestRegistrations: [
+              slot(G1, false),
+              slot(G2, false),
+              slot(G3, false),
+            ],
+          };
+          return json(current.guestRegistrations[1]);
+        },
       });
       const { user } = renderApp(detailUrl);
 
       const row = await rowFor(1);
       await user.click(
-        within(row).getByRole('button', { name: 'Generate guest link' }),
+        within(row).getByRole('button', { name: 'Clear registration' }),
+      );
+      expect(within(row).getByText(/another guest can register/)).toBeVisible();
+      expect(nonGet(requests)).toEqual([]);
+      await user.click(within(row).getByRole('button', { name: 'Yes, clear' }));
+
+      expect(
+        await within(row).findByText('Registration cleared.'),
+      ).toBeInTheDocument();
+      expect(within(row).getByText('Pending')).toBeInTheDocument();
+      expect(
+        nonGet(requests).map(({ method, path }) => `${method} ${path}`),
+      ).toEqual([`DELETE ${detailPath}/guests/${G2}/registration`]);
+    });
+  });
+
+  describe('guest link', () => {
+    const section = () => screen.findByRole('region', { name: 'Guest link' });
+
+    it('generates the booking guest link after confirming and revokes it', async () => {
+      let current = detail;
+      const { requests } = mockApi({
+        ...baseRoutes(),
+        [`GET ${detailPath}`]: () => json(current),
+        [`POST ${detailPath}/guest-link`]: () => {
+          current = { ...detail, hasActiveGuestLink: true };
+          return json({ guestLinkToken: 'guest-secret' });
+        },
+        [`DELETE ${detailPath}/guest-link`]: () => {
+          current = detail;
+          return json({ revoked: true });
+        },
+      });
+      const { user } = renderApp(detailUrl);
+
+      const region = await section();
+      expect(
+        within(region).getByText('There is no active guest link.'),
+      ).toBeInTheDocument();
+      await user.click(
+        within(region).getByRole('button', { name: 'Generate guest link' }),
       );
       expect(
-        within(row).getByText(/invalidates any link previously issued/),
+        within(region).getByText(/keep their registrations/),
       ).toBeVisible();
       expect(nonGet(requests)).toEqual([]);
       await user.click(
-        within(row).getByRole('button', { name: 'Yes, generate' }),
+        within(region).getByRole('button', { name: 'Yes, generate' }),
       );
 
-      const link = await within(row).findByRole('textbox', {
+      const link = await within(region).findByRole('textbox', {
         name: 'Guest link',
       });
       expect((link as HTMLInputElement).value).toContain(
         '/guest#token=guest-secret',
       );
+      expect(
+        await within(region).findByText('The guest link is active.'),
+      ).toBeInTheDocument();
 
       await user.click(
-        within(row).getByRole('button', { name: 'Revoke guest link' }),
+        within(region).getByRole('button', { name: 'Revoke guest link' }),
       );
       await user.click(
-        within(row).getByRole('button', { name: 'Yes, revoke' }),
+        within(region).getByRole('button', { name: 'Yes, revoke' }),
       );
 
       expect(
-        await within(row).findByText('Guest link revoked.'),
+        await within(region).findByText('Guest link revoked.'),
       ).toBeInTheDocument();
       expect(
         nonGet(requests).map(({ method, path }) => `${method} ${path}`),
       ).toEqual([
-        `POST ${detailPath}/guests/${G2}/token`,
-        `DELETE ${detailPath}/guests/${G2}/access`,
+        `POST ${detailPath}/guest-link`,
+        `DELETE ${detailPath}/guest-link`,
       ]);
     });
 
-    it('says when the guest has no link to revoke', async () => {
+    it('says when there is no guest link to revoke', async () => {
       mockApi({
         ...baseRoutes(),
-        [`DELETE ${detailPath}/guests/${G1}/access`]: () =>
-          nestError(404, 'Guest access not found'),
+        [`GET ${detailPath}`]: () =>
+          json({ ...detail, hasActiveGuestLink: true }),
+        [`DELETE ${detailPath}/guest-link`]: () =>
+          nestError(404, 'Guest link not found'),
       });
       const { user } = renderApp(detailUrl);
 
-      const row = await rowFor(0);
+      const region = await section();
       await user.click(
-        within(row).getByRole('button', { name: 'Revoke guest link' }),
+        await within(region).findByRole('button', {
+          name: 'Revoke guest link',
+        }),
       );
       await user.click(
-        within(row).getByRole('button', { name: 'Yes, revoke' }),
+        within(region).getByRole('button', { name: 'Yes, revoke' }),
       );
 
       expect(
-        await within(row).findByText('This guest has no link to revoke.'),
+        await within(region).findByText(
+          'There is no active guest link to revoke.',
+        ),
       ).toBeInTheDocument();
     });
 
-    it('explains a 404 when generating a guest link', async () => {
+    it('explains a 404 when generating the guest link', async () => {
       mockApi({
         ...baseRoutes(),
-        [`POST ${detailPath}/guests/${G1}/token`]: () =>
+        [`POST ${detailPath}/guest-link`]: () =>
           nestError(404, 'Booking not found'),
       });
       const { user } = renderApp(detailUrl);
 
-      const row = await rowFor(0);
+      const region = await section();
       await user.click(
-        within(row).getByRole('button', { name: 'Generate guest link' }),
+        within(region).getByRole('button', { name: 'Generate guest link' }),
       );
       await user.click(
-        within(row).getByRole('button', { name: 'Yes, generate' }),
+        within(region).getByRole('button', { name: 'Yes, generate' }),
       );
 
       expect(
-        await within(row).findByText('A link could not be issued.'),
+        await within(region).findByText('A link could not be issued.'),
       ).toBeInTheDocument();
     });
   });
@@ -1215,41 +1289,37 @@ describe('state isolation and ordering', () => {
     ).toBeEnabled();
   });
 
-  it('blocks revoking a guest link while it is being generated', async () => {
+  it('blocks revoking the guest link while it is being generated', async () => {
     const hold = gate();
     mockApi({
       'GET /auth/me': () => json(testHost),
-      [`GET ${detailPath}`]: () => json(detail),
-      [`POST ${detailPath}/guests/${G1}/token`]: async () => {
+      [`GET ${detailPath}`]: () =>
+        json({ ...detail, hasActiveGuestLink: true }),
+      [`POST ${detailPath}/guest-link`]: async () => {
         await hold.opened;
-        return json({ guestToken: 'slow-guest' });
+        return json({ guestLinkToken: 'slow-guest' });
       },
     });
     const { user } = renderApp(detailUrl);
 
-    const section = await screen.findByRole('region', {
-      name: 'Guest registrations',
-    });
-    const rows = within(section).getAllByRole('listitem');
+    const region = await screen.findByRole('region', { name: 'Guest link' });
     await user.click(
-      within(rows[0]).getByRole('button', { name: 'Generate guest link' }),
+      await within(region).findByRole('button', {
+        name: 'Generate guest link',
+      }),
     );
     await user.click(
-      within(rows[0]).getByRole('button', { name: 'Yes, generate' }),
+      within(region).getByRole('button', { name: 'Yes, generate' }),
     );
 
     expect(
-      within(rows[0]).getByRole('button', { name: 'Revoke guest link' }),
+      within(region).getByRole('button', { name: 'Revoke guest link' }),
     ).toBeDisabled();
-    // Other guests are unaffected.
-    expect(
-      within(rows[1]).getByRole('button', { name: 'Revoke guest link' }),
-    ).toBeEnabled();
 
     hold.release();
-    await within(rows[0]).findByDisplayValue(/#token=slow-guest$/);
+    await within(region).findByDisplayValue(/#token=slow-guest$/);
     expect(
-      within(rows[0]).getByRole('button', { name: 'Revoke guest link' }),
+      within(region).getByRole('button', { name: 'Revoke guest link' }),
     ).toBeEnabled();
   });
 
