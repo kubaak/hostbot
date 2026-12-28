@@ -95,7 +95,10 @@ export class GuestRegistrationService {
     const guestLinkTokenHash = this.accessService.hashToken(guestLinkToken);
     const details = this.guestSlotService.createGuestDetails(dto);
 
-    for (let attempt = 0; attempt < MAX_SUBMISSION_ATTEMPTS; attempt += 1) {
+    for (let failedWrites = 0; ; failedWrites += 1) {
+      // Read access first on every pass, including after a failed write:
+      // lost access must stay the uniform 404 rather than a 409 that tells
+      // the guest the document is registered or the race went on too long.
       const booking = await this.repository.findByGuestLinkToken(
         guestLinkTokenHash,
         new Date(),
@@ -103,6 +106,21 @@ export class GuestRegistrationService {
 
       if (!booking) {
         throw registrationNotFound();
+      }
+
+      if (
+        failedWrites > 0 &&
+        details.documentKey !== undefined &&
+        (await this.repository.hasDuplicateDocument(
+          booking._id,
+          details.documentKey,
+        ))
+      ) {
+        throw duplicateDocumentConflict();
+      }
+
+      if (failedWrites >= MAX_SUBMISSION_ATTEMPTS) {
+        throw registrationConflict();
       }
 
       const slot = this.guestSlotService.findNextPendingSlot(booking);
@@ -131,20 +149,8 @@ export class GuestRegistrationService {
         return { bookingId: booking._id.toString() };
       }
 
-      if (
-        details.documentKey !== undefined &&
-        (await this.repository.hasDuplicateDocument(
-          booking._id,
-          details.documentKey,
-        ))
-      ) {
-        throw duplicateDocumentConflict();
-      }
-
-      // Another submission took this registration, or access just ended:
-      // the next read tells which.
+      // Another submission took this registration, the document is already
+      // registered, or access just ended: the next pass tells which.
     }
-
-    throw registrationConflict();
   }
 }

@@ -271,6 +271,47 @@ describe('GuestRegistrationService', () => {
       );
     });
 
+    it('is the uniform 404, not DUPLICATE_DOCUMENT, when access ends before the failed write is explained', async () => {
+      repository.findByGuestLinkToken
+        .mockResolvedValueOnce(linkBooking([GuestRegistrationStatus.Pending]))
+        .mockResolvedValueOnce(null);
+      repository.submitGuestRegistration.mockResolvedValue(null);
+      repository.hasDuplicateDocument.mockResolvedValue(true);
+
+      await expect(service.submitRegistration('link', dto)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(repository.hasDuplicateDocument).not.toHaveBeenCalled();
+    });
+
+    it('is the uniform 404, not a conflict, when access ends after the last attempt', async () => {
+      // Five reads that each lead to a lost race, then access is gone.
+      for (let read = 0; read < 5; read += 1) {
+        repository.findByGuestLinkToken.mockResolvedValueOnce(
+          linkBooking([GuestRegistrationStatus.Pending]),
+        );
+      }
+      repository.findByGuestLinkToken.mockResolvedValueOnce(null);
+      repository.submitGuestRegistration.mockResolvedValue(null);
+
+      await expect(service.submitRegistration('link', dto)).rejects.toThrow(
+        NotFoundException,
+      );
+      expect(repository.submitGuestRegistration).toHaveBeenCalledTimes(5);
+    });
+
+    it('is a 409 when every attempt loses a race while access stays valid', async () => {
+      repository.findByGuestLinkToken.mockResolvedValue(
+        linkBooking([GuestRegistrationStatus.Pending]),
+      );
+      repository.submitGuestRegistration.mockResolvedValue(null);
+
+      await expect(service.submitRegistration('link', dto)).rejects.toThrow(
+        ConflictException,
+      );
+      expect(repository.submitGuestRegistration).toHaveBeenCalledTimes(5);
+    });
+
     it('is the uniform 404 when the link stops working mid-submission', async () => {
       repository.findByGuestLinkToken
         .mockResolvedValueOnce(linkBooking([GuestRegistrationStatus.Pending]))
