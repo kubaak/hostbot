@@ -430,11 +430,11 @@ db.bookings.createIndex({ hostId: 1, accommodationId: 1, checkIn: 1 });
 db.bookings.createIndex({ hostId: 1, status: 1, checkOut: 1 });
 db.bookings.createIndex({ 'coordinatorAccess.tokenHash': 1 }, { unique: true });
 db.bookings.createIndex(
-  { 'guestRegistrations.access.tokenHash': 1 },
+  { 'guestLinkAccess.tokenHash': 1 },
   {
     unique: true,
     partialFilterExpression: {
-      'guestRegistrations.access.tokenHash': { $type: 'string' },
+      'guestLinkAccess.tokenHash': { $type: 'string' },
     },
   },
 );
@@ -451,6 +451,24 @@ db.accommodations.dropIndex('hostId_1_active_1');
 ```
 
 Run the `dropIndex` line in existing development databases too, where `autoIndex` already created the new index.
+
+Guest links moved from one link per registration to one shared link per booking (ADR 0002). The token hash moved from `guestRegistrations.access.tokenHash` to `guestLinkAccess.tokenHash`. Create the new index before deploying, so guest-link lookups don't scan the collection and the hash stays unique, then drop the old one:
+
+```js
+// mongosh, against the production database
+db.bookings.createIndex(
+  { 'guestLinkAccess.tokenHash': 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      'guestLinkAccess.tokenHash': { $type: 'string' },
+    },
+  },
+);
+db.bookings.dropIndex('guestRegistrations.access.tokenHash_1');
+```
+
+Per-registration guest links and `hostbot_guest_access` cookies issued before this deploy stop working: they return the uniform 404. There's no migration. Hosts or coordinators must generate the booking's guest link and send it again for any booking still waiting on guest registrations. Run the `dropIndex` line in existing development databases too.
 
 ## Key engineering decisions
 
