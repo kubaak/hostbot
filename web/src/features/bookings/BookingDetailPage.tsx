@@ -10,6 +10,7 @@ import { formatStay } from '@/lib/dates';
 import { useDocumentTitle } from '@/lib/use-document-title';
 import { strings } from '@/locales';
 import { useBooking } from './api';
+import { leadGuestName } from './booking-form';
 import { CoordinatorAccessSection } from './CoordinatorAccessSection';
 import { EditBookingForm } from './EditBookingForm';
 import { GuestLinkSection } from './GuestLinkSection';
@@ -135,6 +136,9 @@ function BookingSummary({ booking }: { booking: BookingDetail }) {
         </SummaryItem>
         <SummaryItem label={text.detail.stay}>
           {formatStay(booking.checkIn, booking.checkOut)}
+        </SummaryItem>
+        <SummaryItem label={text.detail.leadGuest}>
+          {leadGuestName(booking.leadGuest)}
         </SummaryItem>
         <SummaryItem label={text.detail.status}>
           <StatusBadge status={booking.status} />

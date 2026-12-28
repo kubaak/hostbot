@@ -102,7 +102,7 @@ export interface NotificationTestContext {
   emailSender: RecordingEmailSender;
   logger: RecordingLogger;
   /** Creates the host's booking and opens its guest link in one browser. */
-  setUp: (options?: { guestCount?: number }) => Promise<NotificationFixture>;
+  setUp: (options?: { extraGuests?: number }) => Promise<NotificationFixture>;
   /** Another guest's browser on the same booking, with the guest link opened. */
   anotherGuest: (fixture: NotificationFixture) => Promise<NotificationFixture>;
   /** The guest's submission through the guest link; expects a 201. */

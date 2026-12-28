@@ -2,6 +2,8 @@ import type {
   BookingDocument,
   GuestDetails,
   GuestRegistration,
+  LeadGuest,
+  RegistrationDetails,
 } from '../schemas/booking.schema';
 import { GuestRegistrationStatus } from '../schemas/booking.schema';
 import {
@@ -9,6 +11,10 @@ import {
   BookingResponseDto,
   CreateBookingResponseDto,
 } from '../dto/booking-response.dto';
+import {
+  LeadGuestResponseDto,
+  LeadGuestSummaryResponseDto,
+} from '../dto/lead-guest.dto';
 import {
   CoordinatorBookingResponseDto,
   CoordinatorGuestSlotResponseDto,
@@ -35,6 +41,7 @@ export class BookingMapper {
       accommodationId: booking.accommodationId.toString(),
       accommodationName: booking.accommodationName,
       externalReference: booking.externalReference,
+      leadGuest: new LeadGuestSummaryResponseDto(booking.leadGuest),
       checkIn: booking.checkIn,
       checkOut: booking.checkOut,
       status: booking.status,
@@ -55,13 +62,12 @@ export class BookingMapper {
       accommodationId: booking.accommodationId.toString(),
       accommodationName: booking.accommodationName,
       externalReference: booking.externalReference,
+      leadGuest: this.toLeadGuestResponse(booking.leadGuest),
       checkIn: booking.checkIn,
       checkOut: booking.checkOut,
       status: booking.status,
       guestCount: booking.guestCount,
-      submittedGuestCount: booking.guestRegistrations.filter(
-        (guest) => guest.status === GuestRegistrationStatus.Submitted,
-      ).length,
+      submittedGuestCount: this.submittedGuestCount(booking),
       hasActiveGuestLink: this.hasActiveGuestLink(booking, now),
       guestRegistrations: booking.guestRegistrations.map((slot) =>
         this.toGuestRegistrationResponse(slot),
@@ -83,6 +89,7 @@ export class BookingMapper {
       accommodationId: booking.accommodationId.toString(),
       accommodationName: booking.accommodationName,
       externalReference: booking.externalReference,
+      leadGuest: new LeadGuestSummaryResponseDto(booking.leadGuest),
       checkIn: booking.checkIn,
       checkOut: booking.checkOut,
       status: booking.status,
@@ -115,12 +122,11 @@ export class BookingMapper {
     return Object.assign(new CoordinatorBookingResponseDto(), {
       bookingId: booking._id.toString(),
       accommodationName: booking.accommodationName,
+      leadGuest: new LeadGuestSummaryResponseDto(booking.leadGuest),
       checkIn: booking.checkIn,
       checkOut: booking.checkOut,
       guestCount: booking.guestCount,
-      submittedGuestCount: booking.guestRegistrations.filter(
-        (slot) => slot.status === GuestRegistrationStatus.Submitted,
-      ).length,
+      submittedGuestCount: this.submittedGuestCount(booking),
       hasActiveGuestLink: this.hasActiveGuestLink(booking, now),
       guestRegistrations,
     });
@@ -148,7 +154,10 @@ export class BookingMapper {
     }
 
     if (slot.details) {
-      response.details = this.toGuestDetailsResponse(slot.details);
+      response.details = this.toGuestDetailsResponse(
+        slot.details,
+        slot.details,
+      );
     }
 
     if (slot.submittedAt) {
@@ -160,6 +169,22 @@ export class BookingMapper {
     }
 
     return response;
+  }
+
+  /**
+   * Map the lead guest's registration, for the host and the coordinator.
+   * Its details repeat its name, so they read like any guest's.
+   */
+  toLeadGuestResponse(lead: LeadGuest): LeadGuestResponseDto {
+    return new LeadGuestResponseDto(
+      lead,
+      lead.details
+        ? this.toGuestDetailsResponse(lead.details, {
+            surname: lead.lastName,
+            givenNames: lead.firstName,
+          })
+        : undefined,
+    );
   }
 
   /** Map what the guest link shows: the booking basics, no registration. */
@@ -184,10 +209,13 @@ export class BookingMapper {
   /**
    * Map guest details to a response DTO.
    */
-  toGuestDetailsResponse(details: GuestDetails): GuestDetailsResponseDto {
+  toGuestDetailsResponse(
+    details: RegistrationDetails,
+    name: Pick<GuestDetails, 'surname' | 'givenNames'>,
+  ): GuestDetailsResponseDto {
     return Object.assign(new GuestDetailsResponseDto(), {
-      surname: details.surname,
-      givenNames: details.givenNames,
+      surname: name.surname,
+      givenNames: name.givenNames,
       dateOfBirth: details.dateOfBirth,
       citizenshipCode: details.citizenshipCode,
       purposeCode: details.purposeCode,
@@ -197,6 +225,16 @@ export class BookingMapper {
       hasPermanentResidenceInCzechRepublic:
         details.hasPermanentResidenceInCzechRepublic,
     });
+  }
+
+  /** The lead guest and the extra guests whose registration is submitted. */
+  private submittedGuestCount(
+    booking: Pick<BookingDocument, 'leadGuest' | 'guestRegistrations'>,
+  ): number {
+    return [booking.leadGuest, ...booking.guestRegistrations].filter(
+      (registration) =>
+        registration.status === GuestRegistrationStatus.Submitted,
+    ).length;
   }
 
   private hasActiveGuestLink(booking: BookingDocument, now: Date): boolean {

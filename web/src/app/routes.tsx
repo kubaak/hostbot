@@ -68,6 +68,14 @@ export const routes: RouteObject[] = [
             }),
           },
           {
+            path: 'bookings/:bookingId/lead-guest',
+            lazy: async () => ({
+              Component: (
+                await import('@/features/guest-registration/HostGuestPage')
+              ).HostLeadGuestPage,
+            }),
+          },
+          {
             path: 'bookings',
             lazy: async () => ({
               Component: (await import('@/features/bookings/BookingsPage'))

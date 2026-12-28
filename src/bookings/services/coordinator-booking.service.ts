@@ -23,8 +23,9 @@ import {
   CoordinatorBookingResponseDto,
   GuestLinkTokenResponseDto,
 } from '../dto/coordinator.dto';
-import { CoordinatorGuestSubmissionDto } from '../dto/guest.dto';
+import { CoordinatorGuestSubmissionDto, GuestDto } from '../dto/guest.dto';
 import { GuestRegistrationResponseDto } from '../dto/guest-response.dto';
+import { LeadGuestResponseDto } from '../dto/lead-guest.dto';
 
 interface CoordinatorAccessContext {
   tokenHash: string;
@@ -37,7 +38,8 @@ interface CoordinatorAccessContext {
  * Coordinator access is scoped to one booking. The coordinator may read and
  * write guest details unless they are guest-written: of those it sees only
  * the guest's name, and can replace or release them unseen (ADR 0001,
- * ADR 0002).
+ * ADR 0002). The lead guest is the coordinator themselves: guests never
+ * write it, so the coordinator reads and writes it in full (ADR 0003).
  */
 @Injectable()
 export class CoordinatorBookingService {
@@ -255,6 +257,67 @@ export class CoordinatorBookingService {
     );
   }
 
+  /** The lead guest's registration, with its details. */
+  async getLeadGuest(coordinatorToken: string): Promise<LeadGuestResponseDto> {
+    const booking = await this.repository.findLeadGuestForCoordinator(
+      this.accessService.hashToken(coordinatorToken),
+      new Date(),
+    );
+
+    if (!booking) {
+      throw registrationNotFound();
+    }
+
+    return this.mapper.toLeadGuestResponse(booking.leadGuest);
+  }
+
+  /**
+   * The coordinator's submission or correction of the lead guest. The
+   * surname and given names written rename the lead guest. A stale
+   * `expectedUpdatedAt`, a document another guest holds, or a lost race is a
+   * 409; lost access is the uniform 404.
+   */
+  async writeLeadGuest(
+    coordinatorToken: string,
+    dto: GuestDto,
+  ): Promise<LeadGuestResponseDto> {
+    const { booking, tokenHash } = await this.findCoordinatorAccessContext(
+      coordinatorToken,
+      new Date(),
+    );
+
+    const expectedUpdatedAt = this.guestSlotService.assertExpectedUpdatedAt(
+      booking.leadGuest,
+      dto.expectedUpdatedAt,
+    );
+
+    const details = this.guestSlotService.createRegistrationDetails(dto);
+
+    const result = await this.repository.updateLeadGuestByCoordinator(
+      tokenHash,
+      { firstName: dto.givenNames, lastName: dto.surname, details },
+      new Date(),
+      expectedUpdatedAt,
+    );
+
+    if (!result) {
+      throw await this.explainFailedWrite(
+        coordinatorToken,
+        booking.leadGuest._id,
+        details.documentKey,
+      );
+    }
+
+    void this.notifier.notify({
+      booking: result.booking,
+      guestId: result.booking.leadGuest._id,
+      outcome: result.outcome,
+      writer: 'coordinator',
+    });
+
+    return this.mapper.toLeadGuestResponse(result.booking.leadGuest);
+  }
+
   /**
    * The atomic write found nothing to update. If the coordinator still has
    * access to the registration, it changed concurrently or the document is
@@ -272,7 +335,10 @@ export class CoordinatorBookingService {
         new Date(),
       );
 
-      if (booking.guestRegistrations.some((slot) => slot._id.equals(guestId))) {
+      if (
+        booking.leadGuest._id.equals(guestId) ||
+        booking.guestRegistrations.some((slot) => slot._id.equals(guestId))
+      ) {
         const duplicate =
           documentKey !== undefined &&
           (await this.repository.hasDuplicateDocument(

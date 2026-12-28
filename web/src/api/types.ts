@@ -31,6 +31,10 @@ export type UpdateAccommodationRequest = Schemas['UpdateAccommodationDto'];
 
 export type BookingStatus = Schemas['BookingStatus'];
 export type Booking = Schemas['BookingResponseDto'];
+/** The lead guest's registration, the coordinator themselves (ADR 0003). */
+export type LeadGuest = Schemas['LeadGuestResponseDto'];
+/** The lead guest without its details, as lists and the coordinator's booking show it. */
+export type LeadGuestSummary = Schemas['LeadGuestSummaryResponseDto'];
 export type BookingDetail = Schemas['BookingDetailResponseDto'];
 export type CreateBookingRequest = Schemas['CreateBookingDto'];
 

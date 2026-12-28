@@ -8,6 +8,7 @@ import { purposesEn } from './purposes.en';
 export const en = {
   guest: {
     title: 'Guest registration',
+    leadTitle: 'Lead guest registration',
     /** Shown to guests above the form, one string per paragraph. */
     explanation: [
       'This registration is a legal requirement for all hosts and is a standard procedure applied by hotels and apartments alike. The data is stored only for the period required by law and is used exclusively for the purposes of the City of Pilsen and Czech Foreign Police.',
@@ -73,7 +74,7 @@ export const en = {
   coordinator: {
     title: 'Booking coordination',
     description:
-      'Send the guest link to everyone in your group: each guest fills in their own registration. You can also fill in the details yourself for a guest who can’t. Of the details a guest entered themselves, you see only their name.',
+      'You are the lead guest: fill in your own registration below. Send the guest link to everyone else in your group: each guest fills in their own registration. You can also fill in the details yourself for a guest who can’t. Of the details a guest entered themselves, you see only their name.',
     stay: 'Stay',
     progress: (submitted: number, total: number) =>
       `${submitted} of ${total} guests submitted`,
@@ -103,8 +104,10 @@ export const en = {
         'The guest link could not be issued. The booking may have changed. Refresh and try again.',
     },
     guestsTitle: 'Guests',
-    empty: 'This booking has no guest slots.',
     slot: (number: number) => `Guest ${number}`,
+    leadSlot: 'Guest 1 · Lead guest (you)',
+    leadDescription:
+      'Your own registration. Guests using the guest link can’t see or fill it.',
     unnamed: 'Not registered yet',
     release: 'Clear registration',
     releasing: 'Clearing…',
@@ -279,6 +282,7 @@ export const en = {
     columns: {
       reference: 'Reference',
       accommodation: 'Accommodation',
+      leadGuest: 'Lead guest',
       stay: 'Stay',
       guests: 'Guests',
       status: 'Status',
@@ -296,13 +300,18 @@ export const en = {
       checkIn: 'Date of check-in',
       checkOut: 'Date of check-out',
       guestCount: 'Number of guests',
-      guestCountHint: 'Between 1 and 50.',
+      guestCountHint: 'Including the lead guest. Between 1 and 50.',
       externalReference: 'Reference',
       externalReferenceHint: 'For example the number from a booking platform.',
       create: 'Create booking',
       creating: 'Creating…',
       checkOutAfterCheckIn: 'Check-out must be after check-in.',
       guestCountInvalid: 'Enter a whole number from 1 to 50.',
+      leadGuest: 'Lead guest',
+      leadGuestFirstName: 'First name',
+      leadGuestLastName: 'Last name',
+      leadGuestHint:
+        'The person you send the coordinator link to. You or they fill in their other details later; guests using the guest link can’t.',
       noAccommodationsTitle: 'Add an accommodation first',
       noAccommodationsDescription:
         'A booking belongs to an accommodation, so add one before creating bookings.',
@@ -332,6 +341,7 @@ export const en = {
         'This booking does not exist or is not one of yours.',
       accommodation: 'Accommodation',
       stay: 'Stay',
+      leadGuest: 'Lead guest',
       status: 'Status',
       reference: 'Reference',
       guestsSubmitted: (submitted: number, total: number) =>
@@ -357,9 +367,11 @@ export const en = {
         'This booking can no longer be edited. It may have been closed.',
       keep: {
         legend: (count: number) =>
-          `Choose exactly ${count} guest ${count === 1 ? 'slot' : 'slots'} to keep`,
+          count === 0
+            ? 'Only the lead guest stays'
+            : `Choose exactly ${count} extra guest ${count === 1 ? 'slot' : 'slots'} to keep`,
         description:
-          'Reducing the number of guests removes the other slots, together with any details submitted for them.',
+          'The lead guest always stays. Reducing the number of guests removes the other slots, together with any details submitted for them.',
         slot: (number: number) => `Guest ${number}`,
         pending: 'Not submitted yet',
         submitted: (name: string) => `Submitted: ${name}`,
@@ -380,8 +392,8 @@ export const en = {
     },
     guests: {
       title: 'Guest registrations',
-      empty: 'There are no guest slots.',
       slot: (number: number) => `Guest ${number}`,
+      leadSlot: 'Guest 1 · Lead guest',
       status: {
         pending: 'Pending',
         submitted: 'Submitted',

@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router';
 import { describeError } from '@/api/errors';
@@ -147,6 +147,7 @@ function NewBookingForm({
   onCreated: (created: CreatedBooking) => void;
 }) {
   const text = strings.bookings.form;
+  const leadGuestHintId = useId();
 
   const {
     register,
@@ -157,6 +158,8 @@ function NewBookingForm({
     defaultValues: {
       accommodationId:
         accommodations.length === 1 ? (accommodations[0]?.id ?? '') : '',
+      leadGuestFirstName: '',
+      leadGuestLastName: '',
       checkIn: '',
       checkOut: '',
       guestCount: 1,
@@ -214,6 +217,30 @@ function NewBookingForm({
           </option>
         ))}
       </SelectField>
+
+      <fieldset
+        aria-describedby={leadGuestHintId}
+        className="flex min-w-0 flex-col gap-2"
+      >
+        <legend className="mb-1 text-sm font-medium">{text.leadGuest}</legend>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <TextField
+            label={text.leadGuestFirstName}
+            autoComplete="off"
+            error={errors.leadGuestFirstName?.message}
+            {...register('leadGuestFirstName')}
+          />
+          <TextField
+            label={text.leadGuestLastName}
+            autoComplete="off"
+            error={errors.leadGuestLastName?.message}
+            {...register('leadGuestLastName')}
+          />
+        </div>
+        <p id={leadGuestHintId} className="text-sm text-stone-600">
+          {text.leadGuestHint}
+        </p>
+      </fieldset>
 
       <div className="grid gap-5 sm:grid-cols-2">
         <TextField

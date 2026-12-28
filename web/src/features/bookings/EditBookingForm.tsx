@@ -33,6 +33,7 @@ export function EditBookingForm({
 }: EditBookingFormProps) {
   const text = strings.bookings.edit;
   const updateBooking = useUpdateBooking(bookingId);
+  const leadGuestHintId = useId();
 
   const schema = useMemo(() => createEditBookingSchema(booking), [booking]);
   const {
@@ -59,6 +60,10 @@ export function EditBookingForm({
     guestCount >= 1 &&
     guestCount < booking.guestCount;
 
+  // The count includes the lead guest, who always stays: only extra guests
+  // are chosen to keep.
+  const keepCount = decreasing ? guestCount - 1 : 0;
+
   // The host's own choice of slots to keep, only valid for the count it was
   // made for. Otherwise the default applies: submitted slots first.
   const [selection, setSelection] = useState<{
@@ -71,13 +76,16 @@ export function EditBookingForm({
     decreasing && selection?.count === guestCount
       ? selection.ids.filter((id) => slotIds.has(id))
       : decreasing
-        ? defaultKeepIds(booking.guestRegistrations, guestCount)
+        ? defaultKeepIds(booking.guestRegistrations, keepCount)
         : [];
-  const keepIsValid = !decreasing || keepIds.length === guestCount;
+  const keepIsValid = !decreasing || keepIds.length === keepCount;
 
   const request = buildUpdateRequest(
     booking,
     {
+      leadGuestFirstName:
+        values.leadGuestFirstName ?? booking.leadGuest.firstName,
+      leadGuestLastName: values.leadGuestLastName ?? booking.leadGuest.lastName,
       checkIn: values.checkIn ?? booking.checkIn,
       checkOut: values.checkOut ?? booking.checkOut,
       guestCount: guestCount ?? booking.guestCount,
@@ -103,7 +111,8 @@ export function EditBookingForm({
 
   const removed = decreasing
     ? booking.guestRegistrations
-        .map((registration, index) => ({ registration, number: index + 1 }))
+        // The lead guest is guest 1, so the extra guests start at 2.
+        .map((registration, index) => ({ registration, number: index + 2 }))
         .filter(({ registration }) => !keepIds.includes(registration.id))
     : [];
   const removedSubmitted = removed.some(
@@ -239,6 +248,32 @@ export function EditBookingForm({
             <Alert variant="success" title={text.saved} />
           )}
 
+          <fieldset
+            aria-describedby={leadGuestHintId}
+            className="flex min-w-0 flex-col gap-2"
+          >
+            <legend className="mb-1 text-sm font-medium">
+              {strings.bookings.form.leadGuest}
+            </legend>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <TextField
+                label={strings.bookings.form.leadGuestFirstName}
+                autoComplete="off"
+                error={errors.leadGuestFirstName?.message}
+                {...register('leadGuestFirstName')}
+              />
+              <TextField
+                label={strings.bookings.form.leadGuestLastName}
+                autoComplete="off"
+                error={errors.leadGuestLastName?.message}
+                {...register('leadGuestLastName')}
+              />
+            </div>
+            <p id={leadGuestHintId} className="text-sm text-stone-600">
+              {strings.bookings.form.leadGuestHint}
+            </p>
+          </fieldset>
+
           <div className="grid gap-5 sm:grid-cols-2">
             <TextField
               label={strings.bookings.form.checkIn}
@@ -276,55 +311,61 @@ export function EditBookingForm({
           {decreasing && (
             <fieldset className="flex flex-col gap-3 rounded-md border border-stone-300 p-4">
               <legend className="px-1 text-sm font-medium">
-                {text.keep.legend(guestCount)}
+                {text.keep.legend(keepCount)}
               </legend>
               <p className="text-sm text-stone-600">{text.keep.description}</p>
-              <ul className="flex flex-col gap-2">
-                {booking.guestRegistrations.map((registration, index) => {
-                  const name = guestName(registration);
-                  const checked = keepIds.includes(registration.id);
+              {/* Nothing to choose when only the lead guest stays: the
+                  summary below lists every extra guest removed. */}
+              {keepCount > 0 && (
+                <ul className="flex flex-col gap-2">
+                  {booking.guestRegistrations.map((registration, index) => {
+                    const name = guestName(registration);
+                    const checked = keepIds.includes(registration.id);
 
-                  return (
-                    <li key={registration.id}>
-                      <label className="flex items-start gap-3 text-sm">
-                        <input
-                          type="checkbox"
-                          className="mt-0.5 size-4 accent-primary"
-                          checked={checked}
-                          onChange={() =>
-                            setSelection({
-                              count: guestCount,
-                              ids: checked
-                                ? keepIds.filter((id) => id !== registration.id)
-                                : [...keepIds, registration.id],
-                            })
-                          }
-                        />
-                        <span>
-                          <span className="font-medium">
-                            {text.keep.slot(index + 1)}
-                          </span>{' '}
-                          <span className="text-stone-600">
-                            {
-                              strings.bookings.guests.status[
-                                registration.status
-                              ]
+                    return (
+                      <li key={registration.id}>
+                        <label className="flex items-start gap-3 text-sm">
+                          <input
+                            type="checkbox"
+                            className="mt-0.5 size-4 accent-primary"
+                            checked={checked}
+                            onChange={() =>
+                              setSelection({
+                                count: guestCount,
+                                ids: checked
+                                  ? keepIds.filter(
+                                      (id) => id !== registration.id,
+                                    )
+                                  : [...keepIds, registration.id],
+                              })
                             }
-                            {' · '}
-                            {name
-                              ? text.keep.submitted(name)
-                              : text.keep.pending}
+                          />
+                          <span>
+                            <span className="font-medium">
+                              {text.keep.slot(index + 2)}
+                            </span>{' '}
+                            <span className="text-stone-600">
+                              {
+                                strings.bookings.guests.status[
+                                  registration.status
+                                ]
+                              }
+                              {' · '}
+                              {name
+                                ? text.keep.submitted(name)
+                                : text.keep.pending}
+                            </span>
                           </span>
-                        </span>
-                      </label>
-                    </li>
-                  );
-                })}
-              </ul>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
 
               {!keepIsValid && (
                 <p role="alert" className="text-sm font-medium text-red-700">
-                  {text.keep.mustSelect(guestCount, keepIds.length)}
+                  {text.keep.mustSelect(keepCount, keepIds.length)}
                 </p>
               )}
 

@@ -102,7 +102,7 @@ describe('Guest registration notification edge cases (e2e)', () => {
   });
 
   it('sends each of two guests on one booking their own email, with running totals', async () => {
-    const first = await setUp({ guestCount: 3 });
+    const first = await setUp({ extraGuests: 3 });
     const second = await anotherGuest(first);
 
     await Promise.all([
@@ -112,7 +112,7 @@ describe('Guest registration notification edge cases (e2e)', () => {
 
     const emails = await waitForEmails(2);
     const pattern =
-      /Guest (\d) of 3 has submitted their registration \((\d) of 3 submitted in total\)/;
+      /Guest (\d) of 4 has submitted their registration \((\d) of 4 submitted in total\)/;
     const counts = emails.map(({ text }) => {
       const [, guest, total] = pattern.exec(text) ?? [];
       return { guest, total };
@@ -120,7 +120,8 @@ describe('Guest registration notification edge cases (e2e)', () => {
 
     // The writes race, so either guest's email may come first, but each
     // counts the submissions made up to and including its own write.
-    expect(counts.map(({ guest }) => guest).sort()).toEqual(['1', '2']);
+    // The lead guest is guest 1, so the extra guests are 2 and 3.
+    expect(counts.map(({ guest }) => guest).sort()).toEqual(['2', '3']);
     expect(counts.map(({ total }) => total).sort()).toEqual(['1', '2']);
   });
 });

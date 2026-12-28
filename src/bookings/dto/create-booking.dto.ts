@@ -1,9 +1,29 @@
-import { IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
+import { Type } from 'class-transformer';
+import {
+  IsDefined,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsAfter } from '../../common/validation/decorators/is-after.decorator';
 import { IsDateOnly } from '../../common/validation/decorators/is-date-only-validator';
+import { LeadGuestDto } from './lead-guest.dto';
 
 export class CreateBookingDto {
+  @ApiProperty({
+    description:
+      'The lead guest, the same person as the coordinator. Their other details are filled in later by the host or the coordinator.',
+    type: LeadGuestDto,
+  })
+  @IsDefined()
+  @ValidateNested()
+  @Type(() => LeadGuestDto)
+  leadGuest!: LeadGuestDto;
+
   @ApiPropertyOptional({
     description: 'External reference for the booking',
     example: 'BOOKING-2026-001',
@@ -34,7 +54,8 @@ export class CreateBookingDto {
   checkOut!: string;
 
   @ApiProperty({
-    description: 'Number of guest registration slots to create',
+    description:
+      'All guests, the lead guest included: one extra guest registration is created per guest after the lead',
     example: 3,
     minimum: 1,
     maximum: 50,

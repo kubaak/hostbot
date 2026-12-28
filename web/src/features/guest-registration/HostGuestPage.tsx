@@ -4,7 +4,12 @@ import { Link, useParams } from 'react-router';
 import { apiRequest } from '@/api/client';
 import { queryKeys } from '@/api/query-keys';
 import { isApiError } from '@/api/errors';
-import type { GuestRegistration, GuestSaveBody, Host } from '@/api/types';
+import type {
+  GuestRegistration,
+  GuestSaveBody,
+  Host,
+  LeadGuest,
+} from '@/api/types';
 import { useCurrentHost } from '@/app/current-host';
 import { ErrorState, LoadingState } from '@/components/ui/states';
 import { PageHeader } from '@/components/ui/page-header';
@@ -14,17 +19,27 @@ import { useDocumentTitle } from '@/lib/use-document-title';
 import { GuestForm } from './GuestForm';
 import { guestText as text } from './text';
 
-export function HostGuestPage() {
-  useDocumentTitle(text.title);
+/**
+ * The host's editor for one registration: an extra guest's, or with `lead`
+ * the lead guest's, whose name is known before its details.
+ */
+export function HostGuestPage({ lead = false }: { lead?: boolean }) {
+  const title = lead ? text.leadTitle : text.title;
+  useDocumentTitle(title);
   const { bookingId = '', guestId = '' } = useParams();
   const { id: hostId } = useCurrentHost();
   const client = useQueryClient();
   const booking = useBooking(bookingId);
-  const key = queryKeys.host.guest(hostId, bookingId, guestId);
-  const path = `/bookings/${encodeURIComponent(bookingId)}/guests/${encodeURIComponent(guestId)}`;
+  const key = lead
+    ? queryKeys.host.leadGuest(hostId, bookingId)
+    : queryKeys.host.guest(hostId, bookingId, guestId);
+  const path = lead
+    ? `/bookings/${encodeURIComponent(bookingId)}/lead-guest`
+    : `/bookings/${encodeURIComponent(bookingId)}/guests/${encodeURIComponent(guestId)}`;
   const guest = useQuery({
     queryKey: key,
-    queryFn: ({ signal }) => apiRequest<GuestRegistration>(path, { signal }),
+    queryFn: ({ signal }) =>
+      apiRequest<GuestRegistration | LeadGuest>(path, { signal }),
     refetchOnWindowFocus: false,
   });
   useEffect(() => {
@@ -39,7 +54,10 @@ export function HostGuestPage() {
     meta: { hostId },
     gcTime: 0,
     mutationFn: (body: GuestSaveBody) =>
-      apiRequest<GuestRegistration>(path, { method: 'PUT', body }),
+      apiRequest<GuestRegistration | LeadGuest>(path, {
+        method: 'PUT',
+        body,
+      }),
     onError: async (error) => {
       if (isApiError(error, 'notFound')) {
         await client.invalidateQueries({
@@ -64,7 +82,7 @@ export function HostGuestPage() {
   return (
     <div className="flex max-w-xl flex-col gap-6">
       <PageHeader
-        title={text.title}
+        title={title}
         actions={
           <Link to={`/app/bookings/${encodeURIComponent(bookingId)}`}>
             {text.back}
@@ -96,8 +114,9 @@ export function HostGuestPage() {
             />
           )}
           <GuestForm
-            key={`${hostId}/${bookingId}/${guestId}`}
+            key={`${hostId}/${bookingId}/${lead ? 'lead' : guestId}`}
             details={guest.data.details}
+            name={leadGuestName(guest.data)}
             version={guest.data.updatedAt ?? null}
             readOnly={booking.data.status !== 'open'}
             onReload={async () => {
@@ -126,4 +145,15 @@ export function HostGuestPage() {
       )}
     </div>
   );
+}
+
+export function HostLeadGuestPage() {
+  return <HostGuestPage lead />;
+}
+
+/** The lead guest's stored name, which its form starts from. */
+function leadGuestName(registration: GuestRegistration | LeadGuest) {
+  return 'firstName' in registration
+    ? { surname: registration.lastName, givenNames: registration.firstName }
+    : undefined;
 }

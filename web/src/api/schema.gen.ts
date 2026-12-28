@@ -260,6 +260,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/bookings/{bookingId}/lead-guest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BookingsController_getLeadGuest"];
+        /**
+         * Fills or corrects the lead guest's registration. The surname and given
+         *     names written rename the lead guest.
+         */
+        put: operations["BookingsController_updateLeadGuest"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/bookings/{bookingId}/regenerate-coordinator-token": {
         parameters: {
             query?: never;
@@ -336,6 +356,30 @@ export interface paths {
          *     unseen. A pending one is a 404.
          */
         delete: operations["PublicBookingsController_releaseCoordinatorGuestRegistration"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/coordinator/lead-guest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The lead guest, who is the coordinator: always readable in full, since
+         *     guests never write it.
+         */
+        get: operations["PublicBookingsController_getCoordinatorLeadGuest"];
+        /**
+         * Fills or corrects the lead guest's registration. The surname and given
+         *     names written rename the lead guest.
+         */
+        put: operations["PublicBookingsController_updateCoordinatorLeadGuest"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -485,8 +529,12 @@ export interface components {
             createdAt: string;
             /** @example BOOKING-2026-001 */
             externalReference?: string;
-            /** @example 3 */
+            /**
+             * @description All guests: the lead guest plus the extra guests
+             * @example 3
+             */
             guestCount: number;
+            /** @description The extra guests; the lead guest is not among them */
             guestRegistrations: components["schemas"]["GuestRegistrationResponseDto"][];
             /**
              * @description Whether the guest link has been generated and is neither revoked nor expired
@@ -495,8 +543,12 @@ export interface components {
             hasActiveGuestLink: boolean;
             /** @example 507f1f77bcf86cd799439013 */
             id: string;
+            leadGuest: components["schemas"]["LeadGuestResponseDto"];
             status: components["schemas"]["BookingStatus"];
-            /** @example 2 */
+            /**
+             * @description Submitted registrations, the lead guest included
+             * @example 2
+             */
             submittedGuestCount: number;
         };
         BookingResponseDto: {
@@ -524,10 +576,14 @@ export interface components {
             createdAt: string;
             /** @example BOOKING-2026-001 */
             externalReference?: string;
-            /** @example 3 */
+            /**
+             * @description All guests: the lead guest plus the extra guests
+             * @example 3
+             */
             guestCount: number;
             /** @example 507f1f77bcf86cd799439013 */
             id: string;
+            leadGuest: components["schemas"]["LeadGuestSummaryResponseDto"];
             status: components["schemas"]["BookingStatus"];
         };
         /** @enum {string} */
@@ -552,15 +608,24 @@ export interface components {
              * @example 2026-08-14
              */
             checkOut: string;
-            /** @example 3 */
+            /**
+             * @description All guests: the lead guest plus the extra guests
+             * @example 3
+             */
             guestCount: number;
+            /** @description The extra guests; the lead guest is not among them */
             guestRegistrations: components["schemas"]["CoordinatorGuestSlotResponseDto"][];
             /**
              * @description Whether the guest link has been generated and is neither revoked nor expired
              * @example true
              */
             hasActiveGuestLink: boolean;
-            /** @example 2 */
+            /** @description The lead guest, the coordinator themselves; its details are read through the lead guest route */
+            leadGuest: components["schemas"]["LeadGuestSummaryResponseDto"];
+            /**
+             * @description Submitted registrations, the lead guest included
+             * @example 2
+             */
             submittedGuestCount: number;
         };
         CoordinatorGuestSlotResponseDto: {
@@ -690,10 +755,12 @@ export interface components {
              */
             externalReference?: string;
             /**
-             * @description Number of guest registration slots to create
+             * @description All guests, the lead guest included: one extra guest registration is created per guest after the lead
              * @example 3
              */
             guestCount: number;
+            /** @description The lead guest, the same person as the coordinator. Their other details are filled in later by the host or the coordinator. */
+            leadGuest: components["schemas"]["LeadGuestDto"];
         };
         CreateBookingResponseDto: {
             /** @example 507f1f77bcf86cd799439012 */
@@ -722,10 +789,14 @@ export interface components {
             createdAt: string;
             /** @example BOOKING-2026-001 */
             externalReference?: string;
-            /** @example 3 */
+            /**
+             * @description All guests: the lead guest plus the extra guests
+             * @example 3
+             */
             guestCount: number;
             /** @example 507f1f77bcf86cd799439013 */
             id: string;
+            leadGuest: components["schemas"]["LeadGuestSummaryResponseDto"];
             status: components["schemas"]["BookingStatus"];
         };
         GuestBookingContextResponseDto: {
@@ -883,6 +954,61 @@ export interface components {
             id: string;
             isActive: boolean;
         };
+        LeadGuestDto: {
+            /** @example John Michael */
+            firstName: string;
+            /** @example Smith */
+            lastName: string;
+        };
+        LeadGuestResponseDto: {
+            /**
+             * @description Who entered the current details, the host or the coordinator; absent while pending
+             * @example coordinator
+             */
+            author?: components["schemas"]["RegistrationAuthor"];
+            /** @description Once submitted; surname and givenNames repeat the lead guest’s name */
+            details?: components["schemas"]["GuestDetailsResponseDto"];
+            /** @example John Michael */
+            firstName: string;
+            /** @example 507f1f77bcf86cd799439016 */
+            id: string;
+            /** @example Smith */
+            lastName: string;
+            /** @example pending */
+            status: components["schemas"]["GuestRegistrationStatus"];
+            /**
+             * Format: date-time
+             * @example 2026-07-15T10:30:00.000Z
+             */
+            submittedAt?: string;
+            /**
+             * Format: date-time
+             * @description Last save time, for the expectedUpdatedAt precondition of a write
+             * @example 2026-07-15T14:00:00.000Z
+             */
+            updatedAt?: string;
+        };
+        LeadGuestSummaryResponseDto: {
+            /**
+             * @description Who entered the current details, the host or the coordinator; absent while pending
+             * @example coordinator
+             */
+            author?: components["schemas"]["RegistrationAuthor"];
+            /** @example John Michael */
+            firstName: string;
+            /** @example 507f1f77bcf86cd799439016 */
+            id: string;
+            /** @example Smith */
+            lastName: string;
+            /** @example pending */
+            status: components["schemas"]["GuestRegistrationStatus"];
+            /**
+             * Format: date-time
+             * @description Last save time, for the expectedUpdatedAt precondition of a write
+             * @example 2026-07-15T14:00:00.000Z
+             */
+            updatedAt?: string;
+        };
         /** @enum {string} */
         NewGuestAvailability: "available" | "full";
         NewGuestSubmissionDto: {
@@ -942,7 +1068,7 @@ export interface components {
             coordinatorToken: string;
         };
         /**
-         * @description Who entered the current details; absent while pending
+         * @description Who entered the current details, the host or the coordinator; absent while pending
          * @enum {string}
          */
         RegistrationAuthor: "guest" | "coordinator" | "host";
@@ -1047,12 +1173,16 @@ export interface components {
              */
             checkOut?: string;
             externalReference?: string;
+            /** @description All guests: the lead guest plus the extra guests. */
             guestCount?: number;
             /**
-             * @description When supplied, this is the desired set of existing registration slots.
-             *     Omitted slots are deleted.
+             * @description When supplied, this is the desired set of existing extra guest
+             *     registrations; omitted ones are deleted. The lead guest always stays, so
+             *     reducing to one guest keeps none.
              */
             guestRegistrationIds?: string[];
+            /** @description Renames the lead guest; it can't be removed, so null is rejected. */
+            leadGuest?: components["schemas"]["LeadGuestDto"];
         };
     };
     responses: never;
@@ -1624,6 +1754,52 @@ export interface operations {
             };
         };
     };
+    BookingsController_getLeadGuest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadGuestResponseDto"];
+                };
+            };
+        };
+    };
+    BookingsController_updateLeadGuest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadGuestResponseDto"];
+                };
+            };
+        };
+    };
     BookingsController_regenerateCoordinatorToken: {
         parameters: {
             query?: never;
@@ -1800,6 +1976,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReleaseRegistrationResponseDto"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PublicBookingsController_getCoordinatorLeadGuest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadGuestResponseDto"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PublicBookingsController_updateCoordinatorLeadGuest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LeadGuestResponseDto"];
                 };
             };
             /** @description Too many requests */

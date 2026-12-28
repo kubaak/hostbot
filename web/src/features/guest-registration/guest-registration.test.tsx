@@ -899,10 +899,16 @@ describe('Guest registration', () => {
       id: bookingId,
       accommodationId: 'd'.repeat(24),
       accommodationName: 'River Loft',
+      leadGuest: {
+        id: 'f'.repeat(24),
+        firstName: 'Jana',
+        lastName: 'Nováková',
+        status: 'pending',
+      },
       checkIn: '2030-01-01',
       checkOut: '2030-01-03',
       status: 'open',
-      guestCount: 1,
+      guestCount: 2,
       submittedGuestCount: 1,
       hasActiveGuestLink: false,
       createdAt: '2026-01-01',
@@ -952,6 +958,54 @@ describe('Guest registration', () => {
         queryKeys.host.guest(testHost.id, bookingId, guestId),
       ),
     ).toMatchObject({ details: { surname: 'Host correction' } });
+  });
+
+  it('starts the host lead guest page from the stored names and saves through the lead route', async () => {
+    const bookingId = 'c'.repeat(24);
+    const leadGuest = {
+      id: 'f'.repeat(24),
+      firstName: 'Jana',
+      lastName: 'Nováková',
+      status: 'pending',
+    } as const;
+    const api = mockApi({
+      'GET /auth/me': () => json(testHost),
+      [`GET /bookings/${bookingId}`]: () =>
+        json({
+          accommodationName: 'River Loft',
+          checkIn: '2030-01-01',
+          checkOut: '2030-01-03',
+          status: 'open',
+          leadGuest,
+        }),
+      [`GET /bookings/${bookingId}/lead-guest`]: () => json(leadGuest),
+      [`PUT /bookings/${bookingId}/lead-guest`]: (body: unknown) =>
+        json({
+          ...leadGuest,
+          status: 'submitted',
+          author: 'host',
+          details: body,
+          updatedAt: '2026-07-15T14:00:00.000Z',
+        }),
+    });
+    const { user } = renderApp(`/app/bookings/${bookingId}/lead-guest`);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Lead guest registration' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByLabelText('Last Name')).toHaveValue('Nováková');
+    expect(screen.getByLabelText('First Name')).toHaveValue('Jana');
+
+    fill();
+    await user.click(screen.getByRole('button', { name: 'Save registration' }));
+
+    await screen.findByText('Your registration has been saved.');
+    expect(
+      api.requests.find((request) => request.method === 'PUT'),
+    ).toMatchObject({
+      path: `/bookings/${bookingId}/lead-guest`,
+      body: { ...details, expectedUpdatedAt: null },
+    });
   });
 
   it('shows a closed booking registration read-only', async () => {

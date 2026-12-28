@@ -83,10 +83,12 @@
             "type": "string"
           },
           "guestCount": {
+            "description": "All guests: the lead guest plus the extra guests",
             "example": 3,
             "type": "number"
           },
           "guestRegistrations": {
+            "description": "The extra guests; the lead guest is not among them",
             "items": {
               "$ref": "#/components/schemas/GuestRegistrationResponseDto"
             },
@@ -101,6 +103,9 @@
             "example": "507f1f77bcf86cd799439013",
             "type": "string"
           },
+          "leadGuest": {
+            "$ref": "#/components/schemas/LeadGuestResponseDto"
+          },
           "status": {
             "allOf": [
               {
@@ -109,6 +114,7 @@
             ]
           },
           "submittedGuestCount": {
+            "description": "Submitted registrations, the lead guest included",
             "example": 2,
             "type": "number"
           }
@@ -122,6 +128,7 @@
           "status",
           "guestCount",
           "createdAt",
+          "leadGuest",
           "submittedGuestCount",
           "hasActiveGuestLink",
           "guestRegistrations"
@@ -159,12 +166,16 @@
             "type": "string"
           },
           "guestCount": {
+            "description": "All guests: the lead guest plus the extra guests",
             "example": 3,
             "type": "number"
           },
           "id": {
             "example": "507f1f77bcf86cd799439013",
             "type": "string"
+          },
+          "leadGuest": {
+            "$ref": "#/components/schemas/LeadGuestSummaryResponseDto"
           },
           "status": {
             "allOf": [
@@ -182,7 +193,8 @@
           "checkOut",
           "status",
           "guestCount",
-          "createdAt"
+          "createdAt",
+          "leadGuest"
         ],
         "type": "object"
       },
@@ -466,10 +478,12 @@
             "type": "string"
           },
           "guestCount": {
+            "description": "All guests: the lead guest plus the extra guests",
             "example": 3,
             "type": "number"
           },
           "guestRegistrations": {
+            "description": "The extra guests; the lead guest is not among them",
             "items": {
               "$ref": "#/components/schemas/CoordinatorGuestSlotResponseDto"
             },
@@ -480,7 +494,16 @@
             "example": true,
             "type": "boolean"
           },
+          "leadGuest": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LeadGuestSummaryResponseDto"
+              }
+            ],
+            "description": "The lead guest, the coordinator themselves; its details are read through the lead guest route"
+          },
           "submittedGuestCount": {
+            "description": "Submitted registrations, the lead guest included",
             "example": 2,
             "type": "number"
           }
@@ -488,6 +511,7 @@
         "required": [
           "bookingId",
           "accommodationName",
+          "leadGuest",
           "checkIn",
           "checkOut",
           "guestCount",
@@ -691,14 +715,23 @@
             "type": "string"
           },
           "guestCount": {
-            "description": "Number of guest registration slots to create",
+            "description": "All guests, the lead guest included: one extra guest registration is created per guest after the lead",
             "example": 3,
             "maximum": 50,
             "minimum": 1,
             "type": "number"
+          },
+          "leadGuest": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LeadGuestDto"
+              }
+            ],
+            "description": "The lead guest, the same person as the coordinator. Their other details are filled in later by the host or the coordinator."
           }
         },
         "required": [
+          "leadGuest",
           "checkIn",
           "checkOut",
           "guestCount"
@@ -740,12 +773,16 @@
             "type": "string"
           },
           "guestCount": {
+            "description": "All guests: the lead guest plus the extra guests",
             "example": 3,
             "type": "number"
           },
           "id": {
             "example": "507f1f77bcf86cd799439013",
             "type": "string"
+          },
+          "leadGuest": {
+            "$ref": "#/components/schemas/LeadGuestSummaryResponseDto"
           },
           "status": {
             "allOf": [
@@ -764,6 +801,7 @@
           "status",
           "guestCount",
           "createdAt",
+          "leadGuest",
           "coordinatorToken"
         ],
         "type": "object"
@@ -1062,6 +1100,130 @@
         ],
         "type": "object"
       },
+      "LeadGuestDto": {
+        "properties": {
+          "firstName": {
+            "example": "John Michael",
+            "maxLength": 150,
+            "type": "string"
+          },
+          "lastName": {
+            "example": "Smith",
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "required": [
+          "firstName",
+          "lastName"
+        ],
+        "type": "object"
+      },
+      "LeadGuestResponseDto": {
+        "properties": {
+          "author": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RegistrationAuthor"
+              }
+            ],
+            "description": "Who entered the current details, the host or the coordinator; absent while pending",
+            "example": "coordinator"
+          },
+          "details": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuestDetailsResponseDto"
+              }
+            ],
+            "description": "Once submitted; surname and givenNames repeat the lead guest’s name"
+          },
+          "firstName": {
+            "example": "John Michael",
+            "type": "string"
+          },
+          "id": {
+            "example": "507f1f77bcf86cd799439016",
+            "type": "string"
+          },
+          "lastName": {
+            "example": "Smith",
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuestRegistrationStatus"
+              }
+            ],
+            "example": "pending"
+          },
+          "submittedAt": {
+            "example": "2026-07-15T10:30:00.000Z",
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "Last save time, for the expectedUpdatedAt precondition of a write",
+            "example": "2026-07-15T14:00:00.000Z",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "firstName",
+          "lastName",
+          "status"
+        ],
+        "type": "object"
+      },
+      "LeadGuestSummaryResponseDto": {
+        "properties": {
+          "author": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RegistrationAuthor"
+              }
+            ],
+            "description": "Who entered the current details, the host or the coordinator; absent while pending",
+            "example": "coordinator"
+          },
+          "firstName": {
+            "example": "John Michael",
+            "type": "string"
+          },
+          "id": {
+            "example": "507f1f77bcf86cd799439016",
+            "type": "string"
+          },
+          "lastName": {
+            "example": "Smith",
+            "type": "string"
+          },
+          "status": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuestRegistrationStatus"
+              }
+            ],
+            "example": "pending"
+          },
+          "updatedAt": {
+            "description": "Last save time, for the expectedUpdatedAt precondition of a write",
+            "example": "2026-07-15T14:00:00.000Z",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "firstName",
+          "lastName",
+          "status"
+        ],
+        "type": "object"
+      },
       "NewGuestAvailability": {
         "enum": [
           "available",
@@ -1177,7 +1339,7 @@
         "type": "object"
       },
       "RegistrationAuthor": {
-        "description": "Who entered the current details; absent while pending",
+        "description": "Who entered the current details, the host or the coordinator; absent while pending",
         "enum": [
           "guest",
           "coordinator",
@@ -1373,19 +1535,27 @@
             "type": "string"
           },
           "guestCount": {
+            "description": "All guests: the lead guest plus the extra guests.",
             "maximum": 50,
             "minimum": 1,
             "type": "number"
           },
           "guestRegistrationIds": {
-            "description": "When supplied, this is the desired set of existing registration slots.\nOmitted slots are deleted.",
+            "description": "When supplied, this is the desired set of existing extra guest\nregistrations; omitted ones are deleted. The lead guest always stays, so\nreducing to one guest keeps none.",
             "items": {
               "type": "string"
             },
-            "maxItems": 50,
-            "minItems": 1,
+            "maxItems": 49,
             "type": "array",
             "uniqueItems": true
+          },
+          "leadGuest": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LeadGuestDto"
+              }
+            ],
+            "description": "Renames the lead guest; it can't be removed, so null is rejected."
           }
         },
         "type": "object"
@@ -2170,6 +2340,85 @@
         ]
       }
     },
+    "/api/bookings/{bookingId}/lead-guest": {
+      "get": {
+        "operationId": "BookingsController_getLeadGuest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadGuestResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Bookings"
+        ]
+      },
+      "put": {
+        "operationId": "BookingsController_updateLeadGuest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadGuestResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Fills or corrects the lead guest's registration. The surname and given\nnames written rename the lead guest.",
+        "tags": [
+          "Bookings"
+        ]
+      }
+    },
     "/api/bookings/{bookingId}/regenerate-coordinator-token": {
       "post": {
         "operationId": "BookingsController_regenerateCoordinatorToken",
@@ -2380,6 +2629,64 @@
           }
         },
         "summary": "Writing over guest-written details needs `replaceGuestDetails`, and\ndiscards them unseen.",
+        "tags": [
+          "PublicBookings"
+        ]
+      }
+    },
+    "/api/public/coordinator/lead-guest": {
+      "get": {
+        "operationId": "PublicBookingsController_getCoordinatorLeadGuest",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadGuestResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "summary": "The lead guest, who is the coordinator: always readable in full, since\nguests never write it.",
+        "tags": [
+          "PublicBookings"
+        ]
+      },
+      "put": {
+        "operationId": "PublicBookingsController_updateCoordinatorLeadGuest",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LeadGuestResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "summary": "Fills or corrects the lead guest's registration. The surname and given\nnames written rename the lead guest.",
         "tags": [
           "PublicBookings"
         ]

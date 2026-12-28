@@ -17,8 +17,12 @@ export interface GuestRegistrationNotification {
     | 'accommodationName'
     | 'checkIn'
     | 'checkOut'
+    | 'guestCount'
     | 'guestRegistrations'
-  > & { _id: Types.ObjectId };
+  > & {
+    _id: Types.ObjectId;
+    leadGuest: Pick<Booking['leadGuest'], '_id' | 'status'>;
+  };
   guestId: Types.ObjectId;
   outcome: GuestRegistrationWriteOutcome;
   /** Who made the write: the guest through their link, or the coordinator. */
@@ -71,7 +75,8 @@ export class GuestRegistrationNotifier {
     { booking, guestId, outcome, writer }: GuestRegistrationNotification,
   ): EmailMessage {
     const isSubmission = outcome === 'submission';
-    const registrations = booking.guestRegistrations;
+    // The lead guest is guest 1, then the extra guests in order.
+    const registrations = [booking.leadGuest, ...booking.guestRegistrations];
     const position =
       registrations.findIndex((registration) =>
         registration._id.equals(guestId),
@@ -80,13 +85,18 @@ export class GuestRegistrationNotifier {
       (registration) =>
         registration.status === GuestRegistrationStatus.Submitted,
     ).length;
+    const total = booking.guestCount;
     const stay = `${booking.accommodationName}, ${booking.checkIn}–${booking.checkOut}`;
     const action = isSubmission ? 'submitted' : 'corrected';
-    const totals = `(${submitted} of ${registrations.length} submitted in total)`;
+    const totals = `(${submitted} of ${total} submitted in total)`;
+    const subject =
+      position === 1
+        ? `the lead guest's registration (guest 1 of ${total})`
+        : `the registration of guest ${position} of ${total}`;
     const sentence =
       writer === 'coordinator'
-        ? `The coordinator has ${action} the registration of guest ${position} of ${registrations.length} ${totals}`
-        : `Guest ${position} of ${registrations.length} has ${action} their registration ${totals}`;
+        ? `The coordinator has ${action} ${subject} ${totals}`
+        : `Guest ${position} of ${total} has ${action} their registration ${totals}`;
     const link = `${this.publicWebUrl}/app/bookings/${booking._id.toString()}`;
 
     return {

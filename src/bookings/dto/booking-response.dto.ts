@@ -1,8 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { BookingStatus } from '../schemas/booking.schema';
 import { GuestRegistrationResponseDto } from './guest-response.dto';
+import {
+  LeadGuestResponseDto,
+  LeadGuestSummaryResponseDto,
+} from './lead-guest.dto';
 
-export class BookingResponseDto {
+/** What every booking response has; each says how much of the lead guest. */
+class BookingBaseResponseDto {
   @ApiProperty({ example: '507f1f77bcf86cd799439013' })
   id!: string;
 
@@ -27,15 +32,29 @@ export class BookingResponseDto {
   @ApiProperty({ enum: BookingStatus, enumName: 'BookingStatus' })
   status!: BookingStatus;
 
-  @ApiProperty({ example: 3 })
+  @ApiProperty({
+    description: 'All guests: the lead guest plus the extra guests',
+    example: 3,
+  })
   guestCount!: number;
 
   @ApiProperty({ example: '2026-07-01T09:00:00.000Z', format: 'date-time' })
   createdAt!: string;
 }
 
-export class BookingDetailResponseDto extends BookingResponseDto {
-  @ApiProperty({ example: 2 })
+export class BookingResponseDto extends BookingBaseResponseDto {
+  @ApiProperty({ type: LeadGuestSummaryResponseDto })
+  leadGuest!: LeadGuestSummaryResponseDto;
+}
+
+export class BookingDetailResponseDto extends BookingBaseResponseDto {
+  @ApiProperty({ type: LeadGuestResponseDto })
+  leadGuest!: LeadGuestResponseDto;
+
+  @ApiProperty({
+    description: 'Submitted registrations, the lead guest included',
+    example: 2,
+  })
   submittedGuestCount!: number;
 
   @ApiProperty({
@@ -45,7 +64,10 @@ export class BookingDetailResponseDto extends BookingResponseDto {
   })
   hasActiveGuestLink!: boolean;
 
-  @ApiProperty({ type: [GuestRegistrationResponseDto] })
+  @ApiProperty({
+    description: 'The extra guests; the lead guest is not among them',
+    type: [GuestRegistrationResponseDto],
+  })
   guestRegistrations!: GuestRegistrationResponseDto[];
 }
 

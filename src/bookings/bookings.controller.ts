@@ -22,6 +22,7 @@ import {
   CreateBookingResponseDto,
 } from './dto/booking-response.dto';
 import { GuestRegistrationResponseDto } from './dto/guest-response.dto';
+import { LeadGuestResponseDto } from './dto/lead-guest.dto';
 import {
   GuestLinkTokenResponseDto,
   RegenerateCoordinatorTokenResponseDto,
@@ -69,6 +70,27 @@ export class BookingsController {
     @Body() dto: UpdateBookingDto,
   ): Promise<BookingDetailResponseDto> {
     return this.hostBookingService.updateBooking(hostId, bookingId, dto);
+  }
+
+  @Get('bookings/:bookingId/lead-guest')
+  async getLeadGuest(
+    @CurrentHostId() hostId: string,
+    @Param('bookingId') bookingId: string,
+  ): Promise<LeadGuestResponseDto> {
+    return this.hostBookingService.getLeadGuest(hostId, bookingId);
+  }
+
+  /**
+   * Fills or corrects the lead guest's registration. The surname and given
+   * names written rename the lead guest.
+   */
+  @Put('bookings/:bookingId/lead-guest')
+  async updateLeadGuest(
+    @CurrentHostId() hostId: string,
+    @Param('bookingId') bookingId: string,
+    @Body() dto: GuestDto,
+  ): Promise<LeadGuestResponseDto> {
+    return this.hostBookingService.updateLeadGuest(hostId, bookingId, dto);
   }
 
   @Get('bookings/:bookingId/guests/:guestId')

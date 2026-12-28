@@ -9,6 +9,7 @@ import { GuestRegistrationStatus } from '../schemas/booking.schema';
 import type {
   BookingDocument,
   GuestRegistration,
+  LeadGuest,
 } from '../schemas/booking.schema';
 import { CitizenshipCode } from '../schemas/citizenship-code.enum';
 import { PurposeCode } from '../schemas/purpose-code.enum';
@@ -26,9 +27,10 @@ describe('GuestSlotService', () => {
   ): BookingDocument => {
     let registrations: GuestRegistration[] =
       overrides?.guestRegistrations ?? [];
-    let count: number = overrides?.guestCount ?? 0;
+    let count: number = overrides?.guestCount ?? 1;
 
     const mock: Partial<BookingDocument> = {
+      leadGuest: overrides?.leadGuest ?? createMockLead(),
       get guestRegistrations() {
         return registrations;
       },
@@ -52,6 +54,16 @@ describe('GuestSlotService', () => {
     return mock as unknown as BookingDocument;
   };
 
+  function createMockLead(overrides?: Partial<LeadGuest>): LeadGuest {
+    return {
+      _id: new Types.ObjectId(),
+      firstName: 'Jana',
+      lastName: 'Nováková',
+      status: GuestRegistrationStatus.Pending,
+      ...overrides,
+    };
+  }
+
   const createMockSlot = (
     overrides?: Partial<GuestRegistration>,
   ): GuestRegistration => {
@@ -68,7 +80,8 @@ describe('GuestSlotService', () => {
   const bookingOf = (...slots: GuestRegistration[]): BookingDocument =>
     createMockBooking({
       guestRegistrations: slots,
-      guestCount: slots.length,
+      // The lead guest plus the extra guests.
+      guestCount: slots.length + 1,
     });
 
   const guestDto = {
@@ -117,7 +130,7 @@ describe('GuestSlotService', () => {
       expect(() =>
         service.assertUniqueDocument(
           booking,
-          slot,
+          slot._id,
           service.createGuestDetails(guestDto),
         ),
       ).toThrow(ConflictException);
@@ -133,7 +146,7 @@ describe('GuestSlotService', () => {
       expect(() =>
         service.assertUniqueDocument(
           booking,
-          slot,
+          slot._id,
           service.createGuestDetails(guestDto),
         ),
       ).toThrow(ConflictException);
@@ -149,7 +162,7 @@ describe('GuestSlotService', () => {
       expect(() =>
         service.assertUniqueDocument(
           booking,
-          slot,
+          slot._id,
           service.createGuestDetails(guestDto),
         ),
       ).not.toThrow();
@@ -163,6 +176,62 @@ describe('GuestSlotService', () => {
         service.applyHostGuestDetails(booking, slot, guestDto, new Date()),
       ).toThrow(ConflictException);
       expect(slot.status).toBe(GuestRegistrationStatus.Pending);
+    });
+  });
+
+  describe('lead guest', () => {
+    it('creates no extra guest slots for a booking of one', () => {
+      expect(service.createExtraGuestSlots(1)).toEqual([]);
+      expect(service.createExtraGuestSlots(3)).toHaveLength(2);
+    });
+
+    it('rejects an extra guest with the lead guest’s document, and the reverse', () => {
+      const lead = createMockLead({
+        status: GuestRegistrationStatus.Submitted,
+        details: service.createRegistrationDetails(guestDto),
+      });
+      const slot = createMockSlot();
+      const booking = createMockBooking({
+        leadGuest: lead,
+        guestRegistrations: [slot],
+        guestCount: 2,
+      });
+      const details = service.createGuestDetails(guestDto);
+
+      expect(() =>
+        service.assertUniqueDocument(booking, slot._id, details),
+      ).toThrow(ConflictException);
+      expect(() =>
+        service.assertUniqueDocument(booking, lead._id, details),
+      ).not.toThrow();
+
+      const other = bookingOf({
+        ...createMockSlot(),
+        status: GuestRegistrationStatus.Submitted,
+        details,
+      });
+
+      expect(() =>
+        service.applyHostLeadGuestDetails(other, guestDto, new Date()),
+      ).toThrow(ConflictException);
+    });
+
+    it('fills the lead guest: the written name renames it, the rest become its details', () => {
+      const booking = bookingOf();
+      const now = new Date('2026-07-15T10:00:00.000Z');
+
+      service.applyHostLeadGuestDetails(booking, guestDto, now);
+
+      expect(booking.leadGuest).toMatchObject({
+        firstName: 'John',
+        lastName: 'Smith',
+        status: GuestRegistrationStatus.Submitted,
+        author: RegistrationAuthor.Host,
+        submittedAt: now,
+        updatedAt: now,
+      });
+      expect(booking.leadGuest.details).not.toHaveProperty('surname');
+      expect(booking.leadGuest.details?.documentKey).toBe('USA:AB123456');
     });
   });
 
@@ -316,63 +385,65 @@ describe('GuestSlotService', () => {
       const slot3 = createMockSlot({ _id: new Types.ObjectId() });
       const booking = createMockBooking({
         guestRegistrations: [slot1, slot2, slot3],
-        guestCount: 3,
+        guestCount: 4,
       });
 
       service.applyGuestCountUpdate(booking, {
-        guestCount: 2,
+        guestCount: 3,
         guestRegistrationIds: [slot1._id.toString(), slot2._id.toString()],
       });
 
       expect(booking.guestRegistrations).toHaveLength(2);
-      expect(booking.guestCount).toBe(2);
+      expect(booking.guestCount).toBe(3);
     });
 
     it('should throw when new count equals current count', () => {
       const slot = createMockSlot({ _id: new Types.ObjectId() });
-      const booking = createMockBooking({
-        guestRegistrations: [slot],
-        guestCount: 1,
-      });
+      const booking = bookingOf(slot);
 
       expect(() =>
         service.applyGuestCountUpdate(booking, {
-          guestCount: 1,
+          guestCount: 2,
           guestRegistrationIds: [slot._id.toString()],
         }),
       ).toThrow(BadRequestException);
     });
 
-    it('should throw when IDs do not match newCount', () => {
+    it('should throw when the IDs are not the new count less the lead guest', () => {
       const slot1 = createMockSlot({ _id: new Types.ObjectId() });
       const slot2 = createMockSlot({ _id: new Types.ObjectId() });
-      const booking = createMockBooking({
-        guestRegistrations: [slot1, slot2],
-        guestCount: 2,
-      });
+      const booking = bookingOf(slot1, slot2);
 
-      // newCount (2) !== desiredIds.length (1), so it should throw
+      // Two guests are the lead guest plus one extra guest, not two.
       expect(() =>
         service.applyGuestCountUpdate(booking, {
           guestCount: 2,
-          guestRegistrationIds: [slot1._id.toString()],
+          guestRegistrationIds: [slot1._id.toString(), slot2._id.toString()],
         }),
       ).toThrow(BadRequestException);
     });
 
     it('should throw when ID does not belong to booking', () => {
-      const slot = createMockSlot({ _id: new Types.ObjectId() });
-      const booking = createMockBooking({
-        guestRegistrations: [slot],
-        guestCount: 1,
-      });
+      const booking = bookingOf(createMockSlot(), createMockSlot());
 
       expect(() =>
         service.applyGuestCountUpdate(booking, {
-          guestCount: 1,
+          guestCount: 2,
           guestRegistrationIds: [new Types.ObjectId().toString()],
         }),
       ).toThrow(BadRequestException);
+    });
+
+    it('reduces to the lead guest alone, keeping no extra guests', () => {
+      const booking = bookingOf(createMockSlot(), createMockSlot());
+
+      service.applyGuestCountUpdate(booking, {
+        guestCount: 1,
+        guestRegistrationIds: [],
+      });
+
+      expect(booking.guestRegistrations).toHaveLength(0);
+      expect(booking.guestCount).toBe(1);
     });
   });
 
@@ -516,16 +587,16 @@ describe('GuestSlotService', () => {
       const slot3 = createMockSlot({ _id: new Types.ObjectId() });
       const booking = createMockBooking({
         guestRegistrations: [slot1, slot2, slot3],
-        guestCount: 3,
+        guestCount: 4,
       });
 
       service.applyGuestCountUpdate(booking, {
-        guestCount: 2,
+        guestCount: 3,
         guestRegistrationIds: [slot1._id.toString(), slot2._id.toString()],
       });
 
       expect(booking.guestRegistrations).toHaveLength(2);
-      expect(booking.guestCount).toBe(2);
+      expect(booking.guestCount).toBe(3);
     });
 
     it('should throw when reducing without IDs', () => {

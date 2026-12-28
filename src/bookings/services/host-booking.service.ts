@@ -27,6 +27,7 @@ import {
   RegenerateCoordinatorTokenResponseDto,
 } from '../dto/coordinator.dto';
 import { GuestRegistrationResponseDto } from '../dto/guest-response.dto';
+import { LeadGuestResponseDto } from '../dto/lead-guest.dto';
 
 /**
  * Application service for authenticated host booking operations.
@@ -64,7 +65,7 @@ export class HostBookingService {
     const { rawToken: rawCoordinatorToken, access: coordinatorAccess } =
       this.accessService.createCoordinatorAccess(now, expiresAt);
 
-    const guestRegistrations = this.guestSlotService.createPendingSlots(
+    const guestRegistrations = this.guestSlotService.createExtraGuestSlots(
       dto.guestCount,
     );
 
@@ -73,6 +74,7 @@ export class HostBookingService {
       accommodationId: this.toObjectId(accommodationId, 'accommodationId'),
       accommodationName: accommodation.name,
       accommodationTimeZone: accommodation.timeZone,
+      leadGuest: this.guestSlotService.createLeadGuest(dto.leadGuest),
       checkIn: dto.checkIn,
       checkOut: dto.checkOut,
       status: BookingStatus.Open,
@@ -128,6 +130,17 @@ export class HostBookingService {
       dto.externalReference !== booking.externalReference
     ) {
       booking.externalReference = dto.externalReference;
+    }
+
+    // Renames the lead guest in place: its registration and details stay.
+    if (dto.leadGuest !== undefined) {
+      if (dto.leadGuest.firstName !== booking.leadGuest.firstName) {
+        booking.leadGuest.firstName = dto.leadGuest.firstName;
+      }
+
+      if (dto.leadGuest.lastName !== booking.leadGuest.lastName) {
+        booking.leadGuest.lastName = dto.leadGuest.lastName;
+      }
     }
 
     this.guestSlotService.applyGuestCountUpdate(booking, {
@@ -188,6 +201,43 @@ export class HostBookingService {
     await this.repository.save(booking);
 
     return this.mapper.toGuestRegistrationResponse(slot);
+  }
+
+  async getLeadGuest(
+    hostId: string,
+    bookingId: string,
+  ): Promise<LeadGuestResponseDto> {
+    const booking = await this.repository.findByIdForHost(hostId, bookingId);
+
+    return this.mapper.toLeadGuestResponse(booking.leadGuest);
+  }
+
+  /**
+   * Fills or corrects the lead guest's registration. The surname and given
+   * names written rename the lead guest.
+   */
+  async updateLeadGuest(
+    hostId: string,
+    bookingId: string,
+    dto: GuestDto,
+  ): Promise<LeadGuestResponseDto> {
+    const booking = await this.repository.findOpenByIdForHost(
+      hostId,
+      bookingId,
+    );
+
+    // Without this, a stale host draft would silently overwrite a
+    // coordinator's save made after the host loaded the page.
+    this.guestSlotService.assertExpectedUpdatedAt(
+      booking.leadGuest,
+      dto.expectedUpdatedAt,
+    );
+
+    this.guestSlotService.applyHostLeadGuestDetails(booking, dto, new Date());
+
+    await this.repository.save(booking);
+
+    return this.mapper.toLeadGuestResponse(booking.leadGuest);
   }
 
   /**

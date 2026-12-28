@@ -51,7 +51,7 @@ describe('Coordinator guest registration (e2e)', () => {
 
     const [email] = await waitForEmails(1);
     expect(email.text).toContain(
-      'The coordinator has submitted the registration of guest 1 of 1',
+      'The coordinator has submitted the registration of guest 2 of 2',
     );
   });
 
@@ -71,7 +71,7 @@ describe('Coordinator guest registration (e2e)', () => {
       `Guest registration corrected for Apartment, ${fixture.stay}`,
     );
     expect(correction.text).toContain(
-      'The coordinator has corrected the registration of guest 1 of 1 (1 of 1 submitted in total)',
+      'The coordinator has corrected the registration of guest 2 of 2 (1 of 2 submitted in total)',
     );
   });
 
