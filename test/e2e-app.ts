@@ -68,7 +68,10 @@ export async function createE2eApp(
 
   configureApplication(app);
 
-  await app.init();
+  // Listen up front: given a server that isn't listening, supertest starts
+  // it for each request and closes it when that request ends, which resets
+  // the other requests of a concurrent test.
+  await app.listen(0, '127.0.0.1');
 
   try {
     assertTestDatabase(getConnection(app));
