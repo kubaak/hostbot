@@ -30,8 +30,10 @@ export type TestAgent = ReturnType<typeof request.agent>;
 export interface BookingWithGuestLink {
   hostAgent: TestAgent;
   bookingId: string;
-  /** The booking's guest registrations, in order. */
+  /** The booking's extra guest registrations, in order. */
   guestIds: string[];
+  /** The lead guest's registration. */
+  leadGuestId: string;
   rawGuestLinkToken: string;
   rawCoordinatorToken: string;
 }
@@ -47,16 +49,19 @@ export async function findBooking(
   return booking;
 }
 
+export const LEAD_GUEST = { firstName: 'Lead', lastName: 'Guest' };
+
 /**
- * Signs up a host, creates an accommodation and a booking with pending
- * guest registrations (one by default), and issues its guest link.
+ * Signs up a host, creates an accommodation and a booking with the lead
+ * guest plus pending extra guest registrations (one by default), and issues
+ * its guest link.
  */
 export async function createBookingWithGuestLink(
   app: INestApplication<Server>,
   hostEmail: string,
-  options: { guestCount?: number } = {},
+  options: { extraGuests?: number } = {},
 ): Promise<BookingWithGuestLink> {
-  const { guestCount = 1 } = options;
+  const { extraGuests = 1 } = options;
   const hostAgent = request.agent(app.getHttpServer());
   const credentials = { email: hostEmail, password: 'SecurePassword123!' };
 
@@ -81,22 +86,25 @@ export async function createBookingWithGuestLink(
   const booking = await hostAgent
     .post(`/api/accommodations/${accommodationId}/bookings`)
     .send({
+      leadGuest: LEAD_GUEST,
       checkIn: format(addDays(now, 30), 'yyyy-MM-dd'),
       checkOut: format(addDays(now, 35), 'yyyy-MM-dd'),
-      guestCount,
+      guestCount: extraGuests + 1,
     });
   expect(booking.status).toBe(201);
   const { id: bookingId, coordinatorToken: rawCoordinatorToken } =
     booking.body as CreateBookingResponseDto;
 
-  const guestIds = (await findBooking(app, bookingId)).guestRegistrations.map(
-    (registration) => registration._id.toString(),
+  const stored = await findBooking(app, bookingId);
+  const guestIds = stored.guestRegistrations.map((registration) =>
+    registration._id.toString(),
   );
 
   return {
     hostAgent,
     bookingId,
     guestIds,
+    leadGuestId: stored.leadGuest._id.toString(),
     rawGuestLinkToken: await issueGuestLink(hostAgent, bookingId),
     rawCoordinatorToken,
   };

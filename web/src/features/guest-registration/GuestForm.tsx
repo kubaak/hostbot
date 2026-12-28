@@ -55,10 +55,13 @@ function displayValue(details: GuestDetails, name: keyof GuestDetails) {
   return value || text.empty;
 }
 
-function defaults(details?: GuestDetails): GuestFormValues {
+/** A name known before the details: the lead guest's. */
+export type GuestName = Pick<GuestDetails, 'surname' | 'givenNames'>;
+
+function defaults(details?: GuestDetails, name?: GuestName): GuestFormValues {
   return {
-    surname: '',
-    givenNames: '',
+    surname: name?.surname ?? '',
+    givenNames: name?.givenNames ?? '',
     dateOfBirth: '',
     citizenshipCode: '',
     hasPermanentResidenceInCzechRepublic: null,
@@ -72,12 +75,15 @@ function defaults(details?: GuestDetails): GuestFormValues {
 
 export function GuestForm({
   details,
+  name,
   version = null,
   readOnly = false,
   onSave,
   onReload,
 }: {
   details?: GuestDetails;
+  /** The name to start from when there are no details yet. */
+  name?: GuestName;
   /** Version of `details`, sent back as the save precondition. */
   version?: Version;
   readOnly?: boolean;
@@ -103,9 +109,9 @@ export function GuestForm({
     formState: { errors, isSubmitting, isDirty },
   } = useForm<GuestFormValues, unknown, GuestInput>({
     resolver: zodResolver(guestSchema),
-    defaultValues: defaults(details),
+    defaultValues: defaults(details, name),
   });
-  const incoming = JSON.stringify({ details, version });
+  const incoming = JSON.stringify({ details, name, version });
   const lastSeenDetails = useRef(incoming);
   // The version the current draft started from. It only moves when the form
   // adopts other details, so a background refresh cannot move it forward.
@@ -116,10 +122,10 @@ export function GuestForm({
     // a successful save cannot reset the new draft to an older response.
     lastSeenDetails.current = incoming;
     if (!isDirty && !isSubmitting) {
-      reset(defaults(details));
+      reset(defaults(details, name));
       baseVersion.current = version;
     }
-  }, [details, version, incoming, isDirty, isSubmitting, reset]);
+  }, [details, name, version, incoming, isDirty, isSubmitting, reset]);
   const [error, setError] = useState<unknown>(null);
   const [saved, setSaved] = useState(false);
   const [reviewing, setReviewing] = useState(false);

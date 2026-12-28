@@ -25,9 +25,15 @@ const secondGuest = '2'.repeat(24);
 const booking: CoordinatorBooking = {
   bookingId,
   accommodationName: 'River Loft',
+  leadGuest: {
+    id: 'f'.repeat(24),
+    firstName: 'Jana',
+    lastName: 'Nováková',
+    status: 'pending',
+  },
   checkIn: '2030-01-01',
   checkOut: '2030-01-03',
-  guestCount: 2,
+  guestCount: 3,
   submittedGuestCount: 1,
   hasActiveGuestLink: false,
   guestRegistrations: [
@@ -120,7 +126,7 @@ describe('Coordinator page', () => {
       headers: { Authorization: 'Bearer private-coordinator' },
     });
     expect(router.state.location.pathname).toBe(`/coordinator/${bookingId}`);
-    expect(screen.getByText('1 of 2 guests submitted')).toBeInTheDocument();
+    expect(screen.getByText('1 of 3 guests submitted')).toBeInTheDocument();
   });
 
   it('captures a new invitation when only the fragment changes on the unavailable page', async () => {
@@ -275,7 +281,7 @@ describe('Coordinator page', () => {
         'DELETE /public/sessions/coordinator': () => ({ status: 204 }),
       });
       const { user } = renderApp(`/coordinator/${bookingId}`);
-      await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
+      await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
       const link = within(panel());
       const label =
         action === 'generate'
@@ -335,7 +341,7 @@ describe('Coordinator page', () => {
     mockApi({ 'GET /public/coordinator/booking': () => json(booking) });
     renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     const link = within(panel());
     expect(
       link.getByText('There is no active guest link.'),
@@ -347,15 +353,15 @@ describe('Coordinator page', () => {
       link.queryByRole('button', { name: 'Revoke guest link' }),
     ).not.toBeInTheDocument();
 
-    expect(within(slot('Guest 1')).getByText('Submitted')).toBeInTheDocument();
+    expect(within(slot('Guest 2')).getByText('Submitted')).toBeInTheDocument();
     expect(
-      within(slot('Guest 1')).getByRole('button', {
+      within(slot('Guest 2')).getByRole('button', {
         name: 'Clear registration',
       }),
     ).toBeInTheDocument();
-    expect(within(slot('Guest 2')).getByText('Pending')).toBeInTheDocument();
+    expect(within(slot('Guest 3')).getByText('Pending')).toBeInTheDocument();
     expect(
-      within(slot('Guest 2')).queryByRole('button', {
+      within(slot('Guest 3')).queryByRole('button', {
         name: 'Clear registration',
       }),
     ).not.toBeInTheDocument();
@@ -365,7 +371,7 @@ describe('Coordinator page', () => {
     mockApi({ 'GET /public/coordinator/booking': () => json(linked) });
     renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     const link = within(panel());
     expect(link.getByText('The guest link is active.')).toBeInTheDocument();
     expect(
@@ -395,13 +401,13 @@ describe('Coordinator page', () => {
     mockApi({ 'GET /public/coordinator/booking': () => json(named) });
     renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
-    expect(within(slot('Guest 1')).getByText('Jan Novak')).toBeInTheDocument();
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
+    expect(within(slot('Guest 2')).getByText('Jan Novak')).toBeInTheDocument();
     expect(
-      within(slot('Guest 1')).getByText('Filled in by the guest'),
+      within(slot('Guest 2')).getByText('Filled in by the guest'),
     ).toBeInTheDocument();
     expect(
-      within(slot('Guest 2')).getByText('Not registered yet'),
+      within(slot('Guest 3')).getByText('Not registered yet'),
     ).toBeInTheDocument();
   });
 
@@ -455,7 +461,7 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
@@ -480,7 +486,7 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Create new guest link' }),
     );
@@ -507,7 +513,7 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Revoke guest link' }),
     );
@@ -534,7 +540,7 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Revoke guest link' }),
     );
@@ -564,7 +570,7 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
@@ -588,7 +594,7 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
@@ -618,7 +624,7 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
@@ -646,7 +652,7 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Revoke guest link' }),
     );
@@ -679,7 +685,7 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
@@ -713,7 +719,7 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
@@ -739,7 +745,7 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
@@ -774,7 +780,7 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Revoke guest link' }),
     );
@@ -801,7 +807,7 @@ describe('Coordinator page', () => {
   ] as const)(
     'refreshes progress on the slots after a successful %s',
     async (action, linkBefore) => {
-      // Guest 1 submits while the page still shows them as pending.
+      // Guest 2 submits while the page still shows them as pending.
       let server: CoordinatorBooking = {
         ...booking,
         hasActiveGuestLink: linkBefore,
@@ -824,8 +830,8 @@ describe('Coordinator page', () => {
           },
       });
       const { user } = renderApp(`/coordinator/${bookingId}`);
-      await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
-      expect(within(slot('Guest 1')).getByText('Pending')).toBeInTheDocument();
+      await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
+      expect(within(slot('Guest 2')).getByText('Pending')).toBeInTheDocument();
 
       const link = within(panel());
       if (action === 'generate') {
@@ -840,7 +846,7 @@ describe('Coordinator page', () => {
       }
 
       expect(
-        await within(slot('Guest 1')).findByText('Submitted'),
+        await within(slot('Guest 2')).findByText('Submitted'),
       ).toBeInTheDocument();
       expect(
         link.getByText(
@@ -870,7 +876,7 @@ describe('Coordinator page', () => {
       [`POST ${guestLinkPath}`]: () => json({ guestLinkToken: 'fresh-link' }),
     });
     const { user, queryClient } = renderApp(`/coordinator/${bookingId}`);
-    await screen.findByRole('heading', { name: 'Guest 2' });
+    await screen.findByRole('heading', { name: 'Guest 3' });
     const refresh = queryClient.refetchQueries({
       queryKey: ['coordinator', bookingId],
     });
@@ -909,7 +915,7 @@ describe('Coordinator page', () => {
         }),
     });
     const { user, queryClient } = renderApp(`/coordinator/${bookingId}`);
-    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
     const link = within(panel());
     await user.click(link.getByRole('button', { name: 'Generate guest link' }));
 
@@ -966,7 +972,7 @@ describe('Coordinator page', () => {
     });
     const { user, queryClient } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
@@ -1010,14 +1016,14 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
-      within(slot('Guest 1')).getByRole('button', {
+      within(slot('Guest 2')).getByRole('button', {
         name: 'Clear registration',
       }),
     );
     await user.click(
-      within(slot('Guest 1')).getByRole('button', { name: 'Yes, clear' }),
+      within(slot('Guest 2')).getByRole('button', { name: 'Yes, clear' }),
     );
     await user.click(
       within(panel()).getByRole('button', { name: 'Generate guest link' }),
@@ -1057,7 +1063,7 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
@@ -1086,8 +1092,8 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
-    const row = within(slot('Guest 1'));
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
+    const row = within(slot('Guest 2'));
     await user.click(row.getByRole('button', { name: 'Clear registration' }));
     expect(
       api.requests.filter((request) => request.method === 'DELETE'),
@@ -1100,7 +1106,7 @@ describe('Coordinator page', () => {
     expect(
       row.queryByRole('button', { name: 'Clear registration' }),
     ).not.toBeInTheDocument();
-    expect(screen.getByText('0 of 2 guests submitted')).toBeInTheDocument();
+    expect(screen.getByText('0 of 3 guests submitted')).toBeInTheDocument();
     await waitFor(() => expect(reads).toBe(2));
   });
 
@@ -1112,8 +1118,8 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
-    const row = within(slot('Guest 1'));
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
+    const row = within(slot('Guest 2'));
     await user.click(row.getByRole('button', { name: 'Clear registration' }));
     await user.click(row.getByRole('button', { name: 'Yes, clear' }));
 
@@ -1282,8 +1288,8 @@ describe('Coordinator guest details', () => {
         }),
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
-    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
-    const row = within(slot('Guest 2'));
+    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
+    const row = within(slot('Guest 3'));
 
     await user.click(row.getByRole('button', { name: 'Fill in details' }));
     fill(
@@ -1330,8 +1336,8 @@ describe('Coordinator guest details', () => {
         }),
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
-    await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
-    const row = within(slot('Guest 1'));
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
+    const row = within(slot('Guest 2'));
 
     expect(row.getByText('Filled in by the guest')).toBeInTheDocument();
     expect(
@@ -1387,8 +1393,8 @@ describe('Coordinator guest details', () => {
       [`GET ${registrationPath(secondGuest)}`]: () => json(hostCorrected),
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
-    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
-    const row = within(slot('Guest 2'));
+    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
+    const row = within(slot('Guest 3'));
 
     await user.click(row.getByRole('button', { name: 'Fill in details' }));
     const save = row.getByRole('button', { name: 'Save registration' });
@@ -1457,12 +1463,84 @@ describe('Coordinator guest details', () => {
         }),
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
-    await screen.findByRole('heading', { level: 3, name: 'Guest 1' });
-    const row = within(slot('Guest 1'));
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
+    const row = within(slot('Guest 2'));
 
     expect(row.getByText('Filled in by you')).toBeInTheDocument();
     await user.click(row.getByRole('button', { name: 'View or edit details' }));
 
     expect(await row.findByLabelText(/^Last Name/)).toHaveValue('Novak');
+  });
+});
+
+describe('Coordinator lead guest', () => {
+  const leadPath = '/public/coordinator/lead-guest';
+  const leadSlot = 'Guest 1 · Lead guest (you)';
+  const pendingLead = { ...booking.leadGuest, status: 'pending' } as const;
+  const leadDetails = {
+    surname: 'Nováková',
+    givenNames: 'Jana',
+    dateOfBirth: '1990-05-12',
+    citizenshipCode: 'CZE',
+    documentNumber: 'LEAD-1',
+    permanentHomeAddress: 'Prague',
+    hasPermanentResidenceInCzechRepublic: true,
+  } as const;
+
+  it('shows the lead guest first, and starts their form from their name', async () => {
+    const api = mockApi({
+      'GET /public/coordinator/booking': () => json(booking),
+      [`GET ${leadPath}`]: () => json(pendingLead),
+      [`PUT ${leadPath}`]: () =>
+        json({
+          ...pendingLead,
+          status: 'submitted',
+          author: 'coordinator',
+          details: leadDetails,
+          updatedAt: '2030-01-01T00:00:00.000Z',
+        }),
+    });
+    const { user } = renderApp(`/coordinator/${bookingId}`);
+    await screen.findByRole('heading', { level: 3, name: leadSlot });
+    const headings = screen.getAllByRole('heading', { level: 3 });
+    expect(headings.map((heading) => heading.textContent)).toEqual([
+      leadSlot,
+      'Guest 2',
+      'Guest 3',
+    ]);
+    const row = within(slot(leadSlot));
+    expect(row.getByText('Jana Nováková')).toBeInTheDocument();
+    // Never written by a guest, so nothing to clear while pending.
+    expect(
+      row.queryByRole('button', { name: 'Clear registration' }),
+    ).not.toBeInTheDocument();
+
+    await user.click(row.getByRole('button', { name: 'Fill in details' }));
+    expect(await row.findByLabelText(/^Last Name/)).toHaveValue('Nováková');
+    expect(row.getByLabelText(/^First Name/)).toHaveValue('Jana');
+
+    fireEvent.click(row.getByRole('radio', { name: 'Yes' }));
+    for (const [label, value] of [
+      ['Date of Birth', leadDetails.dateOfBirth],
+      ['Citizenship', leadDetails.citizenshipCode],
+      ['Passport or ID Number', leadDetails.documentNumber],
+      ['Permanent Home Address', leadDetails.permanentHomeAddress],
+    ]) {
+      fireEvent.change(row.getByLabelText(new RegExp(`^${label}`)), {
+        target: { value },
+      });
+    }
+    await user.click(row.getByRole('button', { name: 'Save registration' }));
+
+    expect(
+      await row.findByText('Your registration has been saved.'),
+    ).toBeInTheDocument();
+    const put = api.requests.find((request) => request.method === 'PUT');
+    expect(put?.path).toBe(leadPath);
+    expect(put?.body).toMatchObject({
+      ...leadDetails,
+      expectedUpdatedAt: null,
+    });
+    expect(put?.body).not.toHaveProperty('replaceGuestDetails');
   });
 });

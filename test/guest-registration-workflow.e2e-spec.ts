@@ -315,9 +315,11 @@ describe('Hostbot guest registration workflow (e2e)', () => {
     const createBookingResponse = await hostAgent
       .post(`/api/accommodations/${accommodationId}/bookings`)
       .send({
+        leadGuest: { firstName: '  John Michael ', lastName: ' Smith  ' },
         checkIn,
         checkOut,
-        guestCount: 1,
+        // The lead guest plus one extra guest, who registers through the link.
+        guestCount: 2,
         externalReference: 'E2E-BOOKING-001',
       });
 
@@ -327,13 +329,19 @@ describe('Hostbot guest registration workflow (e2e)', () => {
 
     expect(bookingBody.coordinatorToken).toBeTruthy();
 
+    expect(bookingBody.leadGuest).toMatchObject({
+      firstName: 'John Michael',
+      lastName: 'Smith',
+      status: GuestRegistrationStatus.Pending,
+    });
+
     expect(bookingBody.accommodationId).toBe(accommodationId);
 
     expect(bookingBody.accommodationName).toBe(TEST_ACCOMMODATION_NAME);
 
     expect(bookingBody.status).toBe(BookingStatus.Open);
 
-    expect(bookingBody.guestCount).toBe(1);
+    expect(bookingBody.guestCount).toBe(2);
 
     const bookingId = bookingBody.id;
 
@@ -362,6 +370,14 @@ describe('Hostbot guest registration workflow (e2e)', () => {
     expect(persistedBooking.checkIn).toBe(checkIn);
 
     expect(persistedBooking.checkOut).toBe(checkOut);
+
+    expect(persistedBooking.leadGuest).toMatchObject({
+      firstName: 'John Michael',
+      lastName: 'Smith',
+      status: GuestRegistrationStatus.Pending,
+    });
+
+    expect(persistedBooking.leadGuest.details).toBeUndefined();
 
     expect(persistedBooking.guestRegistrations).toHaveLength(1);
 
@@ -600,7 +616,7 @@ describe('Hostbot guest registration workflow (e2e)', () => {
 
     expect(finalBooking.status).toBe(BookingStatus.Open);
 
-    expect(finalBooking.guestCount).toBe(1);
+    expect(finalBooking.guestCount).toBe(2);
 
     expectRawTokenNotPersisted(finalBooking, rawCoordinatorToken);
 
@@ -657,10 +673,11 @@ describe('Hostbot guest registration workflow (e2e)', () => {
       accommodationId,
       accommodationName: TEST_ACCOMMODATION_NAME,
       externalReference: 'E2E-BOOKING-001',
+      leadGuest: { firstName: 'John Michael', lastName: 'Smith' },
       checkIn,
       checkOut,
       status: BookingStatus.Open,
-      guestCount: 1,
+      guestCount: 2,
     });
 
     expect(listBody[0]).not.toHaveProperty('coordinatorAccess');

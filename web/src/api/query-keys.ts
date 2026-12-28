@@ -18,6 +18,8 @@ export const queryKeys = {
       ['host', hostId, 'bookings', bookingId] as const,
     guest: (hostId: string, bookingId: string, guestId: string) =>
       ['host', hostId, 'bookings', bookingId, 'guests', guestId] as const,
+    leadGuest: (hostId: string, bookingId: string) =>
+      ['host', hostId, 'bookings', bookingId, 'lead-guest'] as const,
   },
   /**
    * The coordinator cookie authorizes one booking at a time. Keyed by the

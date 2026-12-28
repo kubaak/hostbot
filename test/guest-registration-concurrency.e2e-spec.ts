@@ -44,11 +44,11 @@ describe('Guest registration write preconditions (e2e)', () => {
     return findPersistedBooking(app, id);
   }
 
-  async function setUp(guestCount = 1): Promise<Fixture> {
+  async function setUp(extraGuests = 1): Promise<Fixture> {
     const booking = await createBookingWithGuestLink(
       app,
       'preconditions@hostbot.test',
-      { guestCount },
+      { extraGuests },
     );
     const guestAgent = await openGuestLink(app, booking.rawGuestLinkToken);
 

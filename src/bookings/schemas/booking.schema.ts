@@ -89,25 +89,15 @@ export class GuestLinkAccess {
 export const GuestLinkAccessSchema =
   SchemaFactory.createForClass(GuestLinkAccess);
 
+/**
+ * A registration's details apart from the name. The lead guest keeps its
+ * name outside its details, since the name is known before them.
+ */
 @Schema({
   _id: false,
   id: false,
 })
-export class GuestDetails {
-  @Prop({
-    required: true,
-    trim: true,
-    maxLength: 100,
-  })
-  surname!: string;
-
-  @Prop({
-    required: true,
-    trim: true,
-    maxLength: 150,
-  })
-  givenNames!: string;
-
+export class RegistrationDetails {
   @Prop({
     required: true,
     type: String,
@@ -169,6 +159,29 @@ export class GuestDetails {
   documentKey?: string;
 }
 
+export const RegistrationDetailsSchema =
+  SchemaFactory.createForClass(RegistrationDetails);
+
+@Schema({
+  _id: false,
+  id: false,
+})
+export class GuestDetails extends RegistrationDetails {
+  @Prop({
+    required: true,
+    trim: true,
+    maxLength: 100,
+  })
+  surname!: string;
+
+  @Prop({
+    required: true,
+    trim: true,
+    maxLength: 150,
+  })
+  givenNames!: string;
+}
+
 export const GuestDetailsSchema = SchemaFactory.createForClass(GuestDetails);
 
 @Schema({
@@ -216,6 +229,70 @@ export type NewGuestRegistration = Omit<GuestRegistration, '_id'>;
 export const GuestRegistrationSchema =
   SchemaFactory.createForClass(GuestRegistration);
 
+/**
+ * The booking's lead guest, the same person as the coordinator. Its name is
+ * entered when the booking is created; its other details are filled in
+ * later by the host or the coordinator, never through the guest link.
+ * See ADR 0003.
+ */
+@Schema({
+  id: false,
+})
+export class LeadGuest {
+  /** Mongoose creates the _id when the object is cast into a subdocument. */
+  _id!: Types.ObjectId;
+
+  /** Given names; the same limit as a guest's. */
+  @Prop({
+    required: true,
+    trim: true,
+    maxLength: 150,
+  })
+  firstName!: string;
+
+  /** Surname; the same limit as a guest's. */
+  @Prop({
+    required: true,
+    trim: true,
+    maxLength: 100,
+  })
+  lastName!: string;
+
+  @Prop({
+    required: true,
+    type: String,
+    enum: Object.values(GuestRegistrationStatus),
+    default: GuestRegistrationStatus.Pending,
+  })
+  status!: GuestRegistrationStatus;
+
+  @Prop({
+    type: RegistrationDetailsSchema,
+  })
+  details?: RegistrationDetails;
+
+  /** Set with the details: the host or the coordinator, never the guest. */
+  @Prop({
+    type: String,
+    enum: Object.values(RegistrationAuthor),
+  })
+  author?: RegistrationAuthor;
+
+  @Prop({
+    type: Date,
+  })
+  submittedAt?: Date;
+
+  @Prop({
+    type: Date,
+  })
+  updatedAt?: Date;
+}
+
+export type NewLeadGuest = Omit<LeadGuest, '_id'>;
+
+export const LeadGuestSchema = SchemaFactory.createForClass(LeadGuest);
+
 @Schema({
   collection: 'bookings',
   timestamps: true,
@@ -258,6 +335,12 @@ export class Booking {
 
   @Prop({
     required: true,
+    type: LeadGuestSchema,
+  })
+  leadGuest!: LeadGuest;
+
+  @Prop({
+    required: true,
     type: String,
     validate: {
       validator: isValidDateOnly,
@@ -296,6 +379,7 @@ export class Booking {
   })
   guestLinkAccess?: GuestLinkAccess;
 
+  /** All guests: the lead guest plus the extra guests. */
   @Prop({
     required: true,
     type: Number,
@@ -304,6 +388,7 @@ export class Booking {
   })
   guestCount!: number;
 
+  /** The extra guests; the lead guest is not among them. */
   @Prop({
     required: true,
     type: [GuestRegistrationSchema],
@@ -326,10 +411,11 @@ BookingSchema.pre('validate', function () {
     this.invalidate('checkOut', 'checkOut must be after checkIn');
   }
 
-  if (this.guestCount !== this.guestRegistrations.length) {
+  // The lead guest plus the extra guests.
+  if (this.guestCount !== this.guestRegistrations.length + 1) {
     this.invalidate(
       'guestCount',
-      'guestCount must equal the number of guest registrations',
+      'guestCount must equal the number of guest registrations plus the lead guest',
     );
   }
 });

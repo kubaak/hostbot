@@ -19,6 +19,19 @@ describe('BookingMapper', () => {
     mapper = new BookingMapper();
   });
 
+  const lead = {
+    _id: new Types.ObjectId(),
+    firstName: 'Jana',
+    lastName: 'Nováková',
+    status: GuestRegistrationStatus.Pending,
+  };
+  const leadSummary = {
+    id: lead._id.toString(),
+    firstName: 'Jana',
+    lastName: 'Nováková',
+    status: GuestRegistrationStatus.Pending,
+  };
+
   const createMockBooking = (
     overrides?: Partial<BookingDocument>,
   ): BookingDocument => {
@@ -29,6 +42,7 @@ describe('BookingMapper', () => {
       accommodationName: 'Test Apartment',
       accommodationTimeZone: 'Europe/Prague',
       externalReference: 'REF-001',
+      leadGuest: lead,
       checkIn: '2026-08-10',
       checkOut: '2026-08-14',
       status: BookingStatus.Open,
@@ -72,11 +86,28 @@ describe('BookingMapper', () => {
       expect(result.accommodationId).toBe(booking.accommodationId.toString());
       expect(result.accommodationName).toBe('Test Apartment');
       expect(result.externalReference).toBe('REF-001');
+      expect({ ...result.leadGuest }).toEqual(leadSummary);
+      expect(result.leadGuest).not.toHaveProperty('details');
       expect(result.checkIn).toBe('2026-08-10');
       expect(result.checkOut).toBe('2026-08-14');
       expect(result.status).toBe(BookingStatus.Open);
       expect(result.guestCount).toBe(3);
       expect(result.createdAt).toBe(booking.createdAt.toISOString());
+    });
+
+    it('maps the lead guest summary, never its details', () => {
+      const booking = createMockBooking({
+        leadGuest: {
+          ...lead,
+          status: GuestRegistrationStatus.Submitted,
+          author: RegistrationAuthor.Coordinator,
+          details: { documentNumber: 'SECRET' },
+        } as unknown as BookingDocument['leadGuest'],
+      });
+      const result = mapper.toBookingResponse(booking);
+
+      expect(JSON.stringify(result)).not.toContain('SECRET');
+      expect(result.leadGuest.author).toBe(RegistrationAuthor.Coordinator);
     });
 
     it('should map booking without optional fields', () => {
@@ -100,6 +131,7 @@ describe('BookingMapper', () => {
       const result = mapper.toBookingDetailResponse(booking);
 
       expect(result.submittedGuestCount).toBe(1);
+      expect({ ...result.leadGuest }).toEqual(leadSummary);
       expect(result.guestRegistrations).toHaveLength(2);
       expect(result.guestRegistrations[0].status).toBe(
         GuestRegistrationStatus.Pending,
@@ -120,6 +152,45 @@ describe('BookingMapper', () => {
 
       expect(result.submittedGuestCount).toBe(2);
     });
+
+    it('maps a submitted lead guest with its name in the details, and counts it', () => {
+      const submittedAt = new Date('2026-07-15T10:00:00.000Z');
+      const booking = createMockBooking({
+        leadGuest: {
+          ...lead,
+          status: GuestRegistrationStatus.Submitted,
+          author: RegistrationAuthor.Host,
+          submittedAt,
+          updatedAt: submittedAt,
+          details: {
+            dateOfBirth: '1988-05-12',
+            citizenshipCode: CitizenshipCode.CZE,
+            documentNumber: 'AB123',
+            permanentHomeAddress: 'Prague',
+            hasPermanentResidenceInCzechRepublic: true,
+            documentKey: 'CZE:AB123',
+          },
+        },
+      });
+      const result = mapper.toBookingDetailResponse(booking);
+
+      expect(result.submittedGuestCount).toBe(1);
+      expect(result.leadGuest).toMatchObject({
+        id: lead._id.toString(),
+        firstName: 'Jana',
+        lastName: 'Nováková',
+        status: GuestRegistrationStatus.Submitted,
+        author: RegistrationAuthor.Host,
+        submittedAt: submittedAt.toISOString(),
+        updatedAt: submittedAt.toISOString(),
+        details: {
+          surname: 'Nováková',
+          givenNames: 'Jana',
+          dateOfBirth: '1988-05-12',
+          documentNumber: 'AB123',
+        },
+      });
+    });
   });
 
   describe('toCreateBookingResponse', () => {
@@ -132,6 +203,7 @@ describe('BookingMapper', () => {
       expect(result.coordinatorToken).toBe(rawToken);
       expect(result.id).toBe(booking._id.toString());
       expect(result.accommodationName).toBe('Test Apartment');
+      expect({ ...result.leadGuest }).toEqual(leadSummary);
     });
 
     it('should not include coordinator token for normal booking responses', () => {
@@ -169,6 +241,7 @@ describe('BookingMapper', () => {
 
       expect(result.bookingId).toBe(booking._id.toString());
       expect(result.accommodationName).toBe('Test Apartment');
+      expect({ ...result.leadGuest }).toEqual(leadSummary);
       expect(result.checkIn).toBe('2026-08-10');
       expect(result.checkOut).toBe('2026-08-14');
       expect(result.guestCount).toBe(3);
@@ -312,7 +385,7 @@ describe('BookingMapper', () => {
         hasPermanentResidenceInCzechRepublic: false,
       };
 
-      const result = mapper.toGuestDetailsResponse(details);
+      const result = mapper.toGuestDetailsResponse(details, details);
 
       expect(result.surname).toBe('Smith');
       expect(result.givenNames).toBe('John Michael');

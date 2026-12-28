@@ -33,6 +33,7 @@ import {
 } from './api';
 import { coordinatorInvitations } from './coordinator-session';
 import { CoordinatorGuestEditor } from './CoordinatorGuestEditor';
+import { CoordinatorLeadGuestEditor } from './CoordinatorLeadGuestEditor';
 import { editorModeFor, type EditorMode } from './editor-mode';
 
 const text = strings.coordinator;
@@ -158,20 +159,18 @@ function BookingOverview({
           />
         )}
 
-        {booking.guestRegistrations.length === 0 ? (
-          <p className="mt-3 text-sm text-stone-600">{text.empty}</p>
-        ) : (
-          <ul className="mt-4 flex flex-col gap-3">
-            {booking.guestRegistrations.map((slot, index) => (
-              <GuestSlotRow
-                key={slot.id}
-                bookingId={booking.bookingId}
-                slot={slot}
-                number={index + 1}
-              />
-            ))}
-          </ul>
-        )}
+        <ul className="mt-4 flex flex-col gap-3">
+          <LeadGuestRow booking={booking} />
+          {/* The lead guest is guest 1, so the extra guests start at 2. */}
+          {booking.guestRegistrations.map((slot, index) => (
+            <GuestSlotRow
+              key={slot.id}
+              bookingId={booking.bookingId}
+              slot={slot}
+              number={index + 2}
+            />
+          ))}
+        </ul>
       </section>
     </>
   );
@@ -306,6 +305,50 @@ function GuestLinkPanel({ booking }: { booking: CoordinatorBooking }) {
         )}
       </div>
     </section>
+  );
+}
+
+/**
+ * The coordinator's own registration as the lead guest (ADR 0003). Never
+ * released: the coordinator corrects it instead.
+ */
+function LeadGuestRow({ booking }: { booking: CoordinatorBooking }) {
+  const lead = booking.leadGuest;
+  const [editing, setEditing] = useState(false);
+
+  return (
+    <li className="rounded-md border border-stone-200 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 className="font-medium">{text.leadSlot}</h3>
+          <p className="text-sm text-stone-700">
+            {`${lead.firstName} ${lead.lastName}`}
+          </p>
+          <p className="text-sm text-stone-600">{text.leadDescription}</p>
+          {lead.status === 'submitted' && lead.author && (
+            <p className="text-sm text-stone-600">{text.author[lead.author]}</p>
+          )}
+        </div>
+        <GuestStatusBadge status={lead.status} />
+      </div>
+
+      <div className="mt-3">
+        {editing ? (
+          <CoordinatorLeadGuestEditor
+            bookingId={booking.bookingId}
+            onClose={() => setEditing(false)}
+          />
+        ) : (
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setEditing(true)}
+          >
+            {lead.status === 'pending' ? text.fillIn : text.edit}
+          </Button>
+        )}
+      </div>
+    </li>
   );
 }
 

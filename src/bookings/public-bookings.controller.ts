@@ -27,8 +27,10 @@ import {
 } from './dto/guest-response.dto';
 import {
   CoordinatorGuestSubmissionDto,
+  GuestDto,
   NewGuestSubmissionDto,
 } from './dto/guest.dto';
+import { LeadGuestResponseDto } from './dto/lead-guest.dto';
 import { CoordinatorAccessToken, GuestLinkToken } from './public-access';
 
 @ApiTooManyRequestsResponse({
@@ -70,6 +72,29 @@ export class PublicBookingsController {
     @CoordinatorAccessToken() coordinatorToken: string,
   ): Promise<RevokeAccessResponseDto> {
     return this.coordinatorService.revokeGuestLink(coordinatorToken);
+  }
+
+  /**
+   * The lead guest, who is the coordinator: always readable in full, since
+   * guests never write it.
+   */
+  @Get('coordinator/lead-guest')
+  async getCoordinatorLeadGuest(
+    @CoordinatorAccessToken() coordinatorToken: string,
+  ): Promise<LeadGuestResponseDto> {
+    return this.coordinatorService.getLeadGuest(coordinatorToken);
+  }
+
+  /**
+   * Fills or corrects the lead guest's registration. The surname and given
+   * names written rename the lead guest.
+   */
+  @Put('coordinator/lead-guest')
+  async updateCoordinatorLeadGuest(
+    @CoordinatorAccessToken() coordinatorToken: string,
+    @Body() dto: GuestDto,
+  ): Promise<LeadGuestResponseDto> {
+    return this.coordinatorService.writeLeadGuest(coordinatorToken, dto);
   }
 
   /**

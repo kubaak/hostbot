@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { GuestRegistrationStatus } from '../schemas/booking.schema';
 import { RegistrationAuthor } from '../schemas/registration-author.enum';
+import { LeadGuestSummaryResponseDto } from './lead-guest.dto';
 
 export class CoordinatorGuestSlotResponseDto {
   @ApiProperty({ example: '507f1f77bcf86cd799439015' })
@@ -65,16 +66,29 @@ export class CoordinatorBookingResponseDto {
   @ApiProperty({ example: 'Apartment Plzeň' })
   accommodationName!: string;
 
+  @ApiProperty({
+    description:
+      'The lead guest, the coordinator themselves; its details are read through the lead guest route',
+    type: LeadGuestSummaryResponseDto,
+  })
+  leadGuest!: LeadGuestSummaryResponseDto;
+
   @ApiProperty({ example: '2026-08-10', format: 'date' })
   checkIn!: string;
 
   @ApiProperty({ example: '2026-08-14', format: 'date' })
   checkOut!: string;
 
-  @ApiProperty({ example: 3 })
+  @ApiProperty({
+    description: 'All guests: the lead guest plus the extra guests',
+    example: 3,
+  })
   guestCount!: number;
 
-  @ApiProperty({ example: 2 })
+  @ApiProperty({
+    description: 'Submitted registrations, the lead guest included',
+    example: 2,
+  })
   submittedGuestCount!: number;
 
   @ApiProperty({
@@ -84,7 +98,10 @@ export class CoordinatorBookingResponseDto {
   })
   hasActiveGuestLink!: boolean;
 
-  @ApiProperty({ type: [CoordinatorGuestSlotResponseDto] })
+  @ApiProperty({
+    description: 'The extra guests; the lead guest is not among them',
+    type: [CoordinatorGuestSlotResponseDto],
+  })
   guestRegistrations!: CoordinatorGuestSlotResponseDto[];
 }
 

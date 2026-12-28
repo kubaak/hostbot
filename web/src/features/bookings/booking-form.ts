@@ -3,6 +3,7 @@ import type {
   BookingDetail,
   CreateBookingRequest,
   GuestRegistration,
+  LeadGuestSummary,
   UpdateBookingRequest,
 } from '@/api/types';
 import { strings } from '@/locales';
@@ -29,6 +30,22 @@ const referenceField = z
   .trim()
   .max(MAX_REFERENCE_LENGTH, strings.errors.tooLong(MAX_REFERENCE_LENGTH));
 
+// The same limits as the given names and surname the lead guest prefills.
+export const MAX_LEAD_FIRST_NAME_LENGTH = 150;
+export const MAX_LEAD_LAST_NAME_LENGTH = 100;
+
+const nameField = (max: number): z.ZodString =>
+  z
+    .string()
+    .trim()
+    .min(1, strings.errors.required)
+    .max(max, strings.errors.tooLong(max));
+
+const leadGuestFields = {
+  leadGuestFirstName: nameField(MAX_LEAD_FIRST_NAME_LENGTH),
+  leadGuestLastName: nameField(MAX_LEAD_LAST_NAME_LENGTH),
+};
+
 /** `YYYY-MM-DD` strings compare correctly as text. */
 function checkDatesOrder(
   { checkIn, checkOut }: { checkIn: string; checkOut: string },
@@ -46,6 +63,7 @@ function checkDatesOrder(
 export const createBookingSchema = z
   .object({
     accommodationId: z.string().min(1, strings.errors.required),
+    ...leadGuestFields,
     checkIn: dateField,
     checkOut: dateField,
     guestCount: guestCountField,
@@ -59,6 +77,10 @@ export function toCreateBookingRequest(
   values: CreateBookingFormValues,
 ): CreateBookingRequest {
   return {
+    leadGuest: {
+      firstName: values.leadGuestFirstName,
+      lastName: values.leadGuestLastName,
+    },
     checkIn: values.checkIn,
     checkOut: values.checkOut,
     guestCount: values.guestCount,
@@ -75,6 +97,7 @@ export function createEditBookingSchema(booking: BookingDetail) {
 
   return z
     .object({
+      ...leadGuestFields,
       checkIn: dateField,
       checkOut: dateField,
       guestCount: guestCountField,
@@ -99,6 +122,8 @@ export type EditBookingFormValues = z.infer<
 
 export function editDefaults(booking: BookingDetail): EditBookingFormValues {
   return {
+    leadGuestFirstName: booking.leadGuest.firstName,
+    leadGuestLastName: booking.leadGuest.lastName,
     checkIn: booking.checkIn,
     checkOut: booking.checkOut,
     guestCount: booking.guestCount,
@@ -107,8 +132,9 @@ export function editDefaults(booking: BookingDetail): EditBookingFormValues {
 }
 
 /**
- * Slots to keep when the guest count drops to `count`: submitted ones first,
- * then pending ones, each in their existing order. Returned in slot order.
+ * Extra guest slots to keep when `count` of them remain: submitted ones
+ * first, then pending ones, each in their existing order. Returned in slot
+ * order.
  */
 export function defaultKeepIds(
   registrations: readonly GuestRegistration[],
@@ -143,6 +169,20 @@ export function buildUpdateRequest(
     request.checkOut = values.checkOut;
   }
 
+  // The API rejects an empty name, so a cleared field is left for validation
+  // to report rather than sent.
+  const firstName = values.leadGuestFirstName.trim();
+  const lastName = values.leadGuestLastName.trim();
+
+  if (
+    firstName &&
+    lastName &&
+    (firstName !== booking.leadGuest.firstName ||
+      lastName !== booking.leadGuest.lastName)
+  ) {
+    request.leadGuest = { firstName, lastName };
+  }
+
   const reference = values.externalReference.trim();
 
   // An empty value can't be sent (it would mean "unchanged").
@@ -166,6 +206,13 @@ export function buildUpdateRequest(
   }
 
   return Object.keys(request).length > 0 ? request : null;
+}
+
+export function leadGuestName({
+  firstName,
+  lastName,
+}: Pick<LeadGuestSummary, 'firstName' | 'lastName'>): string {
+  return `${firstName} ${lastName}`;
 }
 
 export function guestName(registration: GuestRegistration): string | null {

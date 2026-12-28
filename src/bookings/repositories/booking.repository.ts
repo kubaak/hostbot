@@ -23,6 +23,8 @@ import type {
   GuestDetails,
   GuestLinkAccess,
   NewGuestRegistration,
+  NewLeadGuest,
+  RegistrationDetails,
 } from '../schemas/booking.schema';
 
 export interface BookingListFilters {
@@ -36,6 +38,7 @@ export interface CreateBookingData {
   accommodationName: string;
   accommodationTimeZone: string;
   externalReference?: string;
+  leadGuest: NewLeadGuest;
   checkIn: string;
   checkOut: string;
   status: BookingStatus;
@@ -54,6 +57,26 @@ export interface GuestRegistrationWriteResult {
   booking: BookingDocument;
   outcome: GuestRegistrationWriteOutcome;
 }
+
+/** A coordinator's write of the lead guest: the name and the other details. */
+export interface LeadGuestWrite {
+  firstName: string;
+  lastName: string;
+  details: RegistrationDetails;
+}
+
+/** What the guest registration notification reads of the lead guest. */
+const LEAD_GUEST_STATUS_FIELDS = 'leadGuest._id leadGuest.status';
+
+/** The lead guest without its details. */
+const LEAD_GUEST_SUMMARY_FIELDS = [
+  'leadGuest._id',
+  'leadGuest.firstName',
+  'leadGuest.lastName',
+  'leadGuest.status',
+  'leadGuest.author',
+  'leadGuest.updatedAt',
+].join(' ');
 
 /** Authors whose details the coordinator may see; see ADR 0001. */
 const COORDINATOR_VISIBLE_AUTHORS = [
@@ -144,7 +167,7 @@ export class BookingRepository {
     return this.bookingModel
       .find(query)
       .select(
-        'hostId accommodationId accommodationName externalReference checkIn checkOut status guestCount createdAt',
+        `hostId accommodationId accommodationName externalReference ${LEAD_GUEST_SUMMARY_FIELDS} checkIn checkOut status guestCount createdAt`,
       )
       .sort({
         createdAt: -1,
@@ -158,7 +181,8 @@ export class BookingRepository {
    * Only guest names are included of the details: the coordinator sees who
    * registered, never the rest of guest-written details. Details the
    * coordinator may see in full are read one registration at a time through
-   * `findGuestRegistrationForCoordinator`. Token hashes stay out.
+   * `findGuestRegistrationForCoordinator`, and the lead guest's through
+   * `findLeadGuestForCoordinator`. Token hashes stay out.
    */
   async findByCoordinatorToken(
     tokenHash: string,
@@ -170,6 +194,7 @@ export class BookingRepository {
         [
           'accommodationName',
           'accommodationTimeZone',
+          LEAD_GUEST_SUMMARY_FIELDS,
           'checkIn',
           'checkOut',
           'status',
@@ -238,8 +263,9 @@ export class BookingRepository {
   }
 
   /**
-   * Whether a registration other than `exceptGuestId` holds the document.
-   * Only used to explain a failed write, never to authorize one.
+   * Whether a registration other than `exceptGuestId`, the lead guest's
+   * included, holds the document. Only used to explain a failed write, never
+   * to authorize one.
    */
   async hasDuplicateDocument(
     bookingId: Types.ObjectId,
@@ -247,13 +273,20 @@ export class BookingRepository {
     exceptGuestId?: Types.ObjectId,
   ): Promise<boolean> {
     const match: SlotCondition = documentHolderCondition(documentKey);
+    const leadMatch: QueryFilter<Booking> = {
+      'leadGuest.details.documentKey': documentKey,
+    };
 
     if (exceptGuestId !== undefined) {
       match._id = { $ne: exceptGuestId };
+      leadMatch['leadGuest._id'] = { $ne: exceptGuestId };
     }
 
     const found = await this.bookingModel
-      .exists({ _id: bookingId, guestRegistrations: { $elemMatch: match } })
+      .exists({
+        _id: bookingId,
+        $or: [{ guestRegistrations: { $elemMatch: match } }, leadMatch],
+      })
       .exec();
 
     return found !== null;
@@ -505,6 +538,12 @@ export class BookingRepository {
         condition,
       ]),
     );
+    const documentKey =
+      write.details.documentKey ??
+      toDocumentKey(
+        write.details.citizenshipCode,
+        write.details.documentNumber,
+      );
 
     return this.bookingModel
       .findOneAndUpdate(
@@ -517,17 +556,13 @@ export class BookingRepository {
                 $not: {
                   $elemMatch: {
                     _id: { $ne: guestId },
-                    ...documentHolderCondition(
-                      write.details.documentKey ??
-                        toDocumentKey(
-                          write.details.citizenshipCode,
-                          write.details.documentNumber,
-                        ),
-                    ),
+                    ...documentHolderCondition(documentKey),
                   },
                 },
               },
             },
+            // Lead guest details always carry the key.
+            { 'leadGuest.details.documentKey': { $ne: documentKey } },
           ],
         },
         {
@@ -543,7 +578,113 @@ export class BookingRepository {
         },
       )
       .select(
-        'hostId accommodationName checkIn checkOut status guestRegistrations',
+        `hostId accommodationName checkIn checkOut status guestCount guestRegistrations ${LEAD_GUEST_STATUS_FIELDS}`,
+      )
+      .exec();
+  }
+
+  /**
+   * The lead guest's registration for an active coordinator, with its
+   * details: the lead guest is the coordinator, and guests never write it.
+   */
+  async findLeadGuestForCoordinator(
+    coordinatorTokenHash: string,
+    now: Date,
+  ): Promise<BookingDocument | null> {
+    return this.bookingModel
+      .findOne(this.createCoordinatorAccessFilter(coordinatorTokenHash, now))
+      .select('leadGuest')
+      .exec();
+  }
+
+  /**
+   * A coordinator's submission or correction of the lead guest: renames it
+   * and writes its other details. Every coordinator access condition, the
+   * optional `expectedUpdatedAt` and the uniqueness of the document among
+   * the extra guests are repeated in the atomic write.
+   */
+  async updateLeadGuestByCoordinator(
+    coordinatorTokenHash: string,
+    write: LeadGuestWrite,
+    now: Date,
+    expectedUpdatedAt: Date | null | undefined,
+  ): Promise<GuestRegistrationWriteResult | null> {
+    for (const currentStatus of [
+      GuestRegistrationStatus.Pending,
+      GuestRegistrationStatus.Submitted,
+    ]) {
+      const booking = await this.tryWriteLeadGuest(
+        coordinatorTokenHash,
+        currentStatus,
+        write,
+        now,
+        expectedUpdatedAt,
+      );
+
+      if (booking) {
+        return {
+          booking,
+          outcome:
+            currentStatus === GuestRegistrationStatus.Pending
+              ? 'submission'
+              : 'correction',
+        };
+      }
+    }
+
+    return null;
+  }
+
+  /** One conditional write of the lead guest, from `currentStatus`. */
+  private async tryWriteLeadGuest(
+    coordinatorTokenHash: string,
+    currentStatus: GuestRegistrationStatus,
+    write: LeadGuestWrite,
+    now: Date,
+    expectedUpdatedAt: Date | null | undefined,
+  ): Promise<BookingDocument | null> {
+    const documentKey =
+      write.details.documentKey ??
+      toDocumentKey(
+        write.details.citizenshipCode,
+        write.details.documentNumber,
+      );
+
+    const filter: QueryFilter<Booking> = {
+      ...this.createCoordinatorAccessFilter(coordinatorTokenHash, now),
+      'leadGuest.status': currentStatus,
+      guestRegistrations: {
+        $not: { $elemMatch: documentHolderCondition(documentKey) },
+      },
+    };
+
+    const updatedAt = this.createUpdatedAtMatch(expectedUpdatedAt);
+
+    if (updatedAt !== undefined) {
+      filter['leadGuest.updatedAt'] = updatedAt;
+    }
+
+    const setValues: Record<string, unknown> = {
+      'leadGuest.firstName': write.firstName,
+      'leadGuest.lastName': write.lastName,
+      'leadGuest.details': { ...write.details, documentKey },
+      'leadGuest.author': RegistrationAuthor.Coordinator,
+      'leadGuest.updatedAt': now,
+    };
+
+    if (currentStatus === GuestRegistrationStatus.Pending) {
+      setValues['leadGuest.status'] = GuestRegistrationStatus.Submitted;
+      setValues['leadGuest.submittedAt'] = now;
+    }
+
+    return this.bookingModel
+      .findOneAndUpdate(
+        filter,
+        { $set: setValues, $inc: { __v: 1 } },
+        { returnDocument: 'after', runValidators: true },
+      )
+      .select(
+        'hostId accommodationName checkIn checkOut status guestCount guestRegistrations._id guestRegistrations.status leadGuest',
       )
       .exec();
   }

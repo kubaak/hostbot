@@ -83,6 +83,7 @@ describe('CoordinatorBookingService.writeGuestRegistration', () => {
     ({
       _id: new Types.ObjectId(),
       coordinatorAccess: { tokenHash: 'hash' },
+      leadGuest: { _id: new Types.ObjectId(), status: 'pending' },
       guestRegistrations: [{ _id: guestId, ...slot }],
     }) as unknown as BookingDocument;
   const repository = {

@@ -19,7 +19,8 @@ export interface CoordinatorTestContext extends Omit<
   'setUp'
 > {
   /** The host's booking, one guest's browser and a coordinator session. */
-  setUp: (guestCount?: number) => Promise<CoordinatorFixture>;
+  /** `extraGuests` besides the lead guest; one by default. */
+  setUp: (extraGuests?: number) => Promise<CoordinatorFixture>;
   registrationPath: (guestId: string) => string;
   coordinatorBooking: (
     fixture: CoordinatorFixture,
@@ -39,8 +40,8 @@ export function useCoordinatorTestContext(
 ): CoordinatorTestContext {
   const context = useNotificationTestContext(hostEmail);
 
-  async function setUp(guestCount = 1): Promise<CoordinatorFixture> {
-    const fixture = await context.setUp({ guestCount });
+  async function setUp(extraGuests = 1): Promise<CoordinatorFixture> {
+    const fixture = await context.setUp({ extraGuests });
     const coordinatorAgent = await createCoordinatorSession(
       context.app(),
       fixture.rawCoordinatorToken,

@@ -7,6 +7,7 @@ import { formatStay } from '@/lib/dates';
 import { useDocumentTitle } from '@/lib/use-document-title';
 import { strings } from '@/locales';
 import { useBookings } from './api';
+import { leadGuestName } from './booking-form';
 import { StatusBadge } from './StatusBadge';
 
 /** Latest check-in first. `YYYY-MM-DD` strings sort correctly as text. */
@@ -64,6 +65,9 @@ function BookingList({ bookings }: { bookings: Booking[] }) {
                 {text.columns.stay}
               </th>
               <th scope="col" className="px-4 py-3 font-medium">
+                {text.columns.leadGuest}
+              </th>
+              <th scope="col" className="px-4 py-3 font-medium">
                 {text.columns.accommodation}
               </th>
               <th scope="col" className="px-4 py-3 font-medium">
@@ -87,6 +91,9 @@ function BookingList({ bookings }: { bookings: Booking[] }) {
                   >
                     {formatStay(booking.checkIn, booking.checkOut)}
                   </Link>
+                </td>
+                <td className="px-4 py-3 text-stone-700">
+                  {leadGuestName(booking.leadGuest)}
                 </td>
                 <td className="px-4 py-3 text-stone-700">
                   {booking.accommodationName}
@@ -126,7 +133,7 @@ function BookingList({ bookings }: { bookings: Booking[] }) {
               <StatusBadge status={booking.status} />
             </div>
             <p className="mt-1 text-sm text-stone-700">
-              {booking.accommodationName}
+              {leadGuestName(booking.leadGuest)} · {booking.accommodationName}
             </p>
             <p className="mt-1 text-sm text-stone-600">
               {booking.externalReference ?? text.noReference} ·{' '}

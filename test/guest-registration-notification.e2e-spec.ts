@@ -20,7 +20,7 @@ describe('Guest registration notification (e2e)', () => {
   } = useNotificationTestContext(HOST_EMAIL);
 
   it("emails the host once on a guest's first submission", async () => {
-    const first = await setUp({ guestCount: 3 });
+    const first = await setUp({ extraGuests: 3 });
     await guestSubmit(first);
     await waitForEmails(1);
 
@@ -36,7 +36,7 @@ describe('Guest registration notification (e2e)', () => {
     );
     for (const body of [email.text, email.html]) {
       expect(body).toContain(
-        'Guest 2 of 3 has submitted their registration (2 of 3 submitted in total)',
+        'Guest 3 of 4 has submitted their registration (2 of 4 submitted in total)',
       );
       expect(body).toContain(link);
     }

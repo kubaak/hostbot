@@ -17,8 +17,12 @@ The account holder who owns accommodations and bookings.
 _Avoid_: Owner, user, landlord
 
 **Coordinator**:
-The person who organizes a booking's group, hands out the guest link, and fills in guest registrations for guests who can't, reached through the booking's coordinator link.
+The person who organizes a booking's group, hands out the guest link, and fills in guest registrations for guests who can't, reached through the booking's coordinator link. The coordinator is the booking's lead guest.
 _Avoid_: Group leader, organizer
+
+**Lead guest**:
+The guest the host names when creating a booking, who is the coordinator. Their registration sits beside the other guest registrations, counts towards the guest count, starts with their first and last name, and is written only by the host and the coordinator, never through the guest link. It can't be removed or released, only corrected.
+_Avoid_: Main guest, primary guest, booker, first guest
 
 **Guest**:
 A person staying in a booking, who fills in their own guest registration through the guest link.
@@ -33,7 +37,7 @@ _Avoid_: Guest token, invitation, registration link
 ### Registration
 
 **Guest registration**:
-One guest's slot in a booking, holding that guest's details; it is either pending or submitted. A booking has as many as its guest count.
+One guest's slot in a booking, holding that guest's details; it is either pending or submitted. A booking has the lead guest's registration plus one for each extra guest, as many in all as its guest count.
 _Avoid_: Guest slot, guest form, check-in form
 
 **Submission**:
@@ -57,7 +61,7 @@ The host or the coordinator returning a submitted guest registration to pending,
 _Avoid_: Reset, delete, drop, unclaim
 
 **Booking full**:
-The state of a booking with no pending guest registration, in which the guest link can't add another guest.
+The state of a booking with no pending extra guest registration, in which the guest link can't add another guest. The lead guest's registration doesn't count: the guest link never fills it.
 _Avoid_: Sold out, at capacity
 
 **Replacement**:

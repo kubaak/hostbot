@@ -31,11 +31,19 @@ const accommodation: Accommodation = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 };
 
+const leadGuest = {
+  id: '9'.repeat(24),
+  firstName: 'Jana',
+  lastName: 'Nováková',
+  status: 'pending',
+} as const;
+
 const booking: Booking = {
   id: '607f1f77bcf86cd799439022',
   accommodationId: accommodation.id,
   accommodationName: 'River Loft',
   externalReference: 'ABC-1',
+  leadGuest,
   checkIn: '2026-08-10',
   checkOut: '2026-08-14',
   status: 'open',
@@ -71,6 +79,8 @@ const G3 = 'c'.repeat(24);
 
 const detail: BookingDetail = {
   ...booking,
+  // The lead guest plus three extra guests.
+  guestCount: 4,
   submittedGuestCount: 1,
   hasActiveGuestLink: false,
   guestRegistrations: [slot(G1, false), slot(G2, true), slot(G3, false)],
@@ -132,9 +142,13 @@ describe('new booking', () => {
       screen.getByLabelText('Accommodation'),
       accommodation.id,
     );
+    await user.type(screen.getByLabelText('First name'), 'Jana');
+    await user.type(screen.getByLabelText('Last name'), ' Nováková ');
     setDate('Date of check-in', '2026-09-01');
     setDate('Date of check-out', '2026-09-05');
   }
+
+  const leadGuestName = { firstName: 'Jana', lastName: 'Nováková' };
 
   it('creates a booking and shows the one-time coordinator link', async () => {
     const { requests } = mockApi({
@@ -168,7 +182,12 @@ describe('new booking', () => {
       {
         method: 'POST',
         path: `/accommodations/${accommodation.id}/bookings`,
-        body: { checkIn: '2026-09-01', checkOut: '2026-09-05', guestCount: 1 },
+        body: {
+          leadGuest: leadGuestName,
+          checkIn: '2026-09-01',
+          checkOut: '2026-09-05',
+          guestCount: 1,
+        },
       },
     ]);
     // Stays on the page, and the token is nowhere but the panel.
@@ -213,6 +232,7 @@ describe('new booking', () => {
 
     await screen.findByRole('textbox', { name: 'Coordinator link' });
     expect(nonGet(requests)[0]?.body).toEqual({
+      leadGuest: leadGuestName,
       checkIn: '2026-09-01',
       checkOut: '2026-09-05',
       guestCount: 4,
@@ -237,7 +257,7 @@ describe('new booking', () => {
     expect(nonGet(requests)).toEqual([]);
   });
 
-  it('requires the accommodation, dates and a valid guest count', async () => {
+  it('requires the lead guest, the accommodation, dates and a valid guest count', async () => {
     const { requests } = mockApi({
       'GET /auth/me': () => json(testHost),
       'GET /accommodations': () => json([accommodation]),
@@ -249,10 +269,14 @@ describe('new booking', () => {
     await user.type(screen.getByLabelText('Number of guests'), '51');
     await user.click(screen.getByRole('button', { name: 'Create booking' }));
 
-    // The only accommodation is preselected, so the two dates are missing.
+    // The only accommodation is preselected, so the lead guest's two names
+    // and the two dates are missing.
     expect(await screen.findAllByText('This field is required.')).toHaveLength(
-      2,
+      4,
     );
+    expect(
+      screen.getByRole('group', { name: 'Lead guest' }),
+    ).toHaveAccessibleDescription(/coordinator link/);
     expect(
       screen.getByText('Enter a whole number from 1 to 50.'),
     ).toBeInTheDocument();
@@ -329,7 +353,10 @@ describe('booking detail', () => {
     mockApi(baseRoutes());
     renderApp(detailUrl);
 
-    expect(await screen.findByText('1 of 3 submitted')).toBeInTheDocument();
+    expect(await screen.findByText('1 of 4 submitted')).toBeInTheDocument();
+    expect(
+      screen.getByText('Jana Nováková', { selector: 'dd' }),
+    ).toBeInTheDocument();
     expect(screen.getByText('ABC-1', { selector: 'dd' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
     expect(screen.getByLabelText('Date of check-in')).toHaveValue('2026-08-10');
@@ -396,8 +423,8 @@ describe('booking detail', () => {
   it('needs a keep selection and a confirm before removing guest slots', async () => {
     const updated: BookingDetail = {
       ...detail,
-      guestCount: 2,
-      guestRegistrations: [slot(G1, false), slot(G2, true)],
+      guestCount: 3,
+      guestRegistrations: [slot(G2, true), slot(G3, false)],
     };
     const { requests } = mockApi({
       ...baseRoutes(),
@@ -407,10 +434,11 @@ describe('booking detail', () => {
     const { user } = renderApp(detailUrl);
 
     await screen.findByLabelText('Number of guests');
-    await setGuestCount(user, '2');
+    // Three guests: the lead guest, who always stays, plus two extra guests.
+    await setGuestCount(user, '3');
 
     const keep = screen.getByRole('group', {
-      name: 'Choose exactly 2 guest slots to keep',
+      name: 'Choose exactly 2 extra guest slots to keep',
     });
     const boxes = within(keep).getAllByRole('checkbox');
     // Submitted first, then pending in order: slots 1 and 2 are kept.
@@ -446,9 +474,39 @@ describe('booking detail', () => {
       {
         method: 'PATCH',
         path: detailPath,
-        body: { guestCount: 2, guestRegistrationIds: [G2, G3] },
+        body: { guestCount: 3, guestRegistrationIds: [G2, G3] },
       },
     ]);
+  });
+
+  it('keeps only the lead guest when the count drops to one', async () => {
+    const { requests } = mockApi({
+      ...baseRoutes(),
+      [`PATCH ${detailPath}`]: () =>
+        json({ ...detail, guestCount: 1, guestRegistrations: [] }),
+      'GET /bookings': () => json([]),
+    });
+    const { user } = renderApp(detailUrl);
+
+    await screen.findByLabelText('Number of guests');
+    await setGuestCount(user, '1');
+    const keep = screen.getByRole('group', {
+      name: 'Only the lead guest stays',
+    });
+    expect(within(keep).queryAllByRole('checkbox')).toEqual([]);
+
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+    await user.click(
+      within(
+        screen.getByRole('group', { name: /Removing 3 guest slots/ }),
+      ).getByRole('button', { name: 'Yes, save and remove' }),
+    );
+
+    expect(await screen.findByText('Booking updated.')).toBeInTheDocument();
+    expect(nonGet(requests)[0]?.body).toEqual({
+      guestCount: 1,
+      guestRegistrationIds: [],
+    });
   });
 
   it('highlights submitted slots that would be removed', async () => {
@@ -456,9 +514,9 @@ describe('booking detail', () => {
     const { user } = renderApp(detailUrl);
 
     await screen.findByLabelText('Number of guests');
-    await setGuestCount(user, '1');
+    await setGuestCount(user, '2');
     const keep = screen.getByRole('group', {
-      name: 'Choose exactly 1 guest slot to keep',
+      name: 'Choose exactly 1 extra guest slot to keep',
     });
     // Only the submitted slot is preselected.
     await user.click(within(keep).getAllByRole('checkbox')[0]);
@@ -635,12 +693,22 @@ describe('booking detail', () => {
       mockApi(baseRoutes());
       renderApp(detailUrl);
 
-      const submitted = await rowFor(1);
-      expect(within(submitted).getByText('Guest 2')).toBeInTheDocument();
+      const lead = await rowFor(0);
+      expect(
+        within(lead).getByText('Guest 1 · Lead guest'),
+      ).toBeInTheDocument();
+      expect(within(lead).getByText('Jana Nováková')).toBeInTheDocument();
+      expect(within(lead).getByText('Pending')).toBeInTheDocument();
+      expect(
+        within(lead).getByRole('link', { name: 'View or edit registration' }),
+      ).toHaveAttribute('href', `${detailUrl}/lead-guest`);
+
+      const submitted = await rowFor(2);
+      expect(within(submitted).getByText('Guest 3')).toBeInTheDocument();
       expect(within(submitted).getByText('Submitted')).toBeInTheDocument();
       expect(within(submitted).getByText('Jan Novak')).toBeInTheDocument();
       expect(within(submitted).getByText(/Submitted:/)).toBeInTheDocument();
-      expect(within(await rowFor(0)).getByText('Pending')).toBeInTheDocument();
+      expect(within(await rowFor(1)).getByText('Pending')).toBeInTheDocument();
     });
 
     it('offers to clear submitted registrations only', async () => {
@@ -648,15 +716,17 @@ describe('booking detail', () => {
       renderApp(detailUrl);
 
       expect(
-        within(await rowFor(1)).getByRole('button', {
+        within(await rowFor(2)).getByRole('button', {
           name: 'Clear registration',
         }),
       ).toBeInTheDocument();
-      expect(
-        within(await rowFor(0)).queryByRole('button', {
-          name: 'Clear registration',
-        }),
-      ).not.toBeInTheDocument();
+      for (const pending of [0, 1]) {
+        expect(
+          within(await rowFor(pending)).queryByRole('button', {
+            name: 'Clear registration',
+          }),
+        ).not.toBeInTheDocument();
+      }
     });
 
     it('clears a registration after confirming and shows it pending', async () => {
@@ -679,7 +749,7 @@ describe('booking detail', () => {
       });
       const { user } = renderApp(detailUrl);
 
-      const row = await rowFor(1);
+      const row = await rowFor(2);
       await user.click(
         within(row).getByRole('button', { name: 'Clear registration' }),
       );
@@ -815,7 +885,7 @@ describe('booking detail after a reload', () => {
   const moved: BookingDetail = {
     ...detail,
     checkOut: '2026-08-20',
-    guestCount: 4,
+    guestCount: 5,
     submittedGuestCount: 1,
     guestRegistrations: [
       ...detail.guestRegistrations,
@@ -851,7 +921,7 @@ describe('booking detail after a reload', () => {
         '2026-08-20',
       ),
     );
-    expect(screen.getByLabelText('Number of guests')).toHaveValue(4);
+    expect(screen.getByLabelText('Number of guests')).toHaveValue(5);
     expect(screen.getByLabelText(/^Reference/)).toHaveValue('DRAFT');
     expect(
       screen.queryByRole('group', { name: /guest slots? to keep/ }),
@@ -882,7 +952,7 @@ describe('booking detail after a reload', () => {
         '2026-08-20',
       ),
     );
-    expect(screen.getByLabelText('Number of guests')).toHaveValue(4);
+    expect(screen.getByLabelText('Number of guests')).toHaveValue(5);
     expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
   });
 
@@ -968,7 +1038,7 @@ describe('booking forms, further behavior', () => {
     const { user } = renderApp(detailUrl);
 
     await screen.findByLabelText('Number of guests');
-    await setGuestCount(user, '2');
+    await setGuestCount(user, '3');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     const confirm = screen.getByRole('group', {
       name: /Removing 1 guest slot/,
@@ -1092,6 +1162,8 @@ describe('booking forms, further behavior', () => {
       screen.getByLabelText('Accommodation'),
       accommodation.id,
     );
+    await user.type(screen.getByLabelText('First name'), 'Jana');
+    await user.type(screen.getByLabelText('Last name'), 'Nováková');
     setDate('Date of check-in', '2026-09-01');
     setDate('Date of check-out', '2026-09-05');
     await user.click(screen.getByRole('button', { name: 'Create booking' }));
@@ -1191,6 +1263,8 @@ describe('creating while the accommodations list changes', () => {
       screen.getByLabelText('Accommodation'),
       accommodation.id,
     );
+    await user.type(screen.getByLabelText('First name'), 'Jana');
+    await user.type(screen.getByLabelText('Last name'), 'Nováková');
     setDate('Date of check-in', '2026-09-01');
     setDate('Date of check-out', '2026-09-05');
     await user.click(screen.getByRole('button', { name: 'Create booking' }));
@@ -1379,7 +1453,7 @@ describe('saving', () => {
         return json({
           ...detail,
           checkOut: '2026-08-16',
-          guestCount: 4,
+          guestCount: 5,
           guestRegistrations: [
             ...detail.guestRegistrations,
             slot('f'.repeat(24), false),
@@ -1392,7 +1466,7 @@ describe('saving', () => {
 
     await screen.findByLabelText('Date of check-out');
     setDate('Date of check-out', '2026-08-16');
-    await setGuestCount(user, '4');
+    await setGuestCount(user, '5');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 
     await waitFor(() =>
@@ -1408,7 +1482,7 @@ describe('saving', () => {
     expect(screen.getByLabelText('Date of check-out')).toHaveValue(
       '2026-08-16',
     );
-    expect(screen.getByLabelText('Number of guests')).toHaveValue(4);
+    expect(screen.getByLabelText('Number of guests')).toHaveValue(5);
     expect(screen.getByLabelText(/^Reference/)).toBeEnabled();
   });
 
