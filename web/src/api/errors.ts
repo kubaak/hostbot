@@ -19,21 +19,30 @@ export class ApiError extends Error {
   readonly status: number | null;
   /** Server-provided messages; for validation errors, one per failed rule. */
   readonly messages: readonly string[];
+  /** A machine-readable reason some 409s carry; see `ConflictCode`. */
+  readonly code: string | undefined;
 
   constructor(
     kind: ApiErrorKind,
     status: number | null,
     messages: readonly string[] = [],
+    code?: string,
   ) {
     super(messages[0] ?? kind);
     this.name = 'ApiError';
     this.kind = kind;
     this.status = status;
     this.messages = messages;
+    this.code = code;
   }
 
   static fromResponse(status: number, body: unknown): ApiError {
-    return new ApiError(kindForStatus(status), status, readMessages(body));
+    return new ApiError(
+      kindForStatus(status),
+      status,
+      readMessages(body),
+      readCode(body),
+    );
   }
 
   static network(): ApiError {
@@ -48,6 +57,21 @@ export function isApiError(
   return (
     error instanceof ApiError && (kind === undefined || error.kind === kind)
   );
+}
+
+/**
+ * 409s the API tells apart from a concurrent change. Without a code, a 409
+ * means "reload and try again".
+ */
+export type ConflictCode = 'DUPLICATE_DOCUMENT' | 'BOOKING_FULL';
+
+export function isConflict(error: unknown, code: ConflictCode): boolean {
+  return isApiError(error, 'conflict') && error.code === code;
+}
+
+/** A 409 from a concurrent change, which reloading resolves. */
+export function isConcurrentChange(error: unknown): boolean {
+  return isApiError(error, 'conflict') && error.code === undefined;
 }
 
 /**
@@ -85,6 +109,14 @@ function readMessages(body: unknown): string[] {
   return [];
 }
 
+function readCode(body: unknown): string | undefined {
+  if (typeof body !== 'object' || body === null || !('code' in body)) {
+    return undefined;
+  }
+
+  return typeof body.code === 'string' ? body.code : undefined;
+}
+
 /**
  * User-facing description of an error. Server validation messages are shown
  * as-is because they name the rule that failed; other server messages can
@@ -106,6 +138,12 @@ export function describeError(error: unknown): {
     case 'rateLimited':
       return { summary: strings.errors.rateLimited, details: [] };
     case 'conflict':
+      if (error.code === 'DUPLICATE_DOCUMENT') {
+        return { summary: strings.errors.duplicateDocument, details: [] };
+      }
+      if (error.code === 'BOOKING_FULL') {
+        return { summary: strings.errors.bookingFull, details: [] };
+      }
       return { summary: strings.errors.conflict, details: [] };
     case 'notFound':
       return { summary: strings.errors.notFound, details: [] };

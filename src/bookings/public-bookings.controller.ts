@@ -16,18 +16,20 @@ import { CoordinatorBookingService } from './services/coordinator-booking.servic
 import { GuestRegistrationService } from './services/guest-registration.service';
 import {
   CoordinatorBookingResponseDto,
-  RegenerateGuestTokenResponseDto,
+  GuestLinkTokenResponseDto,
+  ReleaseRegistrationResponseDto,
   RevokeAccessResponseDto,
 } from './dto/coordinator.dto';
 import {
+  GuestBookingContextResponseDto,
   GuestRegistrationResponseDto,
-  PublicGuestRegistrationResponseDto,
+  GuestSubmissionResponseDto,
 } from './dto/guest-response.dto';
 import {
   CoordinatorGuestSubmissionDto,
-  PublicGuestSubmissionDto,
+  NewGuestSubmissionDto,
 } from './dto/guest.dto';
-import { CoordinatorAccessToken, GuestAccessToken } from './public-access';
+import { CoordinatorAccessToken, GuestLinkToken } from './public-access';
 
 @ApiTooManyRequestsResponse({
   description: 'Too many requests',
@@ -51,18 +53,23 @@ export class PublicBookingsController {
   }
 
   /**
-   * Every call creates a new token and invalidates the previous guest link.
+   * Every call creates a new guest link token. The previous link stops
+   * adding guests; sessions keep the registrations they already saved.
    */
-  @Post('coordinator/guests/:guestId/token')
+  @Post('coordinator/guest-link')
   @HttpCode(HttpStatus.OK)
-  async generateGuestToken(
+  async generateGuestLink(
     @CoordinatorAccessToken() coordinatorToken: string,
-    @Param('guestId') guestId: string,
-  ): Promise<RegenerateGuestTokenResponseDto> {
-    return this.coordinatorService.generateGuestToken(
-      coordinatorToken,
-      guestId,
-    );
+  ): Promise<GuestLinkTokenResponseDto> {
+    return this.coordinatorService.generateGuestLink(coordinatorToken);
+  }
+
+  @Delete('coordinator/guest-link')
+  @HttpCode(HttpStatus.OK)
+  async revokeGuestLink(
+    @CoordinatorAccessToken() coordinatorToken: string,
+  ): Promise<RevokeAccessResponseDto> {
+    return this.coordinatorService.revokeGuestLink(coordinatorToken);
   }
 
   /**
@@ -97,30 +104,46 @@ export class PublicBookingsController {
     );
   }
 
-  @Delete('coordinator/guests/:guestId/access')
+  /**
+   * Returns a submitted registration to pending, discarding its details
+   * unseen. A pending one is a 404.
+   */
+  @Delete('coordinator/guests/:guestId/registration')
   @HttpCode(HttpStatus.OK)
-  async revokeGuestAccess(
+  async releaseCoordinatorGuestRegistration(
     @CoordinatorAccessToken() coordinatorToken: string,
     @Param('guestId') guestId: string,
-  ): Promise<RevokeAccessResponseDto> {
-    return this.coordinatorService.revokeGuestAccess(coordinatorToken, guestId);
+  ): Promise<ReleaseRegistrationResponseDto> {
+    return this.coordinatorService.releaseGuestRegistration(
+      coordinatorToken,
+      guestId,
+    );
   }
 
   /**
-   * Guest cookie required.
+   * Guest link cookie required. The booking basics and whether a guest can
+   * still be added; never any registration, not even one this browser
+   * submitted.
    */
-  @Get('guest-registration')
-  async getGuestRegistration(
-    @GuestAccessToken() guestToken: string,
-  ): Promise<PublicGuestRegistrationResponseDto> {
-    return this.guestService.getRegistration(guestToken);
+  @Get('guest/booking')
+  async getGuestBooking(
+    @GuestLinkToken() guestLinkToken: string,
+  ): Promise<GuestBookingContextResponseDto> {
+    return this.guestService.getBookingContext(guestLinkToken);
   }
 
-  @Put('guest-registration')
-  async updateGuestRegistration(
-    @GuestAccessToken() guestToken: string,
-    @Body() dto: PublicGuestSubmissionDto,
-  ): Promise<GuestRegistrationResponseDto> {
-    return this.guestService.writeRegistration(guestToken, dto);
+  /**
+   * Adds a guest: submits the next pending registration. The guest can't
+   * read it back or correct it. With none pending the response is a 409
+   * with code `BOOKING_FULL`; a document already in the booking is a 409
+   * with `DUPLICATE_DOCUMENT`.
+   */
+  @Post('guest/registrations')
+  @HttpCode(HttpStatus.CREATED)
+  async addGuestRegistration(
+    @GuestLinkToken() guestLinkToken: string,
+    @Body() dto: NewGuestSubmissionDto,
+  ): Promise<GuestSubmissionResponseDto> {
+    return this.guestService.submitRegistration(guestLinkToken, dto);
   }
 }

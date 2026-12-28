@@ -54,7 +54,7 @@ describe('BookingMapper', () => {
     const slot = {
       _id: new Types.ObjectId(),
       status: GuestRegistrationStatus.Pending,
-      access: undefined,
+      claim: undefined,
       details: undefined,
       submittedAt: undefined,
       updatedAt: undefined,
@@ -143,29 +143,26 @@ describe('BookingMapper', () => {
   });
 
   describe('toCoordinatorBookingResponse', () => {
-    it('should map booking without guest PII', () => {
+    const details = {
+      surname: 'Smith',
+      givenNames: 'John',
+      dateOfBirth: '1988-05-12',
+      citizenshipCode: CitizenshipCode.USA,
+      purposeCode: PurposeCode.Tourism,
+      documentNumber: '123456',
+      permanentHomeAddress: '123 Main St',
+      hasPermanentResidenceInCzechRepublic: false,
+    };
+
+    it('maps only the guest name of the details', () => {
       const now = new Date('2026-07-15');
-      const expiresAt = new Date('2026-08-10T00:00:00.000Z');
       const slots = [
         createMockSlot({
-          _id: new Types.ObjectId(),
-          status: GuestRegistrationStatus.Pending,
-          access: {
-            tokenHash: 'guest-hash-1',
-            issuedAt: new Date(),
-            expiresAt,
-          },
-          details: {
-            surname: 'Smith',
-            givenNames: 'John',
-            dateOfBirth: '1988-05-12',
-            citizenshipCode: CitizenshipCode.USA,
-            purposeCode: PurposeCode.Tourism,
-            documentNumber: '123456',
-            permanentHomeAddress: '123 Main St',
-            hasPermanentResidenceInCzechRepublic: false,
-          },
+          status: GuestRegistrationStatus.Submitted,
+          author: RegistrationAuthor.Guest,
+          details,
         }),
+        createMockSlot(),
       ];
       const booking = createMockBooking({ guestRegistrations: slots });
       const result = mapper.toCoordinatorBookingResponse(booking, now);
@@ -175,29 +172,59 @@ describe('BookingMapper', () => {
       expect(result.checkIn).toBe('2026-08-10');
       expect(result.checkOut).toBe('2026-08-14');
       expect(result.guestCount).toBe(3);
-      expect(result.guestRegistrations[0].status).toBe(
-        GuestRegistrationStatus.Pending,
-      );
-      expect(result.guestRegistrations[0].hasActiveLink).toBe(true);
-      // PII should not be exposed
-      expect(result.guestRegistrations[0]).not.toHaveProperty('details');
-    });
-
-    it('should indicate hasActiveLink correctly', () => {
-      const now = new Date('2026-09-15'); // After expiration
-
-      const expiredSlot = createMockSlot({
-        access: {
-          tokenHash: 'expired-hash',
-          issuedAt: new Date(),
-          expiresAt: new Date('2026-08-10T00:00:00.000Z'),
-        },
+      expect(result.submittedGuestCount).toBe(1);
+      expect({ ...result.guestRegistrations[0] }).toEqual({
+        id: slots[0]._id.toString(),
+        status: GuestRegistrationStatus.Submitted,
+        surname: 'Smith',
+        givenNames: 'John',
+        author: RegistrationAuthor.Guest,
+        updatedAt: undefined,
       });
-      const booking = createMockBooking({ guestRegistrations: [expiredSlot] });
-      const result = mapper.toCoordinatorBookingResponse(booking, now);
-
-      expect(result.guestRegistrations[0].hasActiveLink).toBe(false);
+      expect(result.guestRegistrations[1].surname).toBeUndefined();
     });
+
+    it.each([
+      ['no guest link', undefined, false],
+      [
+        'an active guest link',
+        {
+          tokenHash: 'h',
+          issuedAt: new Date(),
+          expiresAt: new Date('2026-08-10'),
+        },
+        true,
+      ],
+      [
+        'a revoked guest link',
+        {
+          tokenHash: 'h',
+          issuedAt: new Date(),
+          expiresAt: new Date('2026-08-10'),
+          revokedAt: new Date('2026-07-10'),
+        },
+        false,
+      ],
+      [
+        'an expired guest link',
+        {
+          tokenHash: 'h',
+          issuedAt: new Date(),
+          expiresAt: new Date('2026-07-01'),
+        },
+        false,
+      ],
+    ])(
+      'reports hasActiveGuestLink with %s',
+      (_label, guestLinkAccess, expected) => {
+        const booking = createMockBooking({ guestLinkAccess });
+
+        expect(
+          mapper.toCoordinatorBookingResponse(booking, new Date('2026-07-15'))
+            .hasActiveGuestLink,
+        ).toBe(expected);
+      },
+    );
   });
 
   describe('toGuestRegistrationResponse', () => {
@@ -239,120 +266,35 @@ describe('BookingMapper', () => {
     });
   });
 
-  describe('toPublicGuestRegistrationResponse', () => {
-    const access = {
-      tokenHash: 'hash',
-      issuedAt: new Date(),
-      expiresAt: new Date(Date.now() + 86_400_000),
-    };
-    const details = {
-      surname: 'Smith',
-      givenNames: 'John',
-      dateOfBirth: '1988-05-12',
-      citizenshipCode: CitizenshipCode.USA,
-      purposeCode: PurposeCode.Tourism,
-      documentNumber: '123456',
-      permanentHomeAddress: '123 Main St',
-      hasPermanentResidenceInCzechRepublic: false,
+  describe('toGuestBookingContextResponse', () => {
+    const booking = {
+      _id: new Types.ObjectId(),
+      accommodationName: 'Test Apartment',
+      checkIn: '2026-08-10',
+      checkOut: '2026-08-14',
     };
 
-    it('hides guest-written details through a guest link', () => {
-      const slot = createMockSlot({
-        status: GuestRegistrationStatus.Submitted,
-        author: RegistrationAuthor.Guest,
-        access,
-        details,
-      });
-
-      const result = mapper.toPublicGuestRegistrationResponse(
-        createMockBooking(),
-        slot,
-      );
-
-      expect(result.details).toBeUndefined();
-      expect(result.detailsHidden).toBe(true);
-    });
-
-    it('hides details without a recorded author', () => {
-      const slot = createMockSlot({
-        status: GuestRegistrationStatus.Submitted,
-        access,
-        details,
-      });
-
-      const result = mapper.toPublicGuestRegistrationResponse(
-        createMockBooking(),
-        slot,
-      );
-
-      expect(result.details).toBeUndefined();
-      expect(result.detailsHidden).toBe(true);
-    });
-
-    it.each([RegistrationAuthor.Coordinator, RegistrationAuthor.Host])(
-      'shows %s-written details through a guest link',
-      (author) => {
-        const slot = createMockSlot({
-          status: GuestRegistrationStatus.Submitted,
-          author,
-          access,
-          details,
-        });
-
-        const result = mapper.toPublicGuestRegistrationResponse(
-          createMockBooking(),
-          slot,
-        );
-
-        expect(result.details).toBeDefined();
-        expect(result.detailsHidden).toBe(false);
+    it.each([
+      [true, 'available'],
+      [false, 'full'],
+    ])(
+      'with a pending registration %s, new guests are %s',
+      (hasPendingRegistration, expected) => {
+        expect(
+          mapper.toGuestBookingContextResponse(booking, hasPendingRegistration)
+            .newGuests,
+        ).toBe(expected);
       },
     );
 
-    it('leaves hidden details out of a guest write response too', () => {
-      const slot = createMockSlot({
-        status: GuestRegistrationStatus.Submitted,
-        author: RegistrationAuthor.Guest,
-        access,
-        details,
+    it('maps the booking basics and no registration', () => {
+      expect(mapper.toGuestBookingContextResponse(booking, true)).toEqual({
+        bookingId: booking._id.toString(),
+        accommodationName: 'Test Apartment',
+        checkIn: '2026-08-10',
+        checkOut: '2026-08-14',
+        newGuests: 'available',
       });
-
-      const throughLink = mapper.toGuestRegistrationResponse(slot, {
-        throughGuestLink: true,
-      });
-      const forHost = mapper.toGuestRegistrationResponse(slot);
-
-      expect(throughLink.details).toBeUndefined();
-      expect(throughLink.detailsHidden).toBe(true);
-      expect(forHost.details).toBeDefined();
-      expect(forHost.author).toBe(RegistrationAuthor.Guest);
-    });
-
-    it('should expose details only when status is Submitted', () => {
-      const booking = createMockBooking();
-
-      const submittedSlot = createMockSlot({
-        status: GuestRegistrationStatus.Submitted,
-        author: RegistrationAuthor.Coordinator,
-        access,
-        details,
-      });
-      const pendingSlot = createMockSlot({
-        status: GuestRegistrationStatus.Pending,
-        details,
-      });
-
-      const submittedResult = mapper.toPublicGuestRegistrationResponse(
-        booking,
-        submittedSlot,
-      );
-      const pendingResult = mapper.toPublicGuestRegistrationResponse(
-        booking,
-        pendingSlot,
-      );
-
-      expect(submittedResult.details).toBeDefined();
-      expect(pendingResult.details).toBeUndefined();
     });
   });
 

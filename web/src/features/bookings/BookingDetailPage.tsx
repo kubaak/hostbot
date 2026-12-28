@@ -12,6 +12,7 @@ import { strings } from '@/locales';
 import { useBooking } from './api';
 import { CoordinatorAccessSection } from './CoordinatorAccessSection';
 import { EditBookingForm } from './EditBookingForm';
+import { GuestLinkSection } from './GuestLinkSection';
 import { GuestRegistrationsSection } from './GuestRegistrationsSection';
 import { StatusBadge } from './StatusBadge';
 
@@ -114,6 +115,7 @@ function BookingDetailBody({
       )}
 
       <CoordinatorAccessSection bookingId={bookingId} booking={booking} />
+      <GuestLinkSection bookingId={bookingId} booking={booking} />
       <GuestRegistrationsSection bookingId={bookingId} booking={booking} />
     </div>
   );

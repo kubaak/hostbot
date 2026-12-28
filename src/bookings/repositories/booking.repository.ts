@@ -13,10 +13,15 @@ import {
   GuestRegistrationStatus,
 } from '../schemas/booking.schema';
 import { RegistrationAuthor } from '../schemas/registration-author.enum';
+import {
+  documentHolderCondition,
+  toDocumentKey,
+} from '../services/document-key';
 import type {
   BookingDocument,
   CoordinatorAccess,
   GuestDetails,
+  GuestLinkAccess,
   NewGuestRegistration,
 } from '../schemas/booking.schema';
 
@@ -56,55 +61,17 @@ const COORDINATOR_VISIBLE_AUTHORS = [
   RegistrationAuthor.Host,
 ];
 
+/** A slot or array-filter condition; array filters prefix each path with `guest.`. */
+type SlotCondition = Record<string, unknown>;
+
 /** One conditional guest registration write: who may write, and what. */
 interface GuestRegistrationWrite {
   bookingFilter: QueryFilter<Booking>;
-  slotMatch: GuestAccessMatch | CoordinatorSlotMatch;
-  arrayFilter: GuestArrayFilter | CoordinatorArrayFilter;
+  /** Conditions on the written slot, as an `$elemMatch` on the booking. */
+  slotMatch: SlotCondition;
   details: GuestDetails;
   author: RegistrationAuthor;
   now: Date;
-}
-
-interface GuestAccessMatch {
-  'access.tokenHash': string;
-  'access.revokedAt': {
-    $exists: false;
-  };
-  'access.expiresAt': {
-    $gt: Date;
-  };
-  _id?: Types.ObjectId;
-  status?: GuestRegistrationStatus;
-  updatedAt?: Date | { $exists: false };
-}
-
-interface GuestArrayFilter {
-  'guest._id': Types.ObjectId;
-  'guest.status': GuestRegistrationStatus;
-  'guest.access.tokenHash': string;
-  'guest.access.revokedAt': {
-    $exists: false;
-  };
-  'guest.access.expiresAt': {
-    $gt: Date;
-  };
-  'guest.updatedAt'?: Date | { $exists: false };
-}
-
-/** A coordinator write's slot conditions; `author` limits it to details the coordinator may see. */
-interface CoordinatorSlotMatch {
-  _id: Types.ObjectId;
-  status: GuestRegistrationStatus;
-  updatedAt?: Date | { $exists: false };
-  author?: { $in: RegistrationAuthor[] };
-}
-
-interface CoordinatorArrayFilter {
-  'guest._id': Types.ObjectId;
-  'guest.status': GuestRegistrationStatus;
-  'guest.updatedAt'?: Date | { $exists: false };
-  'guest.author'?: { $in: RegistrationAuthor[] };
 }
 
 @Injectable()
@@ -188,10 +155,10 @@ export class BookingRepository {
   /**
    * Finds an open booking authorized by an active coordinator token.
    *
-   * Guest status, author, last save time and access metadata remain
-   * available, but guest PII is explicitly excluded. Details the coordinator
-   * may see are read one registration at a time through
-   * `findGuestRegistrationForCoordinator`.
+   * Only guest names are included of the details: the coordinator sees who
+   * registered, never the rest of guest-written details. Details the
+   * coordinator may see in full are read one registration at a time through
+   * `findGuestRegistrationForCoordinator`. Token hashes stay out.
    */
   async findByCoordinatorToken(
     tokenHash: string,
@@ -199,86 +166,146 @@ export class BookingRepository {
   ): Promise<BookingDocument | null> {
     return this.bookingModel
       .findOne(this.createCoordinatorAccessFilter(tokenHash, now))
-      .select({
-        'guestRegistrations.details': 0,
-        'guestRegistrations.submittedAt': 0,
-      })
+      .select(
+        [
+          'accommodationName',
+          'accommodationTimeZone',
+          'checkIn',
+          'checkOut',
+          'status',
+          'guestCount',
+          'coordinatorAccess.expiresAt',
+          'coordinatorAccess.revokedAt',
+          'guestLinkAccess.issuedAt',
+          'guestLinkAccess.expiresAt',
+          'guestLinkAccess.revokedAt',
+          'guestRegistrations._id',
+          'guestRegistrations.status',
+          'guestRegistrations.author',
+          'guestRegistrations.updatedAt',
+          'guestRegistrations.details.surname',
+          'guestRegistrations.details.givenNames',
+        ].join(' '),
+      )
       .exec();
   }
 
   /**
-   * Finds an open booking authorized by an active guest token.
-   *
-   * The positional projection returns only the matching guest slot rather
-   * than every guest registration contained in the booking.
+   * Finds an open booking whose guest link is active, with its basics and
+   * registration status only: enough to show the guest page and pick a
+   * pending registration, never any guest's details.
    */
-  async findByGuestToken(
-    tokenHash: string,
+  async findByGuestLinkToken(
+    guestLinkTokenHash: string,
     now: Date,
   ): Promise<BookingDocument | null> {
-    const guestAccessMatch = this.createGuestAccessMatch(tokenHash, now);
-
     return this.bookingModel
-      .findOne({
-        status: BookingStatus.Open,
-        guestRegistrations: {
-          $elemMatch: guestAccessMatch,
-        },
-      })
-      .select('accommodationName checkIn checkOut status guestRegistrations')
+      .findOne(this.createGuestLinkFilter(guestLinkTokenHash, now))
+      .select(
+        'accommodationName checkIn checkOut guestLinkAccess.expiresAt guestRegistrations._id guestRegistrations.status',
+      )
       .exec();
   }
 
   /**
-   * Atomically generates or replaces guest access through coordinator access.
-   *
-   * The exact expiration protects against a concurrent check-in change.
-   * The greater-than condition prevents rotation after access expires.
+   * A guest's submission: atomically fills one pending registration. The
+   * filter repeats every guest link condition, requires the slot to still
+   * be pending, and requires no other registration to hold the same
+   * document. Null when any of them fails.
    */
-  async rotateGuestAccessByCoordinator(
-    coordinatorTokenHash: string,
+  async submitGuestRegistration(
+    guestLinkTokenHash: string,
     guestId: Types.ObjectId,
+    details: GuestDetails,
+    now: Date,
+  ): Promise<GuestRegistrationWriteResult | null> {
+    const booking = await this.tryWriteGuestRegistration(
+      GuestRegistrationStatus.Pending,
+      {
+        bookingFilter: this.createGuestLinkFilter(guestLinkTokenHash, now),
+        slotMatch: {
+          _id: guestId,
+          status: GuestRegistrationStatus.Pending,
+        },
+        details,
+        author: RegistrationAuthor.Guest,
+        now,
+      },
+      guestId,
+    );
+
+    return booking ? { booking, outcome: 'submission' } : null;
+  }
+
+  /**
+   * Whether a registration other than `exceptGuestId` holds the document.
+   * Only used to explain a failed write, never to authorize one.
+   */
+  async hasDuplicateDocument(
+    bookingId: Types.ObjectId,
+    documentKey: string,
+    exceptGuestId?: Types.ObjectId,
+  ): Promise<boolean> {
+    const match: SlotCondition = documentHolderCondition(documentKey);
+
+    if (exceptGuestId !== undefined) {
+      match._id = { $ne: exceptGuestId };
+    }
+
+    const found = await this.bookingModel
+      .exists({ _id: bookingId, guestRegistrations: { $elemMatch: match } })
+      .exec();
+
+    return found !== null;
+  }
+
+  /**
+   * Atomically generates or replaces the guest link through coordinator
+   * access. The exact expiration protects against a concurrent check-in
+   * change; the greater-than condition prevents it after access expires.
+   */
+  async rotateGuestLinkByCoordinator(
+    coordinatorTokenHash: string,
     expectedExpiresAt: Date,
-    newGuestTokenHash: string,
+    guestLinkAccess: GuestLinkAccess,
     now: Date,
   ): Promise<boolean> {
     const result = await this.bookingModel
       .updateOne(
         {
-          status: BookingStatus.Open,
-          'coordinatorAccess.tokenHash': coordinatorTokenHash,
-          'coordinatorAccess.revokedAt': {
-            $exists: false,
-          },
+          ...this.createCoordinatorAccessFilter(coordinatorTokenHash, now),
           'coordinatorAccess.expiresAt': {
             $eq: expectedExpiresAt,
             $gt: now,
           },
-          guestRegistrations: {
-            $elemMatch: {
-              _id: guestId,
-            },
-          },
         },
         {
-          $set: {
-            'guestRegistrations.$[guest].access': {
-              tokenHash: newGuestTokenHash,
-              issuedAt: now,
-              expiresAt: expectedExpiresAt,
-            },
-          },
-          $inc: {
-            __v: 1,
-          },
+          $set: { guestLinkAccess },
+          $inc: { __v: 1 },
+        },
+        { runValidators: true },
+      )
+      .exec();
+
+    return result.modifiedCount > 0;
+  }
+
+  /** Atomically revokes an active guest link through coordinator access. */
+  async revokeGuestLinkByCoordinator(
+    coordinatorTokenHash: string,
+    now: Date,
+  ): Promise<boolean> {
+    const result = await this.bookingModel
+      .updateOne(
+        {
+          ...this.createCoordinatorAccessFilter(coordinatorTokenHash, now),
+          'guestLinkAccess.tokenHash': { $exists: true },
+          'guestLinkAccess.revokedAt': { $exists: false },
+          'guestLinkAccess.expiresAt': { $gt: now },
         },
         {
-          runValidators: true,
-          arrayFilters: [
-            {
-              'guest._id': guestId,
-            },
-          ],
+          $set: { 'guestLinkAccess.revokedAt': now },
+          $inc: { __v: 1 },
         },
       )
       .exec();
@@ -287,9 +314,10 @@ export class BookingRepository {
   }
 
   /**
-   * Atomically revokes active guest access through active coordinator access.
+   * Atomically returns a submitted registration to pending through
+   * coordinator access, removing its details, author and save times.
    */
-  async revokeGuestAccessByCoordinator(
+  async releaseGuestRegistrationByCoordinator(
     coordinatorTokenHash: string,
     guestId: Types.ObjectId,
     now: Date,
@@ -297,51 +325,32 @@ export class BookingRepository {
     const result = await this.bookingModel
       .updateOne(
         {
-          status: BookingStatus.Open,
-          'coordinatorAccess.tokenHash': coordinatorTokenHash,
-          'coordinatorAccess.revokedAt': {
-            $exists: false,
-          },
-          'coordinatorAccess.expiresAt': {
-            $gt: now,
-          },
+          ...this.createCoordinatorAccessFilter(coordinatorTokenHash, now),
           guestRegistrations: {
             $elemMatch: {
               _id: guestId,
-              'access.tokenHash': {
-                $exists: true,
-              },
-              'access.revokedAt': {
-                $exists: false,
-              },
-              'access.expiresAt': {
-                $gt: now,
-              },
+              status: GuestRegistrationStatus.Submitted,
             },
           },
         },
         {
           $set: {
-            'guestRegistrations.$[guest].access.revokedAt': now,
+            'guestRegistrations.$[guest].status':
+              GuestRegistrationStatus.Pending,
           },
-          $inc: {
-            __v: 1,
+          $unset: {
+            'guestRegistrations.$[guest].details': '',
+            'guestRegistrations.$[guest].author': '',
+            'guestRegistrations.$[guest].submittedAt': '',
+            'guestRegistrations.$[guest].updatedAt': '',
           },
+          $inc: { __v: 1 },
         },
         {
-          runValidators: true,
           arrayFilters: [
             {
               'guest._id': guestId,
-              'guest.access.tokenHash': {
-                $exists: true,
-              },
-              'guest.access.revokedAt': {
-                $exists: false,
-              },
-              'guest.access.expiresAt': {
-                $gt: now,
-              },
+              'guest.status': GuestRegistrationStatus.Submitted,
             },
           ],
         },
@@ -349,46 +358,6 @@ export class BookingRepository {
       .exec();
 
     return result.modifiedCount > 0;
-  }
-
-  /**
-   * Submits a pending registration or corrects an already submitted one.
-   *
-   * All guest-token conditions are repeated during the atomic write.
-   * The outcome says which of the two conditional updates matched, so it
-   * is a submission at most once even under concurrent saves.
-   */
-  async updateGuestRegistrationByToken(
-    bookingId: Types.ObjectId,
-    tokenHash: string,
-    guestId: Types.ObjectId,
-    details: GuestDetails,
-    now: Date,
-    expectedUpdatedAt?: Date | null,
-  ): Promise<GuestRegistrationWriteResult | null> {
-    return this.writeGuestRegistration((currentStatus) => ({
-      bookingFilter: {
-        _id: bookingId,
-        status: BookingStatus.Open,
-      },
-      slotMatch: this.createGuestAccessMatch(
-        tokenHash,
-        now,
-        guestId,
-        currentStatus,
-        expectedUpdatedAt,
-      ),
-      arrayFilter: this.createGuestArrayFilter(
-        tokenHash,
-        now,
-        guestId,
-        currentStatus,
-        expectedUpdatedAt,
-      ),
-      details,
-      author: RegistrationAuthor.Guest,
-      now,
-    }));
   }
 
   /**
@@ -444,28 +413,22 @@ export class BookingRepository {
   ): Promise<GuestRegistrationWriteResult | null> {
     const updatedAt = this.createUpdatedAtMatch(expectedUpdatedAt);
 
-    return this.writeGuestRegistration((currentStatus) => {
+    return this.writeGuestRegistration(guestId, (currentStatus) => {
       const mayOverwrite =
         currentStatus === GuestRegistrationStatus.Pending ||
         replaceGuestDetails;
 
-      const slotMatch: CoordinatorSlotMatch = {
+      const slotMatch: SlotCondition = {
         _id: guestId,
         status: currentStatus,
-      };
-      const arrayFilter: CoordinatorArrayFilter = {
-        'guest._id': guestId,
-        'guest.status': currentStatus,
       };
 
       if (updatedAt !== undefined) {
         slotMatch.updatedAt = updatedAt;
-        arrayFilter['guest.updatedAt'] = updatedAt;
       }
 
       if (!mayOverwrite) {
         slotMatch.author = { $in: COORDINATOR_VISIBLE_AUTHORS };
-        arrayFilter['guest.author'] = { $in: COORDINATOR_VISIBLE_AUTHORS };
       }
 
       return {
@@ -474,7 +437,6 @@ export class BookingRepository {
           now,
         ),
         slotMatch,
-        arrayFilter,
         details,
         author: RegistrationAuthor.Coordinator,
         now,
@@ -488,6 +450,7 @@ export class BookingRepository {
    * matched, so it is a submission at most once even under concurrent saves.
    */
   private async writeGuestRegistration(
+    guestId: Types.ObjectId,
     buildWrite: (
       currentStatus: GuestRegistrationStatus,
     ) => GuestRegistrationWrite,
@@ -495,6 +458,7 @@ export class BookingRepository {
     const submittedBooking = await this.tryWriteGuestRegistration(
       GuestRegistrationStatus.Pending,
       buildWrite(GuestRegistrationStatus.Pending),
+      guestId,
     );
 
     if (submittedBooking) {
@@ -504,6 +468,7 @@ export class BookingRepository {
     const correctedBooking = await this.tryWriteGuestRegistration(
       GuestRegistrationStatus.Submitted,
       buildWrite(GuestRegistrationStatus.Submitted),
+      guestId,
     );
 
     return correctedBooking
@@ -511,9 +476,15 @@ export class BookingRepository {
       : null;
   }
 
+  /**
+   * One conditional write of a slot's details. Besides the caller's
+   * conditions, the filter requires that no other registration of the
+   * booking holds the same document, so uniqueness holds under races.
+   */
   private async tryWriteGuestRegistration(
     currentStatus: GuestRegistrationStatus,
     write: GuestRegistrationWrite,
+    guestId: Types.ObjectId,
   ): Promise<BookingDocument | null> {
     const setValues: Record<string, unknown> = {
       'guestRegistrations.$[guest].details': write.details,
@@ -528,13 +499,36 @@ export class BookingRepository {
       setValues['guestRegistrations.$[guest].submittedAt'] = write.now;
     }
 
+    const arrayFilter = Object.fromEntries(
+      Object.entries(write.slotMatch).map(([path, condition]) => [
+        `guest.${path}`,
+        condition,
+      ]),
+    );
+
     return this.bookingModel
       .findOneAndUpdate(
         {
           ...write.bookingFilter,
-          guestRegistrations: {
-            $elemMatch: write.slotMatch,
-          },
+          $and: [
+            { guestRegistrations: { $elemMatch: write.slotMatch } },
+            {
+              guestRegistrations: {
+                $not: {
+                  $elemMatch: {
+                    _id: { $ne: guestId },
+                    ...documentHolderCondition(
+                      write.details.documentKey ??
+                        toDocumentKey(
+                          write.details.citizenshipCode,
+                          write.details.documentNumber,
+                        ),
+                    ),
+                  },
+                },
+              },
+            },
+          ],
         },
         {
           $set: setValues,
@@ -545,13 +539,29 @@ export class BookingRepository {
         {
           returnDocument: 'after',
           runValidators: true,
-          arrayFilters: [write.arrayFilter],
+          arrayFilters: [arrayFilter],
         },
       )
       .select(
         'hostId accommodationName checkIn checkOut status guestRegistrations',
       )
       .exec();
+  }
+
+  private createGuestLinkFilter(
+    guestLinkTokenHash: string,
+    now: Date,
+  ): QueryFilter<Booking> {
+    return {
+      status: BookingStatus.Open,
+      'guestLinkAccess.tokenHash': guestLinkTokenHash,
+      'guestLinkAccess.revokedAt': {
+        $exists: false,
+      },
+      'guestLinkAccess.expiresAt': {
+        $gt: now,
+      },
+    };
   }
 
   private createCoordinatorAccessFilter(
@@ -591,67 +601,6 @@ export class BookingRepository {
     }
 
     return booking;
-  }
-
-  private createGuestAccessMatch(
-    tokenHash: string,
-    now: Date,
-    guestId?: Types.ObjectId,
-    status?: GuestRegistrationStatus,
-    expectedUpdatedAt?: Date | null,
-  ): GuestAccessMatch {
-    const match: GuestAccessMatch = {
-      'access.tokenHash': tokenHash,
-      'access.revokedAt': {
-        $exists: false,
-      },
-      'access.expiresAt': {
-        $gt: now,
-      },
-    };
-
-    if (guestId !== undefined) {
-      match._id = guestId;
-    }
-
-    if (status !== undefined) {
-      match.status = status;
-    }
-
-    const updatedAt = this.createUpdatedAtMatch(expectedUpdatedAt);
-
-    if (updatedAt !== undefined) {
-      match.updatedAt = updatedAt;
-    }
-
-    return match;
-  }
-
-  private createGuestArrayFilter(
-    tokenHash: string,
-    now: Date,
-    guestId: Types.ObjectId,
-    status: GuestRegistrationStatus,
-    expectedUpdatedAt?: Date | null,
-  ): GuestArrayFilter {
-    const filter: GuestArrayFilter = {
-      'guest._id': guestId,
-      'guest.status': status,
-      'guest.access.tokenHash': tokenHash,
-      'guest.access.revokedAt': {
-        $exists: false,
-      },
-      'guest.access.expiresAt': {
-        $gt: now,
-      },
-    };
-    const updatedAt = this.createUpdatedAtMatch(expectedUpdatedAt);
-
-    if (updatedAt !== undefined) {
-      filter['guest.updatedAt'] = updatedAt;
-    }
-
-    return filter;
   }
 
   /**

@@ -7,16 +7,21 @@ import {
 import type {
   BookingDocument,
   CoordinatorAccess,
-  GuestAccess,
-  GuestRegistration,
+  GuestLinkAccess,
 } from '../schemas/booking.schema';
 
 export interface TokenGenerationResult<
-  TAccess extends CoordinatorAccess | GuestAccess,
+  TAccess extends CoordinatorAccess | GuestLinkAccess,
 > {
   rawToken: string;
   access: TAccess;
 }
+
+/** Access fields shared by coordinator access and the guest link. */
+type RevocableAccess = Pick<
+  CoordinatorAccess | GuestLinkAccess,
+  'expiresAt' | 'revokedAt'
+>;
 
 /**
  * Owns booking-scoped token creation, hashing, expiration, and revocation.
@@ -44,38 +49,21 @@ export class BookingAccessService {
     issuedAt: Date,
     expiresAt: Date,
   ): TokenGenerationResult<CoordinatorAccess> {
-    const rawToken = this.generateRawToken();
-
-    return {
-      rawToken,
-      access: {
-        tokenHash: this.hashToken(rawToken),
-        issuedAt,
-        expiresAt,
-      },
-    };
+    return this.createAccess(issuedAt, expiresAt);
   }
 
   /**
-   * Creates new guest access.
+   * Creates new guest link access.
    *
-   * Assigning the returned access object to a guest slot invalidates the
-   * previous guest token because the stored hash is replaced.
+   * Replacing the booking's guest link with this result stops the old link
+   * from submitting registrations. Registrations already submitted through
+   * it are kept.
    */
-  rotateGuestAccess(
-    expiresAt: Date,
+  createGuestLinkAccess(
     issuedAt: Date,
-  ): TokenGenerationResult<GuestAccess> {
-    const rawToken = this.generateRawToken();
-
-    return {
-      rawToken,
-      access: {
-        tokenHash: this.hashToken(rawToken),
-        issuedAt,
-        expiresAt,
-      },
-    };
+    expiresAt: Date,
+  ): TokenGenerationResult<GuestLinkAccess> {
+    return this.createAccess(issuedAt, expiresAt);
   }
 
   calculateAccessExpiration(checkIn: string, timeZone: string): Date {
@@ -83,10 +71,8 @@ export class BookingAccessService {
   }
 
   /**
-   * Recalculates access expiration after the booking check-in changes.
-   *
-   * Coordinator access is always updated. Guest slots are updated only when
-   * access has already been generated.
+   * Recalculates access expiration after the booking check-in changes:
+   * coordinator access and the guest link if generated.
    */
   updateAccessExpiration(
     booking: BookingDocument,
@@ -97,47 +83,55 @@ export class BookingAccessService {
 
     booking.coordinatorAccess.expiresAt = expiresAt;
 
-    for (const guestRegistration of booking.guestRegistrations) {
-      if (guestRegistration.access) {
-        guestRegistration.access.expiresAt = expiresAt;
-      }
+    if (booking.guestLinkAccess) {
+      booking.guestLinkAccess.expiresAt = expiresAt;
     }
 
     return expiresAt;
-  }
-
-  /**
-   * Revokes existing guest access.
-   *
-   * Returns false when the guest slot does not have generated access.
-   */
-  revokeGuestAccess(
-    guestRegistration: GuestRegistration,
-    revokedAt: Date,
-  ): boolean {
-    if (!guestRegistration.access) {
-      return false;
-    }
-
-    guestRegistration.access.revokedAt = revokedAt;
-
-    return true;
   }
 
   revokeCoordinatorAccess(booking: BookingDocument, revokedAt: Date): void {
     booking.coordinatorAccess.revokedAt = revokedAt;
   }
 
-  isGuestAccessActive(
-    guestRegistration: GuestRegistration,
-    now: Date,
-  ): boolean {
-    const access = guestRegistration.access;
+  /**
+   * Revokes the guest link, so it submits nothing more.
+   * Returns false when the booking has no active guest link.
+   */
+  revokeGuestLinkAccess(booking: BookingDocument, revokedAt: Date): boolean {
+    if (
+      !booking.guestLinkAccess ||
+      !this.isActive(booking.guestLinkAccess, revokedAt)
+    ) {
+      return false;
+    }
 
+    booking.guestLinkAccess.revokedAt = revokedAt;
+
+    return true;
+  }
+
+  isActive(access: RevocableAccess | undefined, now: Date): boolean {
     return (
       access !== undefined &&
       access.revokedAt === undefined &&
       access.expiresAt > now
     );
+  }
+
+  private createAccess(
+    issuedAt: Date,
+    expiresAt: Date,
+  ): TokenGenerationResult<CoordinatorAccess & GuestLinkAccess> {
+    const rawToken = this.generateRawToken();
+
+    return {
+      rawToken,
+      access: {
+        tokenHash: this.hashToken(rawToken),
+        issuedAt,
+        expiresAt,
+      },
+    };
   }
 }

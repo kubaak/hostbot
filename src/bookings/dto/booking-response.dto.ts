@@ -38,6 +38,13 @@ export class BookingDetailResponseDto extends BookingResponseDto {
   @ApiProperty({ example: 2 })
   submittedGuestCount!: number;
 
+  @ApiProperty({
+    description:
+      'Whether the guest link has been generated and is neither revoked nor expired',
+    example: true,
+  })
+  hasActiveGuestLink!: boolean;
+
   @ApiProperty({ type: [GuestRegistrationResponseDto] })
   guestRegistrations!: GuestRegistrationResponseDto[];
 }

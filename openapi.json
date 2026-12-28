@@ -92,6 +92,11 @@
             },
             "type": "array"
           },
+          "hasActiveGuestLink": {
+            "description": "Whether the guest link has been generated and is neither revoked nor expired",
+            "example": true,
+            "type": "boolean"
+          },
           "id": {
             "example": "507f1f77bcf86cd799439013",
             "type": "string"
@@ -118,6 +123,7 @@
           "guestCount",
           "createdAt",
           "submittedGuestCount",
+          "hasActiveGuestLink",
           "guestRegistrations"
         ],
         "type": "object"
@@ -469,6 +475,11 @@
             },
             "type": "array"
           },
+          "hasActiveGuestLink": {
+            "description": "Whether the guest link has been generated and is neither revoked nor expired",
+            "example": true,
+            "type": "boolean"
+          },
           "submittedGuestCount": {
             "example": 2,
             "type": "number"
@@ -481,6 +492,7 @@
           "checkOut",
           "guestCount",
           "submittedGuestCount",
+          "hasActiveGuestLink",
           "guestRegistrations"
         ],
         "type": "object"
@@ -496,10 +508,10 @@
             "description": "Who entered the current details; absent while pending. Guest-written details are never shown to the coordinator, only replaced.",
             "example": "coordinator"
           },
-          "hasActiveLink": {
-            "description": "Whether this guest slot has an active access link",
-            "example": true,
-            "type": "boolean"
+          "givenNames": {
+            "description": "Guest given names, once submitted",
+            "example": "John Michael",
+            "type": "string"
           },
           "id": {
             "example": "507f1f77bcf86cd799439015",
@@ -513,6 +525,11 @@
             ],
             "example": "pending"
           },
+          "surname": {
+            "description": "Guest surname, once submitted. Of guest-written details the coordinator sees only the name.",
+            "example": "Smith",
+            "type": "string"
+          },
           "updatedAt": {
             "description": "Last save time, for the expectedUpdatedAt precondition of a write",
             "example": "2026-07-15T14:00:00.000Z",
@@ -522,8 +539,7 @@
         },
         "required": [
           "id",
-          "status",
-          "hasActiveLink"
+          "status"
         ],
         "type": "object"
       },
@@ -752,6 +768,45 @@
         ],
         "type": "object"
       },
+      "GuestBookingContextResponseDto": {
+        "properties": {
+          "accommodationName": {
+            "example": "Apartment Plzeň",
+            "type": "string"
+          },
+          "bookingId": {
+            "description": "Lets the client check that the guest link cookie still belongs to the booking it shows",
+            "example": "507f1f77bcf86cd799439011",
+            "type": "string"
+          },
+          "checkIn": {
+            "example": "2026-08-10",
+            "format": "date",
+            "type": "string"
+          },
+          "checkOut": {
+            "example": "2026-08-14",
+            "format": "date",
+            "type": "string"
+          },
+          "newGuests": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NewGuestAvailability"
+              }
+            ],
+            "example": "available"
+          }
+        },
+        "required": [
+          "bookingId",
+          "accommodationName",
+          "checkIn",
+          "checkOut",
+          "newGuests"
+        ],
+        "type": "object"
+      },
       "GuestDetailsResponseDto": {
         "properties": {
           "citizenshipCode": {
@@ -887,6 +942,19 @@
         ],
         "type": "object"
       },
+      "GuestLinkTokenResponseDto": {
+        "properties": {
+          "guestLinkToken": {
+            "description": "The booking’s new guest link token, shared by all its guests - shown only once",
+            "example": "abc123xyz...",
+            "type": "string"
+          }
+        },
+        "required": [
+          "guestLinkToken"
+        ],
+        "type": "object"
+      },
       "GuestRegistrationResponseDto": {
         "properties": {
           "author": {
@@ -900,11 +968,6 @@
           },
           "details": {
             "$ref": "#/components/schemas/GuestDetailsResponseDto"
-          },
-          "detailsHidden": {
-            "description": "Only on guest writes: true when the details are guest-written, which no guest link shows, so they are left out of the response",
-            "example": false,
-            "type": "boolean"
           },
           "id": {
             "example": "507f1f77bcf86cd799439015",
@@ -944,13 +1007,27 @@
       },
       "GuestSessionResponseDto": {
         "properties": {
-          "guestId": {
-            "example": "507f1f77bcf86cd799439015",
+          "bookingId": {
+            "description": "The booking this guest link belongs to",
+            "example": "507f1f77bcf86cd799439011",
             "type": "string"
           }
         },
         "required": [
-          "guestId"
+          "bookingId"
+        ],
+        "type": "object"
+      },
+      "GuestSubmissionResponseDto": {
+        "properties": {
+          "bookingId": {
+            "description": "The booking the registration was submitted to",
+            "example": "507f1f77bcf86cd799439011",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bookingId"
         ],
         "type": "object"
       },
@@ -985,64 +1062,14 @@
         ],
         "type": "object"
       },
-      "PublicGuestRegistrationResponseDto": {
-        "properties": {
-          "accommodationName": {
-            "example": "Apartment Plzeň",
-            "type": "string"
-          },
-          "bookingCheckIn": {
-            "example": "2026-08-10",
-            "format": "date",
-            "type": "string"
-          },
-          "bookingCheckOut": {
-            "example": "2026-08-14",
-            "format": "date",
-            "type": "string"
-          },
-          "details": {
-            "$ref": "#/components/schemas/GuestDetailsResponseDto"
-          },
-          "detailsHidden": {
-            "description": "True when the registration is submitted but its details are guest-written, which no guest link shows. A save replaces them.",
-            "example": false,
-            "type": "boolean"
-          },
-          "guestId": {
-            "example": "507f1f77bcf86cd799439015",
-            "type": "string"
-          },
-          "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/GuestRegistrationStatus"
-              }
-            ],
-            "example": "pending"
-          },
-          "submittedAt": {
-            "example": "2026-07-15T10:30:00.000Z",
-            "format": "date-time",
-            "type": "string"
-          },
-          "updatedAt": {
-            "example": "2026-07-15T14:00:00.000Z",
-            "format": "date-time",
-            "type": "string"
-          }
-        },
-        "required": [
-          "guestId",
-          "accommodationName",
-          "bookingCheckIn",
-          "bookingCheckOut",
-          "status",
-          "detailsHidden"
+      "NewGuestAvailability": {
+        "enum": [
+          "available",
+          "full"
         ],
-        "type": "object"
+        "type": "string"
       },
-      "PublicGuestSubmissionDto": {
+      "NewGuestSubmissionDto": {
         "properties": {
           "citizenshipCode": {
             "allOf": [
@@ -1064,20 +1091,10 @@
             "maxLength": 100,
             "type": "string"
           },
-          "expectedUpdatedAt": {
-            "description": "Precondition: the registration updatedAt the draft was based on, or null if it was never saved. A mismatch is rejected with 409. Omit to skip the check.",
-            "format": "date-time",
-            "nullable": true,
-            "type": "string"
-          },
           "givenNames": {
             "description": "Guest given names",
             "example": "John Michael",
             "maxLength": 150,
-            "type": "string"
-          },
-          "guestId": {
-            "description": "Registration identity from the guest context",
             "type": "string"
           },
           "hasPermanentResidenceInCzechRepublic": {
@@ -1120,8 +1137,7 @@
           "citizenshipCode",
           "documentNumber",
           "permanentHomeAddress",
-          "hasPermanentResidenceInCzechRepublic",
-          "guestId"
+          "hasPermanentResidenceInCzechRepublic"
         ],
         "type": "object"
       },
@@ -1160,19 +1176,6 @@
         ],
         "type": "object"
       },
-      "RegenerateGuestTokenResponseDto": {
-        "properties": {
-          "guestToken": {
-            "description": "New guest access token - shown only once",
-            "example": "abc123xyz...",
-            "type": "string"
-          }
-        },
-        "required": [
-          "guestToken"
-        ],
-        "type": "object"
-      },
       "RegistrationAuthor": {
         "description": "Who entered the current details; absent while pending",
         "enum": [
@@ -1181,6 +1184,18 @@
           "host"
         ],
         "type": "string"
+      },
+      "ReleaseRegistrationResponseDto": {
+        "properties": {
+          "released": {
+            "example": true,
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "released"
+        ],
+        "type": "object"
       },
       "RevokeAccessResponseDto": {
         "properties": {
@@ -1948,6 +1963,75 @@
         ]
       }
     },
+    "/api/bookings/{bookingId}/guest-link": {
+      "delete": {
+        "operationId": "BookingsController_revokeGuestLink",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokeAccessResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "tags": [
+          "Bookings"
+        ]
+      },
+      "post": {
+        "operationId": "BookingsController_generateGuestLink",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestLinkTokenResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Every call creates a new guest link token. The previous link stops\nadding guests; registrations already submitted are kept.",
+        "tags": [
+          "Bookings"
+        ]
+      }
+    },
     "/api/bookings/{bookingId}/guests/{guestId}": {
       "get": {
         "operationId": "BookingsController_getGuestRegistration",
@@ -2042,9 +2126,9 @@
         ]
       }
     },
-    "/api/bookings/{bookingId}/guests/{guestId}/access": {
+    "/api/bookings/{bookingId}/guests/{guestId}/registration": {
       "delete": {
-        "operationId": "BookingsController_revokeGuestAccess",
+        "operationId": "BookingsController_releaseGuestRegistration",
         "parameters": [
           {
             "in": "path",
@@ -2068,7 +2152,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RevokeAccessResponseDto"
+                  "$ref": "#/components/schemas/GuestRegistrationResponseDto"
                 }
               }
             },
@@ -2080,49 +2164,7 @@
             "cookie": []
           }
         ],
-        "tags": [
-          "Bookings"
-        ]
-      }
-    },
-    "/api/bookings/{bookingId}/guests/{guestId}/token": {
-      "post": {
-        "operationId": "BookingsController_generateGuestToken",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "bookingId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "path",
-            "name": "guestId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RegenerateGuestTokenResponseDto"
-                }
-              }
-            },
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "cookie": []
-          }
-        ],
+        "summary": "Returns a submitted registration to pending, removing its details.",
         "tags": [
           "Bookings"
         ]
@@ -2188,19 +2230,10 @@
         ]
       }
     },
-    "/api/public/coordinator/guests/{guestId}/access": {
+    "/api/public/coordinator/guest-link": {
       "delete": {
-        "operationId": "PublicBookingsController_revokeGuestAccess",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "guestId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "operationId": "PublicBookingsController_revokeGuestLink",
+        "parameters": [],
         "responses": {
           "200": {
             "content": {
@@ -2219,9 +2252,64 @@
         "tags": [
           "PublicBookings"
         ]
+      },
+      "post": {
+        "operationId": "PublicBookingsController_generateGuestLink",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestLinkTokenResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "summary": "Every call creates a new guest link token. The previous link stops\nadding guests; sessions keep the registrations they already saved.",
+        "tags": [
+          "PublicBookings"
+        ]
       }
     },
     "/api/public/coordinator/guests/{guestId}/registration": {
+      "delete": {
+        "operationId": "PublicBookingsController_releaseCoordinatorGuestRegistration",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guestId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseRegistrationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "summary": "Returns a submitted registration to pending, discarding its details\nunseen. A pending one is a 404.",
+        "tags": [
+          "PublicBookings"
+        ]
+      },
       "get": {
         "operationId": "PublicBookingsController_getCoordinatorGuestRegistration",
         "parameters": [
@@ -2297,25 +2385,16 @@
         ]
       }
     },
-    "/api/public/coordinator/guests/{guestId}/token": {
-      "post": {
-        "operationId": "PublicBookingsController_generateGuestToken",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "guestId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+    "/api/public/guest/booking": {
+      "get": {
+        "operationId": "PublicBookingsController_getGuestBooking",
+        "parameters": [],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/RegenerateGuestTokenResponseDto"
+                  "$ref": "#/components/schemas/GuestBookingContextResponseDto"
                 }
               }
             },
@@ -2325,55 +2404,32 @@
             "description": "Too many requests"
           }
         },
-        "summary": "Every call creates a new token and invalidates the previous guest link.",
+        "summary": "Guest link cookie required. The booking basics and whether a guest can\nstill be added; never any registration, not even one this browser\nsubmitted.",
         "tags": [
           "PublicBookings"
         ]
       }
     },
-    "/api/public/guest-registration": {
-      "get": {
-        "operationId": "PublicBookingsController_getGuestRegistration",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PublicGuestRegistrationResponseDto"
-                }
-              }
-            },
-            "description": ""
-          },
-          "429": {
-            "description": "Too many requests"
-          }
-        },
-        "summary": "Guest cookie required.",
-        "tags": [
-          "PublicBookings"
-        ]
-      },
-      "put": {
-        "operationId": "PublicBookingsController_updateGuestRegistration",
+    "/api/public/guest/registrations": {
+      "post": {
+        "operationId": "PublicBookingsController_addGuestRegistration",
         "parameters": [],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PublicGuestSubmissionDto"
+                "$ref": "#/components/schemas/NewGuestSubmissionDto"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GuestRegistrationResponseDto"
+                  "$ref": "#/components/schemas/GuestSubmissionResponseDto"
                 }
               }
             },
@@ -2383,6 +2439,7 @@
             "description": "Too many requests"
           }
         },
+        "summary": "Adds a guest: submits the next pending registration. The guest can't\nread it back or correct it. With none pending the response is a 409\nwith code `BOOKING_FULL`; a document already in the booking is a 409\nwith `DUPLICATE_DOCUMENT`.",
         "tags": [
           "PublicBookings"
         ]
@@ -2461,7 +2518,7 @@
         ]
       },
       "post": {
-        "description": "Validates a guest bearer token and stores it in an HttpOnly access cookie.",
+        "description": "Validates the booking’s guest link token and stores it in an HttpOnly cookie.",
         "operationId": "PublicAccessSessionsController_createGuestSession",
         "parameters": [],
         "responses": {
@@ -2479,7 +2536,7 @@
             "description": "The Authorization header is missing or malformed."
           },
           "404": {
-            "description": "The guest access token is invalid, expired, or revoked, or the booking is closed."
+            "description": "The guest link token is invalid, expired, or revoked, or the booking is closed."
           },
           "429": {
             "description": "Too many requests"

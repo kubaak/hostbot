@@ -13,11 +13,19 @@ export class CoordinatorGuestSlotResponseDto {
   })
   status!: GuestRegistrationStatus;
 
-  @ApiProperty({
-    description: 'Whether this guest slot has an active access link',
-    example: true,
+  @ApiPropertyOptional({
+    description:
+      'Guest surname, once submitted. Of guest-written details the ' +
+      'coordinator sees only the name.',
+    example: 'Smith',
   })
-  hasActiveLink!: boolean;
+  surname?: string;
+
+  @ApiPropertyOptional({
+    description: 'Guest given names, once submitted',
+    example: 'John Michael',
+  })
+  givenNames?: string;
 
   @ApiPropertyOptional({
     description:
@@ -69,6 +77,13 @@ export class CoordinatorBookingResponseDto {
   @ApiProperty({ example: 2 })
   submittedGuestCount!: number;
 
+  @ApiProperty({
+    description:
+      'Whether the guest link has been generated and is neither revoked nor expired',
+    example: true,
+  })
+  hasActiveGuestLink!: boolean;
+
   @ApiProperty({ type: [CoordinatorGuestSlotResponseDto] })
   guestRegistrations!: CoordinatorGuestSlotResponseDto[];
 }
@@ -81,12 +96,20 @@ export class RegenerateCoordinatorTokenResponseDto {
   coordinatorToken!: string;
 }
 
-export class RegenerateGuestTokenResponseDto {
+export class GuestLinkTokenResponseDto {
   @ApiProperty({
-    description: 'New guest access token - shown only once',
+    description:
+      'The booking’s new guest link token, shared by all its guests - shown only once',
     example: 'abc123xyz...',
   })
-  guestToken!: string;
+  guestLinkToken!: string;
+}
+
+export class ReleaseRegistrationResponseDto {
+  @ApiProperty({
+    example: true,
+  })
+  released!: boolean;
 }
 
 export class RevokeAccessResponseDto {

@@ -13,10 +13,15 @@ import { BookingMapper } from '../mappers/booking.mapper';
 import { BookingAccessService } from './booking-access.service';
 import { GuestSlotService } from './guest-slot.service';
 import { isGuestWritten } from './registration-visibility';
+import {
+  duplicateDocumentConflict,
+  registrationConflict,
+  registrationNotFound,
+} from './registration-errors';
 import { GuestRegistrationNotifier } from '../../notifications/guest-registration-notifier';
 import {
   CoordinatorBookingResponseDto,
-  RegenerateGuestTokenResponseDto,
+  GuestLinkTokenResponseDto,
 } from '../dto/coordinator.dto';
 import { CoordinatorGuestSubmissionDto } from '../dto/guest.dto';
 import { GuestRegistrationResponseDto } from '../dto/guest-response.dto';
@@ -30,8 +35,9 @@ interface CoordinatorAccessContext {
  * Application service for public coordinator operations.
  *
  * Coordinator access is scoped to one booking. The coordinator may read and
- * write guest details unless they are guest-written, which can only be
- * replaced unseen (ADR 0001).
+ * write guest details unless they are guest-written: of those it sees only
+ * the guest's name, and can replace or release them unseen (ADR 0001,
+ * ADR 0002).
  */
 @Injectable()
 export class CoordinatorBookingService {
@@ -80,17 +86,15 @@ export class CoordinatorBookingService {
   }
 
   /**
-   * Generates or replaces access for one guest slot.
+   * Generates or replaces the booking's guest link. The old link stops
+   * submitting registrations; those already submitted are kept.
    *
-   * The repository rechecks coordinator authorization, expiration, and guest
-   * slot membership during the atomic write.
+   * The repository rechecks coordinator authorization and expiration
+   * during the atomic write.
    */
-  async generateGuestToken(
+  async generateGuestLink(
     coordinatorToken: string,
-    guestId: string,
-  ): Promise<RegenerateGuestTokenResponseDto> {
-    const guestObjectId = this.toObjectId(guestId);
-
+  ): Promise<GuestLinkTokenResponseDto> {
     const { booking, tokenHash: coordinatorTokenHash } =
       await this.findCoordinatorAccessContext(coordinatorToken, new Date());
 
@@ -98,53 +102,63 @@ export class CoordinatorBookingService {
 
     const writeTime = new Date();
 
-    const { rawToken: guestToken, access } =
-      this.accessService.rotateGuestAccess(expectedExpiresAt, writeTime);
+    const { rawToken: guestLinkToken, access } =
+      this.accessService.createGuestLinkAccess(writeTime, expectedExpiresAt);
 
-    const rotated = await this.repository.rotateGuestAccessByCoordinator(
+    const rotated = await this.repository.rotateGuestLinkByCoordinator(
       coordinatorTokenHash,
-      guestObjectId,
       expectedExpiresAt,
-      access.tokenHash,
+      access,
       writeTime,
     );
 
     if (!rotated) {
-      throw this.registrationNotFound();
+      throw registrationNotFound();
     }
 
-    return Object.assign(new RegenerateGuestTokenResponseDto(), {
-      guestToken,
-    });
+    return Object.assign(new GuestLinkTokenResponseDto(), { guestLinkToken });
   }
 
   /**
-   * Revokes access for one guest slot.
-   *
-   * Coordinator authorization and guest access state are checked during the
-   * atomic write.
+   * Revokes the guest link, so it submits nothing more. Registrations
+   * already submitted are kept.
    */
-  async revokeGuestAccess(
+  async revokeGuestLink(
     coordinatorToken: string,
-    guestId: string,
   ): Promise<{ revoked: boolean }> {
-    const coordinatorTokenHash = this.accessService.hashToken(coordinatorToken);
-
-    const guestObjectId = this.toObjectId(guestId);
-
-    const revoked = await this.repository.revokeGuestAccessByCoordinator(
-      coordinatorTokenHash,
-      guestObjectId,
+    const revoked = await this.repository.revokeGuestLinkByCoordinator(
+      this.accessService.hashToken(coordinatorToken),
       new Date(),
     );
 
     if (!revoked) {
-      throw this.registrationNotFound();
+      throw registrationNotFound();
     }
 
-    return {
-      revoked: true,
-    };
+    return { revoked: true };
+  }
+
+  /**
+   * Returns a submitted registration to pending, removing its details
+   * unseen, e.g. for a guest who registered twice or made a mistake: the
+   * guest then submits again. A pending one is a 404 like any other miss.
+   */
+  async releaseGuestRegistration(
+    coordinatorToken: string,
+    guestId: string,
+  ): Promise<{ released: boolean }> {
+    const released =
+      await this.repository.releaseGuestRegistrationByCoordinator(
+        this.accessService.hashToken(coordinatorToken),
+        this.toObjectId(guestId),
+        new Date(),
+      );
+
+    if (!released) {
+      throw registrationNotFound();
+    }
+
+    return { released: true };
   }
 
   /**
@@ -168,7 +182,7 @@ export class CoordinatorBookingService {
     const slot = booking?.guestRegistrations[0];
 
     if (!slot?._id.equals(guestObjectId)) {
-      throw this.registrationNotFound();
+      throw registrationNotFound();
     }
 
     return this.mapper.toGuestRegistrationResponse(slot);
@@ -221,7 +235,11 @@ export class CoordinatorBookingService {
     );
 
     if (!result) {
-      throw await this.explainFailedWrite(coordinatorToken, guestObjectId);
+      throw await this.explainFailedWrite(
+        coordinatorToken,
+        guestObjectId,
+        details.documentKey,
+      );
     }
 
     // Best-effort and not awaited, like the guest's own writes.
@@ -239,12 +257,14 @@ export class CoordinatorBookingService {
 
   /**
    * The atomic write found nothing to update. If the coordinator still has
-   * access to the registration, it changed concurrently: a retryable 409.
-   * Otherwise access ended, which stays a uniform 404.
+   * access to the registration, it changed concurrently or the document is
+   * already in the booking: a 409. Otherwise access ended, which stays a
+   * uniform 404.
    */
   private async explainFailedWrite(
     coordinatorToken: string,
     guestId: Types.ObjectId,
+    documentKey: string | undefined,
   ): Promise<Error> {
     try {
       const { booking } = await this.findCoordinatorAccessContext(
@@ -253,13 +273,21 @@ export class CoordinatorBookingService {
       );
 
       if (booking.guestRegistrations.some((slot) => slot._id.equals(guestId))) {
-        return this.guestSlotService.registrationConflict();
+        const duplicate =
+          documentKey !== undefined &&
+          (await this.repository.hasDuplicateDocument(
+            booking._id,
+            documentKey,
+            guestId,
+          ));
+
+        return duplicate ? duplicateDocumentConflict() : registrationConflict();
       }
     } catch (error) {
       if (!(error instanceof NotFoundException)) throw error;
     }
 
-    return this.registrationNotFound();
+    return registrationNotFound();
   }
 
   private findSlotOrNotFound(
@@ -271,7 +299,7 @@ export class CoordinatorBookingService {
     );
 
     if (!slot) {
-      throw this.registrationNotFound();
+      throw registrationNotFound();
     }
 
     return slot;
@@ -289,7 +317,7 @@ export class CoordinatorBookingService {
     );
 
     if (!booking) {
-      throw this.registrationNotFound();
+      throw registrationNotFound();
     }
 
     return {
@@ -304,13 +332,9 @@ export class CoordinatorBookingService {
    */
   private toObjectId(value: string): Types.ObjectId {
     if (!Types.ObjectId.isValid(value)) {
-      throw this.registrationNotFound();
+      throw registrationNotFound();
     }
 
     return new Types.ObjectId(value);
-  }
-
-  private registrationNotFound(): NotFoundException {
-    return new NotFoundException('Registration not found');
   }
 }

@@ -94,7 +94,7 @@ export class PublicAccessSessionsController {
   @ApiOperation({
     summary: 'Create guest access session',
     description:
-      'Validates a guest bearer token and stores it in an HttpOnly access cookie.',
+      'Validates the booking’s guest link token and stores it in an HttpOnly cookie.',
   })
   @ApiOkResponse({
     description: 'Guest access session was created successfully.',
@@ -105,17 +105,17 @@ export class PublicAccessSessionsController {
   })
   @ApiNotFoundResponse({
     description:
-      'The guest access token is invalid, expired, or revoked, or the booking is closed.',
+      'The guest link token is invalid, expired, or revoked, or the booking is closed.',
   })
   async createGuestSession(
     @BearerAccessToken() rawToken: string,
     @Res({ passthrough: true }) response: Response,
   ): Promise<GuestSessionResponseDto> {
-    const { guestId, expiresAt } =
-      await this.guestService.validateToken(rawToken);
+    const { bookingId, expiresAt } =
+      await this.guestService.validateGuestLink(rawToken);
 
     this.cookieService.setGuestAccess(response, rawToken, expiresAt);
-    return { guestId };
+    return { bookingId };
   }
 
   @Delete('guest')

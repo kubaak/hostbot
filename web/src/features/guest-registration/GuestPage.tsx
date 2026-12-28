@@ -1,14 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router';
 import { apiRequest } from '@/api/client';
-import { ApiError, isPublicAccessLost } from '@/api/errors';
+import { isConflict, isPublicAccessLost } from '@/api/errors';
 import type {
+  GuestBookingContext,
   GuestInput,
-  GuestRegistration,
-  GuestSaveBody,
   GuestSession as GuestSessionBody,
-  IsoDateTime,
-  PublicGuestRegistration,
+  GuestSubmission,
 } from '@/api/types';
 import {
   PublicAccessStatus,
@@ -30,54 +28,62 @@ import { guestText as text } from './text';
 export const GUEST_RECHECK_INTERVAL_MS = 30_000;
 
 /**
- * Reads the registration the guest cookie authorizes. Another tab can replace
- * the cookie, so a different slot is treated as unavailable and never shown.
+ * Reads what the guest link shows: the booking basics and whether a guest can
+ * be added, never a registration. Another tab can open a different booking's
+ * link, so a different booking is treated as unavailable and never shown.
  */
-function readGuestContext(guestId: string, signal?: AbortSignal) {
-  return readScopedPublicContext<PublicGuestRegistration, 'guestId'>(
-    '/public/guest-registration',
-    'guestId',
-    guestId,
+function readGuestContext(bookingId: string, signal?: AbortSignal) {
+  return readScopedPublicContext<GuestBookingContext, 'bookingId'>(
+    '/public/guest/booking',
+    'bookingId',
+    bookingId,
     signal,
   );
 }
 
 const routeForSession = (session: GuestSessionBody) =>
-  `/guest/${encodeURIComponent(session.guestId)}`;
+  `/guest/${encodeURIComponent(session.bookingId)}`;
 
 export function GuestPage() {
-  const { guestId } = useParams();
+  const { bookingId } = useParams();
   const generation = useInvitationGeneration(guestInvitations);
   // Force drafts and transient errors to be discarded on an identity change,
   // and start over on the bare route when a new link arrives.
   return (
     <GuestSession
-      key={guestId ?? `invitation-${generation}`}
-      guestId={guestId}
+      key={bookingId ?? `invitation-${generation}`}
+      bookingId={bookingId}
     />
   );
 }
 
-function GuestSession({ guestId }: { guestId?: string }) {
-  const [context, setContext] = useState<PublicGuestRegistration | null>(null);
+/**
+ * A guest's visit through the guest link. Each save submits one new
+ * registration, which the guest can't read back or correct: to fix a
+ * mistake, the coordinator or host releases it and the guest submits again
+ * (ADR 0002). Nothing personal is kept in the page after a save.
+ */
+function GuestSession({ bookingId }: { bookingId?: string }) {
+  const [context, setContext] = useState<GuestBookingContext | null>(null);
   const [loadError, setError] = useState<unknown>(null);
   const [attempt, setAttempt] = useState(0);
-  const [confirmed, setConfirmed] = useState(false);
+  const [formOpen, setFormOpen] = useState(false);
+  // How many guests this page submitted; also gives each new form a fresh key.
+  const [submissions, setSubmissions] = useState(0);
   const session = usePublicSession({
     invitations: guestInvitations,
-    hasIdentity: Boolean(guestId),
+    hasIdentity: Boolean(bookingId),
     routeFor: routeForSession,
     sessionPath: '/public/sessions/guest',
-    // Discard personal data even if clearing the cookie fails.
     onEnd: () => setContext(null),
   });
   const { ended, exchange } = session;
-  const error = guestId ? loadError : exchange.error;
+  const error = bookingId ? loadError : exchange.error;
   const accessUnavailable = isPublicAccessLost(error);
 
   /**
-   * If `cause` is lost access, drops the guest's personal data and shows the
-   * uniform notice instead of the form. Returns whether it was.
+   * If `cause` is lost access, drops the page and shows the uniform notice
+   * instead. Returns whether it was.
    */
   function loseAccess(cause: unknown) {
     if (!isPublicAccessLost(cause)) return false;
@@ -85,9 +91,10 @@ function GuestSession({ guestId }: { guestId?: string }) {
     setError(cause);
     return true;
   }
+
   useEffect(() => {
-    if (!guestId || ended) return;
-    const id = guestId;
+    if (!bookingId || ended) return;
+    const id = bookingId;
     let active = true;
     const controller = new AbortController();
     async function load() {
@@ -95,7 +102,7 @@ function GuestSession({ guestId }: { guestId?: string }) {
         const value = await readGuestContext(id, controller.signal);
         if (!active) return;
         setContext(value);
-        setConfirmed(value.status === 'submitted');
+        setFormOpen(value.newGuests === 'available');
         setError(null);
       } catch (cause) {
         if (active) {
@@ -109,15 +116,16 @@ function GuestSession({ guestId }: { guestId?: string }) {
       active = false;
       controller.abort();
     };
-  }, [guestId, attempt, ended]);
+  }, [bookingId, attempt, ended]);
 
-  // A different tab can replace the cookie. Verify identity on return, without
-  // writing refreshed details over a draft or exposing the other slot's data.
-  // Saves carry the identity too, so these checks only keep the display
-  // honest, and are spaced out to stay within the shared public rate limit.
+  // A different tab can open another booking's link in this browser, and a
+  // save goes to whichever booking the cookie holds. Verify identity on
+  // return, so this page doesn't keep offering a form for a booking the
+  // cookie no longer belongs to. Checks are spaced out to stay within the
+  // shared public rate limit.
   const hasContext = context !== null;
   useEffect(() => {
-    if (!guestId || ended || accessUnavailable) return;
+    if (!bookingId || ended || accessUnavailable) return;
     let inFlight: AbortController | null = null;
     // The read that produced the context counts as the latest check. Without
     // a context the user is waiting on a failed load, so retry on every return.
@@ -129,12 +137,12 @@ function GuestSession({ guestId }: { guestId?: string }) {
       lastCheck = hasContext ? Date.now() : -Infinity;
       const request = new AbortController();
       inFlight = request;
-      readGuestContext(guestId, request.signal)
+      readGuestContext(bookingId, request.signal)
         .then((value) => {
           if (request.signal.aborted) return;
           if (!hasContext) {
             setContext(value);
-            setConfirmed(value.status === 'submitted');
+            setFormOpen(value.newGuests === 'available');
           }
           setError((previous: unknown) =>
             isPublicAccessLost(previous) ? previous : null,
@@ -143,7 +151,7 @@ function GuestSession({ guestId }: { guestId?: string }) {
         .catch((cause: unknown) => {
           if (request.signal.aborted) return;
           if (!loseAccess(cause) && !hasContext) setError(cause);
-          // With the form shown, a transient failure (network, 5xx, 429) is
+          // With the page shown, a transient failure (network, 5xx, 429) is
           // not worth a banner; the next check or the save surfaces it.
         })
         .finally(() => {
@@ -160,68 +168,48 @@ function GuestSession({ guestId }: { guestId?: string }) {
       window.removeEventListener('focus', check);
       document.removeEventListener('visibilitychange', check);
     };
-  }, [guestId, ended, hasContext, accessUnavailable]);
+  }, [bookingId, ended, hasContext, accessUnavailable]);
 
-  /** Re-reads the context; lost access replaces the page with the notice. */
-  async function refreshContext(id: string) {
+  async function addGuest(body: GuestInput) {
     try {
-      return await readGuestContext(id);
+      await apiRequest<GuestSubmission>('/public/guest/registrations', {
+        method: 'POST',
+        body,
+      });
     } catch (cause) {
-      loseAccess(cause);
+      // The server answers a full booking or a known document with a coded
+      // 409, so a 404 or 401 here means access ended.
+      if (!loseAccess(cause) && isConflict(cause, 'BOOKING_FULL')) {
+        setContext((value) => value && { ...value, newGuests: 'full' });
+      }
       throw cause;
+    }
+    setSubmissions((count) => count + 1);
+    setFormOpen(false);
+    // Whether another guest can still be added. Not awaited; a failure only
+    // leaves the earlier answer in place, and lost access shows the notice.
+    if (bookingId) {
+      readGuestContext(bookingId)
+        .then(setContext)
+        .catch((cause: unknown) => loseAccess(cause));
     }
   }
 
-  async function save(body: GuestInput, expectedUpdatedAt: IsoDateTime | null) {
-    if (!guestId) throw new ApiError('notFound', 404);
-    const request: GuestSaveBody & { guestId: string } = {
-      ...body,
-      guestId,
-      // A draft based on an older save gets a 409 instead of overwriting it.
-      expectedUpdatedAt,
-    };
-    try {
-      const saved = await apiRequest<GuestRegistration>(
-        '/public/guest-registration',
-        { method: 'PUT', body: request },
-      );
-      setContext((value) =>
-        value
-          ? {
-              ...value,
-              // No guest link returns guest-written details, so correcting
-              // starts from the draft kept in this tab's memory only. A
-              // reload starts from an empty form.
-              details: body,
-              detailsHidden: false,
-              status: saved.status,
-              updatedAt: saved.updatedAt,
-            }
-          : null,
-      );
-      setConfirmed(true);
-      return saved.updatedAt ?? null;
-    } catch (cause) {
-      // The server answers a concurrent change with 409, so a 404 or 401 here
-      // means access ended: show the notice instead of the form.
-      loseAccess(cause);
-      throw cause;
-    }
-  }
+  const submitted = submissions > 0;
 
   return (
     <PublicSessionPage
       text={text}
       session={session}
       unavailable={accessUnavailable}
-      confirmed={confirmed}
+      confirmed={submitted}
     >
       {(Boolean(error) || !context) && (
         <PublicAccessStatus
           text={text}
           error={error}
           onRetry={() => {
-            if (!guestId) {
+            if (!bookingId) {
               exchange.retry();
               return;
             }
@@ -234,35 +222,49 @@ function GuestSession({ guestId }: { guestId?: string }) {
         <>
           <section aria-label={text.stay}>
             <h2 className="font-semibold">{context.accommodationName}</h2>
-            <p>{formatStay(context.bookingCheckIn, context.bookingCheckOut)}</p>
+            <p>{formatStay(context.checkIn, context.checkOut)}</p>
           </section>
-          {confirmed ? (
-            <>
-              <Alert variant="success" title={text.saved} />
-              <Button onClick={() => setConfirmed(false)}>
-                {text.correct}
-              </Button>
-            </>
-          ) : (
-            <>
+
+          {submitted && !formOpen && (
+            <Alert variant="success" title={text.submitted}>
+              {text.submittedHint}
+            </Alert>
+          )}
+
+          {!formOpen && context.newGuests === 'available' && (
+            <Button className="self-start" onClick={() => setFormOpen(true)}>
+              {text.addAnother}
+            </Button>
+          )}
+          {!formOpen && context.newGuests === 'full' && (
+            <Alert title={text.full} />
+          )}
+
+          {formOpen && (
+            <section
+              aria-labelledby="guest-form-title"
+              className="flex flex-col gap-4"
+            >
+              <h2 id="guest-form-title" className="font-semibold">
+                {text.newGuestTitle}
+              </h2>
               <div className="flex flex-col gap-3">
                 {text.explanation.map((paragraph) => (
                   <p key={paragraph}>{paragraph}</p>
                 ))}
+                {!submitted && <p>{text.howItWorks}</p>}
               </div>
-              {context.detailsHidden && <Alert title={text.detailsHidden} />}
-              <GuestForm
-                details={context.details}
-                version={context.updatedAt ?? null}
-                onSave={save}
-                onReload={async () => {
-                  if (!guestId) return;
-                  const value = await refreshContext(guestId);
-                  setContext(value);
-                  return value.updatedAt ?? null;
-                }}
-              />
-            </>
+              <GuestForm key={submissions} onSave={(body) => addGuest(body)} />
+              {submitted && (
+                <Button
+                  variant="secondary"
+                  className="self-start"
+                  onClick={() => setFormOpen(false)}
+                >
+                  {text.cancelEdit}
+                </Button>
+              )}
+            </section>
           )}
         </>
       )}

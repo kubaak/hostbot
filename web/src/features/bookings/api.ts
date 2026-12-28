@@ -13,7 +13,8 @@ import type {
   CoordinatorTokenResponse,
   CreateBookingRequest,
   CreateBookingResponse,
-  GuestTokenResponse,
+  GuestLinkTokenResponse,
+  GuestRegistration,
   Host,
   RevokeAccessResponse,
   UpdateBookingRequest,
@@ -155,31 +156,65 @@ export function useRevokeCoordinatorAccess(bookingId: string) {
   });
 }
 
-export function useGenerateGuestToken(bookingId: string) {
+/** Re-reads the booking after a write that changes what it shows. */
+function useRefreshBooking(bookingId: string) {
+  const queryClient = useQueryClient();
+  const { id: hostId } = useCurrentHost();
+
+  return () =>
+    queryClient.invalidateQueries({
+      queryKey: queryKeys.host.booking(hostId, bookingId),
+    });
+}
+
+/** The booking's one guest link. The old link stops adding guests. */
+export function useGenerateGuestLink(bookingId: string) {
   const { id: hostId } = useCurrentHost();
   const refreshOnNotFound = useInvalidateBookingOnNotFound(bookingId);
+  const refresh = useRefreshBooking(bookingId);
 
   return useMutation({
     meta: { hostId },
     // The response holds a one-time token: don't keep it in the mutation cache.
     gcTime: 0,
     onError: refreshOnNotFound,
-    mutationFn: (guestId: string) =>
-      apiRequest<GuestTokenResponse>(
-        `/bookings/${encodeURIComponent(bookingId)}/guests/${encodeURIComponent(guestId)}/token`,
+    // Not awaited, so the one-time link shows without waiting for the read.
+    onSuccess: () => void refresh(),
+    mutationFn: () =>
+      apiRequest<GuestLinkTokenResponse>(
+        `/bookings/${encodeURIComponent(bookingId)}/guest-link`,
         { method: 'POST' },
       ),
   });
 }
 
-export function useRevokeGuestAccess(bookingId: string) {
+export function useRevokeGuestLink(bookingId: string) {
   const { id: hostId } = useCurrentHost();
+  const refresh = useRefreshBooking(bookingId);
 
   return useMutation({
     meta: { hostId },
-    mutationFn: (guestId: string) =>
+    // A 404 means there was no active link, which the booking shows too.
+    onSettled: () => refresh(),
+    mutationFn: () =>
       apiRequest<RevokeAccessResponse>(
-        `/bookings/${encodeURIComponent(bookingId)}/guests/${encodeURIComponent(guestId)}/access`,
+        `/bookings/${encodeURIComponent(bookingId)}/guest-link`,
+        { method: 'DELETE' },
+      ),
+  });
+}
+
+/** Returns a submitted registration to pending, deleting its details. */
+export function useReleaseGuestRegistration(bookingId: string) {
+  const { id: hostId } = useCurrentHost();
+  const refresh = useRefreshBooking(bookingId);
+
+  return useMutation({
+    meta: { hostId },
+    onSettled: () => refresh(),
+    mutationFn: (guestId: string) =>
+      apiRequest<GuestRegistration>(
+        `/bookings/${encodeURIComponent(bookingId)}/guests/${encodeURIComponent(guestId)}/registration`,
         { method: 'DELETE' },
       ),
   });

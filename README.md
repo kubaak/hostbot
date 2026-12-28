@@ -6,12 +6,12 @@ It is a project focused on production-minded backend development: clear applicat
 
 ## What Hostbot does
 
-A host creates a booking and specifies how many guests are expected. The host can share booking-level access with a coordinator, who then creates an individual registration link for each guest. Guests submit their details without creating an account, while the host retains full administrative access.
+A host creates a booking and specifies how many guests are expected. The host can share booking-level access with a coordinator, who then shares the booking's one guest link with the group. Each guest registers through it, filling one of the booking's guest registrations. Guests submit their details without creating an account, while the host retains full administrative access.
 
 ```mermaid
 flowchart LR
     H[Host creates booking] --> C[Coordinator opens secure link]
-    C --> S[Creates individual guest links]
+    C --> S[Shares the booking's guest link]
     S --> G[Guests submit registrations]
     G --> R[Host reviews and manages registrations]
     R --> E[Reporting and export]
@@ -23,9 +23,11 @@ flowchart LR
 - Host-scoped accommodation and booking management
 - Embedded guest registration slots
 - Coordinator links scoped to one booking
-- Guest links scoped to one registration
-- Guest link generation, rotation, and revocation
-- Guest submission and later correction
+- One shared guest link per booking; each guest's submission fills a pending registration
+- Guest link generation, rotation, and revocation by host or coordinator
+- Write-once guest submission: guests never read a registration back; the coordinator or host releases one for a guest to resubmit
+- One registration per identity document within a booking
+- Releasing a registration back to pending
 - Full host access to view and edit registrations
 - Automatic public-access expiration at check-in
 - Rate limiting on credential and public endpoints
@@ -153,10 +155,10 @@ Guest stay dates are stored once on the booking rather than duplicated in every 
 | Role            | Permissions                                                                           |
 | --------------- | ------------------------------------------------------------------------------------- |
 | **Host**        | Full access to accommodations, bookings, guest slots, registrations, and public links |
-| **Coordinator** | View booking progress and create, replace, or revoke guest links                      |
-| **Guest**       | View and update one assigned registration                                             |
+| **Coordinator** | View booking progress and guest names, manage the guest link, release registrations   |
+| **Guest**       | Register one or more guests                                                           |
 
-The host uses the normal authenticated-host session. Coordinator and guest access are limited capabilities tied to a booking or guest slot.
+The host uses the normal authenticated-host session. Coordinator and guest access are limited capabilities tied to a booking; the guest link only submits registrations and never reads one.
 
 ## Secure public links
 
@@ -164,7 +166,7 @@ Raw tokens are never stored in MongoDB. Only their SHA-256 hashes are persisted.
 
 A generated guest or coordinator token is returned once to the sender in the response body. Share the recipient link with the token in its fragment. The guest SPA captures `/guest#token=…`, removes the fragment before router startup, and exchanges it for a scoped HttpOnly cookie using the Authorization: Bearer header. The API validates the token, issues the cookie, and the frontend discards the token. The sender must not exchange a recipient's token.
 
-`POST /api/public/sessions/guest` returns 200 with `{ guestId }` from the same token validation that issues the cookie. The SPA binds the first context read to this ID, so a cookie switch during bootstrap cannot select another guest. `POST /api/public/sessions/coordinator` returns 200 with `{ bookingId }`; the coordinator context repeats this ID so the SPA can reject a cookie for another booking. Both session DELETE endpoints return 204. `GET /api/public/guest-registration` returns `guestId`. Public PUT requires the full guest payload plus that `guestId`; a mismatch against the cookie-authorized slot returns the generic 404 registration error without writing. Host and public guest PUT accept an optional `expectedUpdatedAt`: the slot `updatedAt` the draft was based on, or `null` for a slot that was never saved. A mismatch returns 409 without writing. A public write that loses a race while access is still valid is also a 409; only lost access is the uniform 404. Required guest text is trimmed and length-validated before persistence (surname 100, given names 150, document/visa 100, address 500 characters).
+`POST /api/public/sessions/guest` returns 200 with `{ bookingId }` from the same token validation that issues the guest link cookie. The SPA binds the first context read to this ID, so a cookie switch during bootstrap cannot select another booking. `POST /api/public/sessions/coordinator` returns 200 with `{ bookingId }`; the coordinator context repeats this ID so the SPA can reject a cookie for another booking. Both session DELETE endpoints return 204. `GET /api/public/guest/booking` returns the booking basics and whether another guest can be added. `POST /api/public/guest/registrations` submits the next pending registration and returns 201 with `{ bookingId }` only (409 `BOOKING_FULL` when none is left). Any write whose document is already registered in the booking returns 409 `DUPLICATE_DOCUMENT`. Host and coordinator PUT accept an optional `expectedUpdatedAt`: the slot `updatedAt` the draft was based on, or `null` for a slot that was never saved. A mismatch returns 409 without writing. A public write that loses a race while access is still valid is also a 409; only lost access is the uniform 404. Required guest text is trimmed and length-validated before persistence (surname 100, given names 150, document/visa 100, address 500 characters).
 
 ```mermaid
 sequenceDiagram
@@ -281,7 +283,7 @@ web/src/
 └── locales/      # interface strings
 ```
 
-It implements host signin/signup/signout, accommodation list/create, booking list/create/edit and access controls, and guest registration. Hosts open individual guest editors from a booking's registration list. Guests use `/guest#token=…`, then `/guest/:guestId` for cookie restoration, submission, confirmation, correction, and ending their session. Public data stays in component memory; explicit saves preserve drafts on failure. A cookie switch cannot retarget a saved draft. Citizenship and purpose of stay are dropdowns of names that submit the API's `CitizenshipCode` (ISO 3166-1 alpha-3) and `PurposeCode` (two-digit) enum values. Coordinator pages and accommodation settings are still planned; see [the SPA plan](docs/spa-ui-plan.md).
+It implements host signin/signup/signout, accommodation list/create/edit/delete, coordinator pages (`/coordinator/:bookingId`), booking list/create/edit and access controls, and guest registration. Hosts open individual guest editors from a booking's registration list. Guests use `/guest#token=…`, then `/guest/:bookingId` for cookie restoration, submitting guests one at a time, and finishing. A submission is confirmed without showing its details again. Public data stays in component memory; explicit saves preserve drafts on failure. A cookie switch cannot retarget a saved draft. Citizenship and purpose of stay are dropdowns of names that submit the API's `CitizenshipCode` (ISO 3166-1 alpha-3) and `PurposeCode` (two-digit) enum values.
 
 ## Local development
 
@@ -337,7 +339,7 @@ JWT_EXPIRES_IN_SECONDS=3600
 
 #### Email notifications (optional)
 
-When a guest submits or corrects their guest registration through their guest link, the booking's host gets a guest registration notification: an email with the guest's position, the booking's submitted count and a link to the booking, and no guest personal data. Host edits in the guest editor send nothing. Sending goes through [Resend](https://resend.com): verify a sending domain there and use an address on it for `EMAIL_FROM`. Without `RESEND_API_KEY` and `EMAIL_FROM`, nothing is sent and startup logs one line saying email is disabled. Delivery is best-effort: the guest's save never waits for the email, and a failed send is logged, not retried.
+When a guest submits a guest registration through the guest link, the booking's host gets a guest registration notification: an email with the guest's position, the booking's submitted count and a link to the booking, and no guest personal data. Host edits in the guest editor send nothing. Sending goes through [Resend](https://resend.com): verify a sending domain there and use an address on it for `EMAIL_FROM`. Without `RESEND_API_KEY` and `EMAIL_FROM`, nothing is sent and startup logs one line saying email is disabled. Delivery is best-effort: the guest's save never waits for the email, and a failed send is logged, not retried.
 
 #### Sign in with Google (optional)
 
@@ -428,11 +430,11 @@ db.bookings.createIndex({ hostId: 1, accommodationId: 1, checkIn: 1 });
 db.bookings.createIndex({ hostId: 1, status: 1, checkOut: 1 });
 db.bookings.createIndex({ 'coordinatorAccess.tokenHash': 1 }, { unique: true });
 db.bookings.createIndex(
-  { 'guestRegistrations.access.tokenHash': 1 },
+  { 'guestLinkAccess.tokenHash': 1 },
   {
     unique: true,
     partialFilterExpression: {
-      'guestRegistrations.access.tokenHash': { $type: 'string' },
+      'guestLinkAccess.tokenHash': { $type: 'string' },
     },
   },
 );
@@ -449,6 +451,24 @@ db.accommodations.dropIndex('hostId_1_active_1');
 ```
 
 Run the `dropIndex` line in existing development databases too, where `autoIndex` already created the new index.
+
+Guest links moved from one link per registration to one shared link per booking (ADR 0002). The token hash moved from `guestRegistrations.access.tokenHash` to `guestLinkAccess.tokenHash`. Create the new index before deploying, so guest-link lookups don't scan the collection and the hash stays unique, then drop the old one:
+
+```js
+// mongosh, against the production database
+db.bookings.createIndex(
+  { 'guestLinkAccess.tokenHash': 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      'guestLinkAccess.tokenHash': { $type: 'string' },
+    },
+  },
+);
+db.bookings.dropIndex('guestRegistrations.access.tokenHash_1');
+```
+
+Per-registration guest links and `hostbot_guest_access` cookies issued before this deploy stop working: they return the uniform 404. There's no migration. Hosts or coordinators must generate the booking's guest link and send it again for any booking still waiting on guest registrations. Run the `dropIndex` line in existing development databases too.
 
 ## Key engineering decisions
 

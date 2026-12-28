@@ -1,9 +1,5 @@
 import { BookingAccessService } from './booking-access.service';
-import {
-  createGuestAccess,
-  isGuestAccessActive,
-  updateAccessExpiration,
-} from './booking-access.service.spec-utils';
+import type { BookingDocument } from '../schemas/booking.schema';
 
 describe('BookingAccessService', () => {
   let service: BookingAccessService;
@@ -83,123 +79,110 @@ describe('BookingAccessService', () => {
     });
   });
 
-  describe('rotateGuestAccess', () => {
-    it('should create new access with new token', () => {
+  describe('createGuestLinkAccess', () => {
+    it('creates a new guest link with a hashed token', () => {
       const expiresAt = new Date('2026-08-10');
       const issuedAt = new Date();
 
-      const result = service.rotateGuestAccess(expiresAt, issuedAt);
+      const result = service.createGuestLinkAccess(issuedAt, expiresAt);
 
-      expect(result.rawToken).toBeDefined();
-      expect(result.access.tokenHash).toBeDefined();
+      expect(result.access.tokenHash).toBe(service.hashToken(result.rawToken));
       expect(result.access.expiresAt).toBe(expiresAt);
       expect(result.access.issuedAt).toBe(issuedAt);
+      expect(result.access.revokedAt).toBeUndefined();
     });
 
-    it('should produce different tokens on each call', () => {
+    it('produces different tokens on each call', () => {
       const expiresAt = new Date('2026-08-10');
       const issuedAt = new Date();
 
-      const result1 = service.rotateGuestAccess(expiresAt, issuedAt);
-      const result2 = service.rotateGuestAccess(expiresAt, issuedAt);
+      const result1 = service.createGuestLinkAccess(issuedAt, expiresAt);
+      const result2 = service.createGuestLinkAccess(issuedAt, expiresAt);
 
       expect(result1.rawToken).not.toBe(result2.rawToken);
       expect(result1.access.tokenHash).not.toBe(result2.access.tokenHash);
     });
   });
-});
 
-describe('BookingAccessService test utilities', () => {
-  describe('createGuestAccess', () => {
-    it('should create guest access with hashed token', () => {
-      const rawToken = 'raw-guest-token';
-      const issuedAt = new Date('2026-07-01');
-      const expiresAt = new Date('2026-08-10');
+  describe('isActive', () => {
+    const now = new Date('2026-07-01T12:00:00Z');
 
-      const result = createGuestAccess(rawToken, issuedAt, expiresAt);
-
-      expect(result.rawToken).toBe(rawToken);
-      expect(result.access.tokenHash).toBeDefined();
-      expect(result.access.issuedAt).toBe(issuedAt);
-      expect(result.access.expiresAt).toBe(expiresAt);
-      expect(result.access.revokedAt).toBeUndefined();
-    });
-  });
-
-  describe('isGuestAccessActive', () => {
-    it('should return false for undefined access', () => {
-      expect(isGuestAccessActive(undefined)).toBe(false);
-    });
-
-    it('should return false for revoked access', () => {
-      const access = {
-        tokenHash: 'hash',
-        issuedAt: new Date(),
-        expiresAt: new Date(Date.now() + 86400000),
-        revokedAt: new Date(),
-      };
-
-      expect(isGuestAccessActive(access)).toBe(false);
-    });
-
-    it('should return false for expired access', () => {
-      const access = {
-        tokenHash: 'hash',
-        issuedAt: new Date(Date.now() - 172800000),
-        expiresAt: new Date(Date.now() - 86400000),
-      };
-
-      expect(isGuestAccessActive(access)).toBe(false);
-    });
-
-    it('should return true for valid active access', () => {
-      const access = {
-        tokenHash: 'hash',
-        issuedAt: new Date(),
-        expiresAt: new Date(Date.now() + 86400000),
-      };
-
-      expect(isGuestAccessActive(access)).toBe(true);
+    it.each([
+      ['missing', undefined, false],
+      [
+        'revoked',
+        {
+          expiresAt: new Date('2026-08-01'),
+          revokedAt: new Date('2026-06-30'),
+        },
+        false,
+      ],
+      ['expired', { expiresAt: now }, false],
+      ['active', { expiresAt: new Date('2026-08-01') }, true],
+    ])('is %s → %s', (_label, access, expected) => {
+      expect(service.isActive(access, now)).toBe(expected);
     });
   });
 
   describe('updateAccessExpiration', () => {
-    it('should update expiration on slots with access', () => {
-      const slots = [
-        {
-          access: {
-            tokenHash: 'hash1',
-            issuedAt: new Date(),
-            expiresAt: new Date('2026-08-10'),
-          },
-        },
-        { access: undefined },
-        {
-          access: {
-            tokenHash: 'hash2',
-            issuedAt: new Date(),
-            expiresAt: new Date('2026-08-10'),
-          },
-        },
-      ];
-      const newCheckIn = '2026-08-15';
-      const timeZone = 'Europe/Prague';
+    it('moves coordinator access and the guest link', () => {
+      const old = new Date('2026-08-01');
+      const booking = {
+        coordinatorAccess: { expiresAt: old },
+        guestLinkAccess: { expiresAt: old },
+        guestRegistrations: [],
+      } as unknown as BookingDocument;
 
-      const newExpiresAt = updateAccessExpiration(slots, newCheckIn, timeZone);
+      const expiresAt = service.updateAccessExpiration(
+        booking,
+        '2026-09-10',
+        'Europe/Prague',
+      );
 
-      expect(slots[0].access?.expiresAt).toBe(newExpiresAt);
-      expect(slots[1].access).toBeUndefined();
-      expect(slots[2].access?.expiresAt).toBe(newExpiresAt);
+      expect(expiresAt).toEqual(new Date('2026-09-09T22:00:00.000Z'));
+      expect(booking.coordinatorAccess.expiresAt).toBe(expiresAt);
+      expect(booking.guestLinkAccess?.expiresAt).toBe(expiresAt);
     });
 
-    it('should not create access on slots without access', () => {
-      const slots = [{ access: undefined }];
-      const newCheckIn = '2026-08-15';
-      const timeZone = 'Europe/Prague';
+    it('works before any guest link exists', () => {
+      const booking = {
+        coordinatorAccess: { expiresAt: new Date('2026-08-01') },
+        guestRegistrations: [],
+      } as unknown as BookingDocument;
 
-      updateAccessExpiration(slots, newCheckIn, timeZone);
+      service.updateAccessExpiration(booking, '2026-09-10', 'Europe/Prague');
 
-      expect(slots[0].access).toBeUndefined();
+      expect(booking.guestLinkAccess).toBeUndefined();
+    });
+  });
+
+  describe('revokeGuestLinkAccess', () => {
+    const now = new Date('2026-07-01T12:00:00Z');
+
+    it('revokes an active link', () => {
+      const booking = {
+        guestLinkAccess: { expiresAt: new Date('2026-08-01') },
+      } as unknown as BookingDocument;
+
+      expect(service.revokeGuestLinkAccess(booking, now)).toBe(true);
+      expect(booking.guestLinkAccess?.revokedAt).toBe(now);
+    });
+
+    it('reports a missing or already revoked link', () => {
+      expect(
+        service.revokeGuestLinkAccess({} as unknown as BookingDocument, now),
+      ).toBe(false);
+      expect(
+        service.revokeGuestLinkAccess(
+          {
+            guestLinkAccess: {
+              expiresAt: new Date('2026-08-01'),
+              revokedAt: new Date('2026-06-01'),
+            },
+          } as unknown as BookingDocument,
+          now,
+        ),
+      ).toBe(false);
     });
   });
 });

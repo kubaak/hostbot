@@ -28,6 +28,7 @@ import {
   CoordinatorRecheckError,
   useCoordinatorBooking,
   useGenerateGuestLink,
+  useReleaseGuestRegistration,
   useRevokeGuestLink,
 } from './api';
 import { coordinatorInvitations } from './coordinator-session';
@@ -129,6 +130,8 @@ function BookingOverview({
         <p className="text-sm text-stone-600">{text.deadline}</p>
       </section>
 
+      <GuestLinkPanel booking={booking} />
+
       <section
         aria-labelledby="coordinator-guests-title"
         className="rounded-lg border border-stone-200 bg-white p-6 shadow-sm"
@@ -181,6 +184,136 @@ function describeSlotFailure(error: unknown, notFound: string) {
     : describeAccessError(error);
 }
 
+/** The booking's one guest link, shared by all its guests. */
+function GuestLinkPanel({ booking }: { booking: CoordinatorBooking }) {
+  const linkText = text.guestLink;
+  const generate = useGenerateGuestLink(booking.bookingId);
+  const revoke = useRevokeGuestLink(booking.bookingId);
+
+  // One-time token: component state only.
+  const [token, setToken] = useState<string | null>(null);
+  const [revoked, setRevoked] = useState(false);
+
+  // Generate and revoke race if they overlap, so only one may run at a time.
+  const busy = generate.isPending || revoke.isPending;
+
+  // A 404 reaches this panel only after a successful re-read of the booking
+  // (see useCoordinatorWrite): lost access replaces the whole page, and an
+  // unconfirmed one fails with CoordinatorRecheckError instead.
+  const generateFailure = describeSlotFailure(
+    generate.error,
+    linkText.issueFailed,
+  );
+  const revokeFailure = describeSlotFailure(
+    revoke.error,
+    linkText.nothingToRevoke,
+  );
+
+  // No automatic retry: after an ambiguous failure the server may already
+  // have replaced the link, so issuing another is the user's call.
+  const issue = () => {
+    setRevoked(false);
+    revoke.reset();
+    generate.mutate(undefined, {
+      onSuccess: (response) => {
+        setToken(response.guestLinkToken);
+        generate.reset();
+      },
+    });
+  };
+
+  return (
+    <section
+      aria-labelledby="coordinator-guest-link-title"
+      className="flex flex-col gap-3 rounded-lg border border-stone-200 bg-white p-6 shadow-sm"
+    >
+      <h2 id="coordinator-guest-link-title" className="text-lg font-semibold">
+        {linkText.title}
+      </h2>
+      <p className="text-sm text-stone-600">{linkText.description}</p>
+      <p className="text-sm font-medium">
+        {booking.hasActiveGuestLink ? linkText.active : linkText.none}
+      </p>
+
+      {generateFailure && (
+        <Alert
+          variant="error"
+          title={generateFailure.summary}
+          details={generateFailure.details}
+        />
+      )}
+      {revokeFailure && (
+        <Alert
+          variant="error"
+          title={revokeFailure.summary}
+          details={revokeFailure.details}
+        />
+      )}
+      {revoked && <Alert variant="success" title={linkText.revoked} />}
+
+      {token && (
+        <TokenLinkPanel
+          key={token}
+          kind="guest"
+          token={token}
+          focusOnMount
+          onDismiss={() => setToken(null)}
+        />
+      )}
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start">
+        {booking.hasActiveGuestLink ? (
+          <ConfirmAction
+            label={linkText.replace}
+            pendingLabel={linkText.generating}
+            message={linkText.replaceConfirm}
+            confirmLabel={linkText.replaceConfirmAction}
+            pending={generate.isPending}
+            disabled={busy}
+            variant="primary"
+            onConfirm={issue}
+          />
+        ) : (
+          <Button
+            size="sm"
+            pending={generate.isPending}
+            disabled={busy}
+            onClick={issue}
+          >
+            {generate.isPending ? linkText.generating : linkText.generate}
+          </Button>
+        )}
+        {booking.hasActiveGuestLink && (
+          <ConfirmAction
+            label={linkText.revoke}
+            pendingLabel={linkText.revoking}
+            message={linkText.revokeConfirm}
+            confirmLabel={linkText.revokeConfirmAction}
+            pending={revoke.isPending}
+            disabled={busy}
+            variant="danger"
+            onConfirm={() => {
+              setRevoked(false);
+              generate.reset();
+              revoke.mutate(undefined, {
+                onSuccess: () => {
+                  setToken(null);
+                  setRevoked(true);
+                },
+              });
+            }}
+          />
+        )}
+      </div>
+    </section>
+  );
+}
+
+function slotName(slot: CoordinatorGuestSlot): string | null {
+  const name = [slot.givenNames, slot.surname].filter(Boolean).join(' ');
+  return name === '' ? null : name;
+}
+
 function GuestSlotRow({
   bookingId,
   slot,
@@ -190,51 +323,30 @@ function GuestSlotRow({
   slot: CoordinatorGuestSlot;
   number: number;
 }) {
-  const generate = useGenerateGuestLink(bookingId);
-  const revoke = useRevokeGuestLink(bookingId);
-
-  // One-time token: component state only.
-  const [token, setToken] = useState<string | null>(null);
-  const [revoked, setRevoked] = useState(false);
+  const release = useReleaseGuestRegistration(bookingId);
+  const [released, setReleased] = useState(false);
   // Guest details: component state inside the editor, never the cache.
   const [editor, setEditor] = useState<EditorMode | null>(null);
   const [editorNotice, setEditorNotice] = useState<string | null>(null);
   const mode = editorModeFor(slot);
   const openEditor = (next: EditorMode) => {
     setEditorNotice(null);
+    setReleased(false);
     setEditor(next);
   };
 
-  // Generate and revoke race if they overlap, so only one may run at a time.
-  const busy = generate.isPending || revoke.isPending;
-
-  // A 404 reaches this row only after a successful re-read of the booking
-  // (see useCoordinatorWrite): lost access replaces the whole page, and an
-  // unconfirmed one fails with CoordinatorRecheckError instead.
-  // A failed re-read is shown once, by the page's refresh banner.
-  const generateFailure = describeSlotFailure(generate.error, text.issueFailed);
-  const revokeFailure = describeSlotFailure(revoke.error, text.nothingToRevoke);
-
-  // No automatic retry: after an ambiguous failure the server may already
-  // have replaced the link, so issuing another is the user's call.
-  const issue = () => {
-    setRevoked(false);
-    revoke.reset();
-    generate.mutate(slot.id, {
-      onSuccess: (response) => {
-        setToken(response.guestToken);
-        generate.reset();
-      },
-    });
-  };
+  const releaseFailure = describeSlotFailure(
+    release.error,
+    text.nothingToRelease,
+  );
 
   return (
     <li className="rounded-md border border-stone-200 p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="font-medium">{text.slot(number)}</h3>
-          <p className="text-sm text-stone-600">
-            {slot.hasActiveLink ? text.linkActive : text.noLink}
+          <p className="text-sm text-stone-700">
+            {slotName(slot) ?? text.unnamed}
           </p>
           {slot.status === 'submitted' && (
             <p className="text-sm text-stone-600">
@@ -246,32 +358,17 @@ function GuestSlotRow({
       </div>
 
       <div className="mt-3 flex flex-col gap-3">
-        {generateFailure && (
+        {releaseFailure && (
           <Alert
             variant="error"
-            title={generateFailure.summary}
-            details={generateFailure.details}
+            title={releaseFailure.summary}
+            details={releaseFailure.details}
           />
         )}
-        {revokeFailure && (
-          <Alert
-            variant="error"
-            title={revokeFailure.summary}
-            details={revokeFailure.details}
-          />
+        {released && slot.status === 'pending' && (
+          <Alert variant="success" title={text.released} />
         )}
-        {revoked && <Alert variant="success" title={text.revoked} />}
         {editorNotice && <Alert title={editorNotice} />}
-
-        {token && (
-          <TokenLinkPanel
-            key={token}
-            kind="guest"
-            token={token}
-            focusOnMount
-            onDismiss={() => setToken(null)}
-          />
-        )}
 
         {editor ? (
           <CoordinatorGuestEditor
@@ -283,74 +380,47 @@ function GuestSlotRow({
               setEditorNotice(notice ?? null);
             }}
           />
-        ) : mode === 'replace' ? (
-          <div>
-            <ConfirmAction
-              label={text.replaceDetails}
-              pendingLabel={text.replaceDetails}
-              message={text.replaceDetailsConfirm}
-              confirmLabel={text.replaceDetailsConfirmAction}
-              pending={false}
-              variant="secondary"
-              onConfirm={() => openEditor('replace')}
-            />
-          </div>
         ) : (
-          <div>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => openEditor(mode)}
-            >
-              {mode === 'fill' ? text.fillIn : text.edit}
-            </Button>
+          <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start">
+            {mode === 'replace' ? (
+              <ConfirmAction
+                label={text.replaceDetails}
+                pendingLabel={text.replaceDetails}
+                message={text.replaceDetailsConfirm}
+                confirmLabel={text.replaceDetailsConfirmAction}
+                pending={false}
+                disabled={release.isPending}
+                variant="secondary"
+                onConfirm={() => openEditor('replace')}
+              />
+            ) : (
+              <Button
+                size="sm"
+                variant="secondary"
+                disabled={release.isPending}
+                onClick={() => openEditor(mode)}
+              >
+                {mode === 'fill' ? text.fillIn : text.edit}
+              </Button>
+            )}
+            {slot.status === 'submitted' && (
+              <ConfirmAction
+                label={text.release}
+                pendingLabel={text.releasing}
+                message={text.releaseConfirm}
+                confirmLabel={text.releaseConfirmAction}
+                pending={release.isPending}
+                variant="danger"
+                onConfirm={() => {
+                  setEditorNotice(null);
+                  release.mutate(slot.id, {
+                    onSuccess: () => setReleased(true),
+                  });
+                }}
+              />
+            )}
           </div>
         )}
-
-        <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start">
-          {slot.hasActiveLink ? (
-            <ConfirmAction
-              label={text.replace}
-              pendingLabel={text.generating}
-              message={text.replaceConfirm}
-              confirmLabel={text.replaceConfirmAction}
-              pending={generate.isPending}
-              disabled={busy}
-              variant="primary"
-              onConfirm={issue}
-            />
-          ) : (
-            <Button
-              size="sm"
-              pending={generate.isPending}
-              disabled={busy}
-              onClick={issue}
-            >
-              {generate.isPending ? text.generating : text.generate}
-            </Button>
-          )}
-          {slot.hasActiveLink && (
-            <ConfirmAction
-              label={text.revoke}
-              pendingLabel={text.revoking}
-              message={text.revokeConfirm}
-              confirmLabel={text.revokeConfirmAction}
-              pending={revoke.isPending}
-              disabled={busy}
-              variant="danger"
-              onConfirm={() => {
-                setRevoked(false);
-                generate.reset();
-                revoke.mutate(slot.id, {
-                  onSuccess: () => {
-                    setToken(null);
-                    setRevoked(true);
-                  },
-                });
-              }}
-            />
-          )}
-        </div>
       </div>
     </li>
   );

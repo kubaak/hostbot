@@ -64,9 +64,11 @@ Feature modules live in `src/`: `auth`, `hosts`, `accommodations`, `bookings`. `
 | ----------- | ---------------------------------------------- | ---------------------------------------------- |
 | Host        | JWT in `hostbot_host_access` cookie (password or Google sign-in) | `JwtAuthGuard` + `@CurrentHostId()` |
 | Coordinator | Raw token in `hostbot_coordinator_access`     | `@CoordinatorAccessToken()`                    |
-| Guest       | Raw token in `hostbot_guest_access`           | `@GuestAccessToken()`                          |
+| Guest       | Link token in `hostbot_guest_access`          | `@GuestLinkToken()`                            |
 
-Public tokens are returned once when generated, then exchanged through `POST /api/public/sessions/{coordinator,guest}` with `Authorization: Bearer`, which sets the cookie. Guest exchange returns 200 with `{ guestId }`; coordinator exchange returns 200 with `{ bookingId }`, and the coordinator context repeats that `bookingId` so the SPA can check the cookie still belongs to the booking it shows. Exchange doesn't consume the token. Only SHA-256 hashes are stored. Generating a new token replaces the hash, which invalidates the old link and any cookie holding it.
+Public tokens are returned once when generated, then exchanged through `POST /api/public/sessions/{coordinator,guest}` with `Authorization: Bearer`, which sets the cookie. Both exchanges return 200 with `{ bookingId }`, and each context repeats it so the SPA can check the cookie still belongs to the booking it shows. Exchange doesn't consume the token. Only SHA-256 hashes are stored. Generating a new token replaces the hash, which invalidates the old link and any cookie holding it.
+
+A booking has one guest link (ADR 0002). Each guest submission through it fills the next pending registration and is write-once: no guest route reads a registration back or corrects one, and the submit response carries only `{ bookingId }`. To fix a mistake the coordinator or host releases the registration and the guest submits again. Regenerating or revoking the guest link stops new submissions only.
 
 **Google sign-in (hosts).** Server-side redirect flow in `src/auth/google/`. Before changing it, or anything touching `sessionVersion`, the `sv` claim or host account linking, read `docs/google-signin.md`.
 
@@ -74,7 +76,7 @@ Public tokens are returned once when generated, then exchanged through `POST /ap
 
 - Host writes load the aggregate, mutate it, and call `repository.save()`. Mongoose optimistic concurrency applies, and `VersionError` becomes a 409.
 - Coordinator and guest writes are conditional atomic updates in `BookingRepository`. The update filter repeats every authorization condition: booking open, token hash match, not revoked, not expired.
-- Guest slot writes from both actors take an optional `expectedUpdatedAt` precondition (`GuestSlotService.assertExpectedUpdatedAt`); a mismatch is a 409. The SPA sends the version the draft started from, tracked in `GuestForm`, not the latest fetched one. A public write that loses a race while access is still valid is also a 409; only lost access is the uniform 404.
+- Host and coordinator guest slot writes take an optional `expectedUpdatedAt` precondition (`GuestSlotService.assertExpectedUpdatedAt`); a mismatch is a 409. The SPA sends the version the draft started from, tracked in `GuestForm`, not the latest fetched one. A public write that loses a race while access is still valid is also a 409; only lost access is the uniform 404.
 
 **Notifications.** `src/notifications/` sends the guest registration notification after a guest's write. Delivery is best-effort and in-process: the guest registration service doesn't await the notifier, the notifier catches and logs its own errors, and there's no queue or retry. `EmailSender` is Resend-backed when `RESEND_API_KEY` and `EMAIL_FROM` are set, otherwise a no-op; e2e tests replace it through `createE2eApp({ emailSender })`.
 
@@ -87,16 +89,16 @@ Public tokens are returned once when generated, then exchanged through `POST /ap
 - New public writes must repeat the authorization conditions in the update filter, not just check them on read, and must `$inc: { __v: 1 }` so a concurrent host save gets a conflict.
 - Host queries must be scoped by `hostId`; this is the tenant boundary.
 - Public access failures must not reveal why access failed (invalid, expired, revoked, or closed booking). Services return a uniform 404; a missing cookie or bearer header is a 401.
-- Coordinators must never receive guest-written details (`author: guest`), through their own routes or through a guest link, which they may hold. No guest link returns guest-written details, whoever issued it. They may read and write details whose author is the coordinator or the host, and may replace guest-written details only with an explicit replace flag. A host write sets the author only when it fills a pending registration. See `docs/adr/0001-coordinators-fill-in-non-guest-written-registrations.md`. `findAllForHost` projects all guest personal data out, and guest reads return only the matching slot.
+- Coordinators must never receive guest-written details (`author: guest`) beyond the surname and given names. They may read and write details whose author is the coordinator or the host, and may replace guest-written details only with an explicit replace flag. A host write sets the author only when it fills a pending registration. See `docs/adr/0001-coordinators-fill-in-non-guest-written-registrations.md` and `docs/adr/0002-one-shared-guest-link-per-booking.md`. `findAllForHost` projects all guest personal data out, and the guest link returns no registration at all.
+- A document (citizenship plus document number, uppercased, without whitespace or dashes: `toDocumentKey`) is registered at most once per booking, for every writer. Public writes enforce it in the atomic update filter (`documentHolderCondition`, which also matches details saved before `documentKey` existed); host writes check it before `save()`. A duplicate is a 409 with code `DUPLICATE_DOCUMENT`; a guest save with no pending registration is a 409 with code `BOOKING_FULL`.
 - Never log raw tokens or guest personal data.
 - Public access expires at midnight at the start of the check-in date in the booking's time zone, via `getAccessExpiration`. When check-in changes, `updateAccessExpiration` must update existing access. Host editing continues after that deadline while the booking is open.
-- Revoking coordinator access doesn't cascade to guest links already issued.
+- Revoking coordinator access doesn't affect the guest link or submitted registrations.
 
 ## Repository notes
 
 - CORS is commented out in `main.ts`. `FRONTEND_ORIGIN` is still required by env validation. `PUBLIC_WEB_URL` is only used for links in emails, and is required when email is configured.
 - `autoIndex` is off in production, so index changes need a separate rollout there.
-- `docs/spa-ui-plan.md` is the SPA plan. Built so far: the Phase 2 foundation (host auth, the bookings list, and accommodation list and create), accommodation edit and delete (`/app/accommodations/:accommodationId`), booking create and detail, guest registration (the public `/guest/:guestId?` page and the host guest editor), and the coordinator pages (`/coordinator/:bookingId?`). Most Phase 1 API changes don't exist yet, so don't treat the rest of the plan as current behavior.
 
 ## Agent skills
 

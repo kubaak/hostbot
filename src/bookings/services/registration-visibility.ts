@@ -27,18 +27,6 @@ export function effectiveAuthor(
     : undefined;
 }
 
-/**
- * Whether a read through this registration's guest link must leave the
- * details out. No guest link shows guest-written details: the coordinator
- * may hold the token, so a guest link can't be used to read them back. A
- * guest coming back fills the form in again, and saving replaces them.
- */
-export function hidesDetailsFromGuestLink(
-  slot: Pick<GuestRegistration, 'status' | 'author'>,
-): boolean {
-  return isGuestWritten(slot);
-}
-
 /** The author after a host write: only filling a pending slot sets it. */
 export function authorAfterHostWrite(
   slot: Pick<GuestRegistration, 'status' | 'author'>,

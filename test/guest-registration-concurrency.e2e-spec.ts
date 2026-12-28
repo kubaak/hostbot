@@ -1,33 +1,28 @@
 import assert from 'node:assert/strict';
 import type { Server } from 'node:http';
 import { INestApplication } from '@nestjs/common';
-import { Types } from 'mongoose';
 
-import { BookingRepository } from '../src/bookings/repositories/booking.repository';
 import type { BookingDocument } from '../src/bookings/schemas/booking.schema';
-import type {
-  GuestRegistrationResponseDto,
-  PublicGuestRegistrationResponseDto,
-} from '../src/bookings/dto/guest-response.dto';
-import { hashToken } from '../src/common/utilities/token.utils';
 import { clearTestDatabase, createE2eApp } from './e2e-app';
 import {
-  type BookingWithGuestToken,
-  createBookingWithGuestToken,
-  createGuestSession,
+  addGuest,
+  type BookingWithGuestLink,
+  createBookingWithGuestLink,
   findBooking as findPersistedBooking,
   GUEST_DETAILS,
+  openGuestLink,
   type TestAgent,
 } from './guest-registration-fixtures';
 
-interface Fixture extends BookingWithGuestToken {
+interface Fixture extends BookingWithGuestLink {
   guestAgent: TestAgent;
   hostGuestPath: string;
 }
 
 /**
- * Concurrency preconditions (`expectedUpdatedAt`) on guest registration
- * writes, and input limits that match the schema for both actors.
+ * Concurrency preconditions (`expectedUpdatedAt`) on host guest registration
+ * writes, document uniqueness on host writes, and input limits that match
+ * the schema for both the host and the guest.
  */
 describe('Guest registration write preconditions (e2e)', () => {
   let app: INestApplication<Server>;
@@ -49,75 +44,22 @@ describe('Guest registration write preconditions (e2e)', () => {
     return findPersistedBooking(app, id);
   }
 
-  async function setUp(): Promise<Fixture> {
-    const booking = await createBookingWithGuestToken(
+  async function setUp(guestCount = 1): Promise<Fixture> {
+    const booking = await createBookingWithGuestLink(
       app,
       'preconditions@hostbot.test',
+      { guestCount },
     );
-    const guestAgent = await createGuestSession(app, booking.rawGuestToken);
+    const guestAgent = await openGuestLink(app, booking.rawGuestLinkToken);
 
     return {
       ...booking,
       guestAgent,
-      hostGuestPath: `/api/bookings/${booking.bookingId}/guests/${booking.guestId}`,
+      hostGuestPath: `/api/bookings/${booking.bookingId}/guests/${booking.guestIds[0]}`,
     };
   }
 
-  function guestSave(fixture: Fixture, body: Record<string, unknown>) {
-    return fixture.guestAgent
-      .put('/api/public/guest-registration')
-      .send({ ...GUEST_DETAILS, guestId: fixture.guestId, ...body });
-  }
-
-  describe('public guest writes', () => {
-    it('accepts null for a first save, then rejects null once the slot was saved', async () => {
-      const fixture = await setUp();
-
-      const first = await guestSave(fixture, { expectedUpdatedAt: null });
-      expect(first.status).toBe(200);
-      const { updatedAt } = first.body as GuestRegistrationResponseDto;
-      assert(updatedAt);
-
-      const read = await fixture.guestAgent.get(
-        '/api/public/guest-registration',
-      );
-      expect((read.body as PublicGuestRegistrationResponseDto).updatedAt).toBe(
-        updatedAt,
-      );
-
-      const before = await findBooking(fixture.bookingId);
-      const stale = await guestSave(fixture, {
-        expectedUpdatedAt: null,
-        surname: 'Overwrite',
-      });
-      expect(stale.status).toBe(409);
-
-      const after = await findBooking(fixture.bookingId);
-      expect(after.__v).toBe(before.__v);
-      expect(after.guestRegistrations[0].details?.surname).toBe('Novak');
-
-      const current = await guestSave(fixture, {
-        expectedUpdatedAt: updatedAt,
-        surname: 'Corrected',
-      });
-      expect(current.status).toBe(200);
-    });
-
-    it('still saves without a precondition, for existing API clients', async () => {
-      const fixture = await setUp();
-
-      expect((await guestSave(fixture, {})).status).toBe(200);
-      expect((await guestSave(fixture, { surname: 'Again' })).status).toBe(200);
-    });
-
-    it('rejects a malformed precondition with 400', async () => {
-      const fixture = await setUp();
-
-      expect(
-        (await guestSave(fixture, { expectedUpdatedAt: 'yesterday' })).status,
-      ).toBe(400);
-    });
-
+  describe('public guest submissions', () => {
     it('rejects input the schema would refuse with 400', async () => {
       const fixture = await setUp();
 
@@ -126,87 +68,20 @@ describe('Guest registration write preconditions (e2e)', () => {
         { surname: '   ' },
         { permanentHomeAddress: 'x'.repeat(501) },
         { visaNumber: 'x'.repeat(101) },
+        { expectedUpdatedAt: null },
       ]) {
-        expect((await guestSave(fixture, invalid)).status).toBe(400);
+        expect((await addGuest(fixture.guestAgent, invalid)).status).toBe(400);
       }
-    });
-  });
-
-  describe('atomic guest update filter', () => {
-    // A write racing between the service's read and its update is only
-    // caught by the filter, so exercise it against MongoDB directly.
-    async function updateDirectly(
-      fixture: Fixture,
-      expectedUpdatedAt: Date | null | undefined,
-      surname: string,
-    ) {
-      return app
-        .get(BookingRepository)
-        .updateGuestRegistrationByToken(
-          new Types.ObjectId(fixture.bookingId),
-          hashToken(fixture.rawGuestToken),
-          new Types.ObjectId(fixture.guestId),
-          { ...GUEST_DETAILS, surname },
-          new Date(),
-          expectedUpdatedAt,
-        );
-    }
-
-    it('does not submit a pending slot when the precondition expects an earlier save', async () => {
-      const fixture = await setUp();
-
-      expect(
-        await updateDirectly(fixture, new Date('2026-01-01'), 'Stale'),
-      ).toBeNull();
-
-      const slot = (await findBooking(fixture.bookingId)).guestRegistrations[0];
-      expect(slot.details).toBeUndefined();
-      expect(slot.updatedAt).toBeUndefined();
-    });
-
-    it('does not overwrite a submitted slot whose save time moved on', async () => {
-      const fixture = await setUp();
-      expect(await updateDirectly(fixture, null, 'First')).not.toBeNull();
-      const { updatedAt } = (await findBooking(fixture.bookingId))
-        .guestRegistrations[0];
-      assert(updatedAt);
-
-      expect(await updateDirectly(fixture, null, 'Stale null')).toBeNull();
-      expect(
-        await updateDirectly(
-          fixture,
-          new Date(updatedAt.getTime() - 1),
-          'Stale date',
-        ),
-      ).toBeNull();
-      expect(
-        (await findBooking(fixture.bookingId)).guestRegistrations[0].details
-          ?.surname,
-      ).toBe('First');
-
-      expect(
-        await updateDirectly(fixture, updatedAt, 'Current'),
-      ).not.toBeNull();
-      expect(
-        (await findBooking(fixture.bookingId)).guestRegistrations[0].details
-          ?.surname,
-      ).toBe('Current');
-    });
-
-    it('skips the check when no precondition is given', async () => {
-      const fixture = await setUp();
-      expect(await updateDirectly(fixture, null, 'First')).not.toBeNull();
-      expect(
-        await updateDirectly(fixture, undefined, 'Unconditional'),
-      ).not.toBeNull();
     });
   });
 
   describe('host writes', () => {
     it('rejects a stale host draft with 409 and leaves the guest data intact', async () => {
       const fixture = await setUp();
-      const guestSaved = await guestSave(fixture, { expectedUpdatedAt: null });
-      const { updatedAt } = guestSaved.body as GuestRegistrationResponseDto;
+      expect((await addGuest(fixture.guestAgent)).status).toBe(201);
+      const { updatedAt } = (await findBooking(fixture.bookingId))
+        .guestRegistrations[0];
+      assert(updatedAt);
 
       // The host page loaded before the guest submitted.
       const stale = await fixture.hostAgent
@@ -221,9 +96,24 @@ describe('Guest registration write preconditions (e2e)', () => {
       const current = await fixture.hostAgent.put(fixture.hostGuestPath).send({
         ...GUEST_DETAILS,
         surname: 'Host',
-        expectedUpdatedAt: updatedAt,
+        expectedUpdatedAt: updatedAt.toISOString(),
       });
       expect(current.status).toBe(200);
+    });
+
+    it('rejects a document another registration holds, with its code', async () => {
+      const fixture = await setUp(2);
+      expect((await addGuest(fixture.guestAgent)).status).toBe(201);
+
+      const duplicate = await fixture.hostAgent
+        .put(`/api/bookings/${fixture.bookingId}/guests/${fixture.guestIds[1]}`)
+        .send({
+          ...GUEST_DETAILS,
+          documentNumber: ` ${GUEST_DETAILS.documentNumber.toLowerCase()} `,
+        });
+
+      expect(duplicate.status).toBe(409);
+      expect(duplicate.body).toMatchObject({ code: 'DUPLICATE_DOCUMENT' });
     });
 
     it('still saves without a precondition, and rejects a malformed one', async () => {

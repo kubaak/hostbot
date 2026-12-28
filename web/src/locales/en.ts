@@ -13,11 +13,20 @@ export const en = {
       'This registration is a legal requirement for all hosts and is a standard procedure applied by hotels and apartments alike. The data is stored only for the period required by law and is used exclusively for the purposes of the City of Pilsen and Czech Foreign Police.',
       'Thank you for your understanding.',
     ],
+    /** Above the form, before the guest's first submission. */
+    howItWorks:
+      'Fill in the form once for each guest. You can register the others in your group from this browser, or they can open the same link themselves. A submitted registration can’t be changed here.',
     saved: 'Your registration has been saved.',
-    correct: 'Correct details',
-    /** A submitted registration whose details this link may not show. */
-    detailsHidden:
-      'Your registration is already submitted. To keep your details private, this link does not show them. To change them, fill in the form again: saving replaces your earlier details.',
+    /** On the guest page after a submission. */
+    submitted: 'The registration has been submitted.',
+    /** Under it: a submission can't be read back or corrected by the guest. */
+    submittedHint:
+      'For your privacy it isn’t shown again. To correct it, ask your coordinator to release it, then submit it again.',
+    newGuestTitle: 'New guest',
+    addAnother: 'Add another guest',
+    cancelEdit: 'Cancel',
+    /** No pending registration is left for a new guest. */
+    full: 'All guests of this booking are registered. If someone is missing, contact your coordinator.',
     save: 'Save registration',
     saving: 'Saving…',
     stay: 'Stay',
@@ -37,10 +46,11 @@ export const en = {
     purposePlaceholder: 'Select a purpose',
     /** Labels for the purpose-of-stay codes, keyed by code. */
     purposes: purposesEn,
-    end: 'End guest session',
-    ended: 'Guest session ended. Reopen your original link to continue.',
+    end: 'Finish',
+    ended:
+      'Done. The guests you registered stay registered. To register someone else, open the link again.',
     unavailable:
-      'This registration link is unavailable. Contact your host for a new link.',
+      'This registration link is unavailable. Contact your coordinator for a new link.',
     unavailableDetail:
       'If you opened a different registration link in this browser, only the most recent one stays active.',
     required: 'This field is required.',
@@ -63,33 +73,47 @@ export const en = {
   coordinator: {
     title: 'Booking coordination',
     description:
-      'Send each guest their own registration link, or fill in the details yourself for a guest who can’t. You never see details a guest entered themselves.',
+      'Send the guest link to everyone in your group: each guest fills in their own registration. You can also fill in the details yourself for a guest who can’t. Of the details a guest entered themselves, you see only their name.',
     stay: 'Stay',
     progress: (submitted: number, total: number) =>
       `${submitted} of ${total} guests submitted`,
     deadline:
-      'Guest links stop working when the check-in day begins. After that, contact your host.',
+      'The guest link stops working when the check-in day begins. After that, contact your host.',
+    guestLink: {
+      title: 'Guest link',
+      description:
+        'One link for all guests of this booking. Each guest who opens it registers themselves.',
+      active: 'The guest link is active.',
+      none: 'There is no active guest link.',
+      generate: 'Generate guest link',
+      generating: 'Generating…',
+      replace: 'Create new guest link',
+      replaceConfirm:
+        'The current guest link stops adding guests. Guests who already registered keep their registrations. Create a new link?',
+      replaceConfirmAction: 'Yes, create',
+      revoke: 'Revoke guest link',
+      revoking: 'Revoking…',
+      revokeConfirm:
+        'The guest link stops adding guests. Guests who already registered keep their registrations. Revoke it?',
+      revokeConfirmAction: 'Yes, revoke',
+      revoked: 'Guest link revoked.',
+      nothingToRevoke:
+        'There is no active guest link to revoke. It may have been revoked already.',
+      issueFailed:
+        'The guest link could not be issued. The booking may have changed. Refresh and try again.',
+    },
     guestsTitle: 'Guests',
     empty: 'This booking has no guest slots.',
     slot: (number: number) => `Guest ${number}`,
-    linkActive: 'Link active',
-    noLink: 'No active link',
-    generate: 'Generate guest link',
-    generating: 'Generating…',
-    replace: 'Create replacement link',
-    replaceConfirm:
-      'The link this guest has now stops working. Create a replacement link?',
-    replaceConfirmAction: 'Yes, replace',
-    revoke: 'Revoke guest link',
-    revoking: 'Revoking…',
-    revokeConfirm:
-      'The guest will no longer be able to open their registration with their current link. Revoke it?',
-    revokeConfirmAction: 'Yes, revoke',
-    revoked: 'Guest link revoked.',
-    nothingToRevoke:
-      'This guest has no active link to revoke. It may have been revoked already.',
-    issueFailed:
-      'A link could not be issued for this guest. The booking may have changed. Review the list and try again.',
+    unnamed: 'Not registered yet',
+    release: 'Clear registration',
+    releasing: 'Clearing…',
+    releaseConfirm:
+      'This discards the details of this registration, unseen, so another guest can register in its place. Use it for a guest who registered twice. Continue?',
+    releaseConfirmAction: 'Yes, clear',
+    released: 'Registration cleared.',
+    nothingToRelease:
+      'This registration is already empty. Refresh the list to see the latest.',
     author: {
       guest: 'Filled in by the guest',
       coordinator: 'Filled in by you',
@@ -130,6 +154,10 @@ export const en = {
     rateLimited: 'Too many attempts. Wait a minute, then try again.',
     conflict:
       'Someone else changed this at the same time. Reload to see the latest version.',
+    duplicateDocument:
+      'This passport or ID number is already registered for this booking. If that’s a mistake, contact your coordinator.',
+    bookingFull:
+      'All guests of this booking are already registered. If someone is missing, contact your coordinator.',
     notFound: 'This item could not be found.',
     server: 'Something went wrong on our side. Try again in a moment.',
     unknown: 'Something went wrong. Try again.',
@@ -365,18 +393,31 @@ export const en = {
         coordinator: 'Filled in by the coordinator',
         host: 'Filled in by you',
       },
+      release: 'Clear registration',
+      releasing: 'Clearing…',
+      releaseConfirm:
+        'This deletes the details of this registration so another guest can register in its place. Use it for a guest who registered twice. Continue?',
+      releaseConfirmAction: 'Yes, clear',
+      released: 'Registration cleared.',
+    },
+    guestLink: {
+      title: 'Guest link',
+      description:
+        'One link for all guests of this booking. Each guest who opens it registers themselves. The coordinator can also issue it.',
+      active: 'The guest link is active.',
+      none: 'There is no active guest link.',
       generate: 'Generate guest link',
       generating: 'Generating…',
       generateConfirm:
-        'This invalidates any link previously issued for this guest. Generate a new one?',
+        'If a guest link exists, it stops adding guests. Guests who already registered keep their registrations. Generate a new link?',
       generateConfirmAction: 'Yes, generate',
       revoke: 'Revoke guest link',
       revoking: 'Revoking…',
       revokeConfirm:
-        'The guest will no longer be able to open their registration with the current link. Revoke it?',
+        'The guest link stops adding guests. Guests who already registered keep their registrations. Revoke it?',
       revokeConfirmAction: 'Yes, revoke',
       revoked: 'Guest link revoked.',
-      nothingToRevoke: 'This guest has no link to revoke.',
+      nothingToRevoke: 'There is no active guest link to revoke.',
     },
     coordinator: {
       title: 'Coordinator access',
@@ -390,7 +431,7 @@ export const en = {
       revoke: 'Revoke coordinator access',
       revoking: 'Revoking…',
       revokeConfirm:
-        'The coordinator loses access with their current link. Guest links you already issued keep working. Revoke access?',
+        'The coordinator loses access with their current link. The guest link keeps working. Revoke access?',
       revokeConfirmAction: 'Yes, revoke',
       revoked: 'Coordinator access revoked.',
       closed:

@@ -23,8 +23,8 @@ import {
 } from './dto/booking-response.dto';
 import { GuestRegistrationResponseDto } from './dto/guest-response.dto';
 import {
+  GuestLinkTokenResponseDto,
   RegenerateCoordinatorTokenResponseDto,
-  RegenerateGuestTokenResponseDto,
   RevokeAccessResponseDto,
 } from './dto/coordinator.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -99,32 +99,43 @@ export class BookingsController {
     );
   }
 
-  @Post('bookings/:bookingId/guests/:guestId/token')
+  /**
+   * Returns a submitted registration to pending, removing its details.
+   */
+  @Delete('bookings/:bookingId/guests/:guestId/registration')
   @HttpCode(HttpStatus.OK)
-  async generateGuestToken(
+  async releaseGuestRegistration(
     @CurrentHostId() hostId: string,
     @Param('bookingId') bookingId: string,
     @Param('guestId') guestId: string,
-  ): Promise<RegenerateGuestTokenResponseDto> {
-    return this.hostBookingService.generateGuestToken(
+  ): Promise<GuestRegistrationResponseDto> {
+    return this.hostBookingService.releaseGuestRegistration(
       hostId,
       bookingId,
       guestId,
     );
   }
 
-  @Delete('bookings/:bookingId/guests/:guestId/access')
+  /**
+   * Every call creates a new guest link token. The previous link stops
+   * adding guests; registrations already submitted are kept.
+   */
+  @Post('bookings/:bookingId/guest-link')
   @HttpCode(HttpStatus.OK)
-  async revokeGuestAccess(
+  async generateGuestLink(
     @CurrentHostId() hostId: string,
     @Param('bookingId') bookingId: string,
-    @Param('guestId') guestId: string,
+  ): Promise<GuestLinkTokenResponseDto> {
+    return this.hostBookingService.generateGuestLink(hostId, bookingId);
+  }
+
+  @Delete('bookings/:bookingId/guest-link')
+  @HttpCode(HttpStatus.OK)
+  async revokeGuestLink(
+    @CurrentHostId() hostId: string,
+    @Param('bookingId') bookingId: string,
   ): Promise<RevokeAccessResponseDto> {
-    return this.hostBookingService.revokeGuestAccess(
-      hostId,
-      bookingId,
-      guestId,
-    );
+    return this.hostBookingService.revokeGuestLink(hostId, bookingId);
   }
 
   @Post('bookings/:bookingId/regenerate-coordinator-token')

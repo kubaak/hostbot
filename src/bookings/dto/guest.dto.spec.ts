@@ -1,6 +1,6 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
-import { GuestDto, PublicGuestSubmissionDto } from './guest.dto';
+import { GuestDto, NewGuestSubmissionDto } from './guest.dto';
 
 const valid = {
   surname: ' Smith ',
@@ -90,8 +90,6 @@ describe('Guest input validation', () => {
     },
   );
 
-  const publicValid = { ...valid, guestId: 'a'.repeat(24) };
-
   const fieldLimits = [
     ['surname', 100],
     ['givenNames', 150],
@@ -102,7 +100,7 @@ describe('Guest input validation', () => {
   // would reject is a 400 instead of a failed save (500).
   const dtos = [
     ['host', GuestDto, valid],
-    ['public', PublicGuestSubmissionDto, publicValid],
+    ['new guest', NewGuestSubmissionDto, valid],
   ] as const;
 
   it.each(
@@ -152,7 +150,7 @@ describe('Guest input validation', () => {
     );
   });
 
-  it('rejects an overlong visa and requires a public registration identity', async () => {
+  it('rejects an overlong visa', async () => {
     expect(
       (
         await validate(
@@ -160,18 +158,19 @@ describe('Guest input validation', () => {
         )
       ).map((error) => error.property),
     ).toContain('visaNumber');
-    expect(
-      (await validate(plainToInstance(PublicGuestSubmissionDto, valid))).map(
-        (error) => error.property,
-      ),
-    ).toContain('guestId');
-    expect(
-      await validate(
-        plainToInstance(PublicGuestSubmissionDto, {
-          ...valid,
-          guestId: 'a'.repeat(24),
-        }),
-      ),
-    ).toEqual([]);
+  });
+
+  it('takes no expectedUpdatedAt from a new guest, who has no registration yet', async () => {
+    const errors = await validate(
+      plainToInstance(NewGuestSubmissionDto, {
+        ...valid,
+        expectedUpdatedAt: null,
+      }),
+      { whitelist: true, forbidNonWhitelisted: true },
+    );
+
+    expect(errors.map((error) => error.property)).toContain(
+      'expectedUpdatedAt',
+    );
   });
 });

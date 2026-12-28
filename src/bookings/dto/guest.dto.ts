@@ -4,14 +4,13 @@ import {
   IsEnum,
   IsISO8601,
   IsNotEmpty,
-  IsMongoId,
   MaxLength,
   IsOptional,
   IsString,
   Matches,
   ValidateIf,
 } from 'class-validator';
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType } from '@nestjs/swagger';
 import { Trim } from '../../common/transformers/trim.decorator';
 import { IsDateOnly } from '../../common/validation/decorators/is-date-only-validator';
 import { CitizenshipCode } from '../schemas/citizenship-code.enum';
@@ -151,9 +150,10 @@ export class CoordinatorGuestSubmissionDto extends GuestDto {
   replaceGuestDetails?: boolean;
 }
 
-/** Identity precondition prevents a cookie switch from retargeting a draft. */
-export class PublicGuestSubmissionDto extends GuestDto {
-  @ApiProperty({ description: 'Registration identity from the guest context' })
-  @IsMongoId()
-  guestId!: string;
-}
+/**
+ * A new guest's details through the guest link. There is no registration
+ * yet, so there is no `expectedUpdatedAt` precondition.
+ */
+export class NewGuestSubmissionDto extends OmitType(GuestDto, [
+  'expectedUpdatedAt',
+] as const) {}

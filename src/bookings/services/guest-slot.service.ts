@@ -14,6 +14,11 @@ import type {
 } from '../schemas/booking.schema';
 import { GuestDto } from '../dto/guest.dto';
 import { authorAfterHostWrite } from './registration-visibility';
+import { toDocumentKey } from './document-key';
+import {
+  duplicateDocumentConflict,
+  registrationConflict,
+} from './registration-errors';
 
 export interface GuestCountUpdate {
   guestCount?: number;
@@ -85,13 +90,63 @@ export class GuestSlotService {
     return slot;
   }
 
-  findSlotByTokenHash(
-    booking: BookingDocument,
-    tokenHash: string,
+  /**
+   * The next registration a guest's submission may fill, or undefined when
+   * the booking is full.
+   */
+  findNextPendingSlot(
+    booking: Pick<BookingDocument, 'guestRegistrations'>,
   ): GuestRegistration | undefined {
     return booking.guestRegistrations.find(
-      (guestRegistration) => guestRegistration.access?.tokenHash === tokenHash,
+      (guestRegistration) =>
+        guestRegistration.status === GuestRegistrationStatus.Pending,
     );
+  }
+
+  /**
+   * Rejects details whose document another registration of the booking
+   * already holds. Public writes repeat this condition in their atomic
+   * update; host writes rely on it plus optimistic concurrency.
+   */
+  assertUniqueDocument(
+    booking: BookingDocument,
+    slot: GuestRegistration,
+    details: GuestDetails,
+  ): void {
+    const duplicate = booking.guestRegistrations.some(
+      (other) =>
+        !other._id.equals(slot._id) &&
+        other.details !== undefined &&
+        this.documentKeyOf(other.details) === details.documentKey,
+    );
+
+    if (duplicate) {
+      throw duplicateDocumentConflict();
+    }
+  }
+
+  /** Details saved before the key existed get it computed. */
+  private documentKeyOf(details: GuestDetails): string {
+    return (
+      details.documentKey ??
+      toDocumentKey(details.citizenshipCode, details.documentNumber)
+    );
+  }
+
+  /**
+   * Returns a submitted registration to pending: its details, author and
+   * save times are removed.
+   */
+  releaseSlot(slot: GuestRegistration): void {
+    if (slot.status !== GuestRegistrationStatus.Submitted) {
+      throw new ConflictException('Guest registration is already pending');
+    }
+
+    slot.status = GuestRegistrationStatus.Pending;
+    slot.details = undefined;
+    slot.author = undefined;
+    slot.submittedAt = undefined;
+    slot.updatedAt = undefined;
   }
 
   /**
@@ -114,16 +169,10 @@ export class GuestSlotService {
         : slot.updatedAt?.getTime() === expected.getTime();
 
     if (!matches) {
-      throw this.registrationConflict();
+      throw registrationConflict();
     }
 
     return expected;
-  }
-
-  registrationConflict(): ConflictException {
-    return new ConflictException(
-      'Guest registration was modified by another request. Reload it and try again.',
-    );
   }
 
   /**
@@ -136,17 +185,22 @@ export class GuestSlotService {
    * coordinator.
    */
   applyHostGuestDetails(
+    booking: BookingDocument,
     slot: GuestRegistration,
     dto: GuestDto,
     now: Date,
   ): void {
+    const details = this.createGuestDetails(dto);
+
+    this.assertUniqueDocument(booking, slot, details);
+
     const author = authorAfterHostWrite(slot);
 
     if (author !== undefined) {
       slot.author = author;
     }
 
-    slot.details = this.createGuestDetails(dto);
+    slot.details = details;
     slot.updatedAt = now;
 
     if (slot.status === GuestRegistrationStatus.Pending) {
@@ -166,6 +220,7 @@ export class GuestSlotService {
       permanentHomeAddress: dto.permanentHomeAddress,
       hasPermanentResidenceInCzechRepublic:
         dto.hasPermanentResidenceInCzechRepublic,
+      documentKey: toDocumentKey(dto.citizenshipCode, dto.documentNumber),
     };
 
     // Purpose of stay and visa only apply without Czech permanent residence.
