@@ -29,7 +29,8 @@ export function CoordinatorLeadGuestEditor({
   onClose,
 }: {
   bookingId: string;
-  onClose: () => void;
+  /** Left out where the surrounding page moves on instead (the wizard). */
+  onClose?: () => void;
 }) {
   const queryClient = useQueryClient();
   const bookingKey = queryKeys.coordinator.booking(bookingId);
@@ -129,11 +130,13 @@ export function CoordinatorLeadGuestEditor({
           onReload={reload}
         />
       )}
-      <div>
-        <Button size="sm" variant="secondary" onClick={onClose}>
-          {text.closeForm}
-        </Button>
-      </div>
+      {onClose && (
+        <div>
+          <Button size="sm" variant="secondary" onClick={onClose}>
+            {text.closeForm}
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

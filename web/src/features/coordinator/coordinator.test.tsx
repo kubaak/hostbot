@@ -29,7 +29,11 @@ const booking: CoordinatorBooking = {
     id: 'f'.repeat(24),
     firstName: 'Jana',
     lastName: 'Nováková',
-    status: 'pending',
+    // Submitted, so the page opens on the overview; the wizard tests below
+    // start from a pending lead guest.
+    status: 'submitted',
+    author: 'host',
+    updatedAt: '2030-01-01T09:00:00.000Z',
   },
   checkIn: '2030-01-01',
   checkOut: '2030-01-03',
@@ -1531,9 +1535,40 @@ describe('Coordinator guest details', () => {
 });
 
 describe('Coordinator lead guest', () => {
-  const leadPath = '/public/coordinator/lead-guest';
   const leadSlot = 'Guest 1 · Lead guest (you)';
-  const pendingLead = { ...booking.leadGuest, status: 'pending' } as const;
+
+  it('shows a submitted lead guest first on the overview, never offering to clear it', async () => {
+    mockApi({ 'GET /public/coordinator/booking': () => json(booking) });
+    renderApp(`/coordinator/${bookingId}`);
+    await screen.findByRole('heading', { level: 3, name: leadSlot });
+    const headings = screen.getAllByRole('heading', { level: 3 });
+    expect(headings.map((heading) => heading.textContent)).toEqual([
+      leadSlot,
+      'Guest 2',
+    ]);
+    const row = within(slot(leadSlot));
+    expect(row.getByText('Jana Nováková')).toBeInTheDocument();
+    expect(row.getByText('Filled in by the host')).toBeInTheDocument();
+    expect(
+      row.getByRole('button', { name: 'View or edit details' }),
+    ).toBeInTheDocument();
+    expect(
+      row.queryByRole('button', { name: 'Clear registration' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Before your stay' }),
+    ).not.toBeInTheDocument();
+  });
+});
+
+describe('Coordinator wizard', () => {
+  const leadPath = '/public/coordinator/lead-guest';
+  const pendingLead = {
+    id: booking.leadGuest.id,
+    firstName: 'Jana',
+    lastName: 'Nováková',
+    status: 'pending',
+  } as const;
   const leadDetails = {
     surname: 'Nováková',
     givenNames: 'Jana',
@@ -1543,54 +1578,97 @@ describe('Coordinator lead guest', () => {
     permanentHomeAddress: 'Prague',
     hasPermanentResidenceInCzechRepublic: true,
   } as const;
+  const savedLead = {
+    ...pendingLead,
+    status: 'submitted',
+    author: 'coordinator',
+    details: leadDetails,
+    updatedAt: '2030-01-01T00:00:00.000Z',
+  } as const;
 
-  it('shows the lead guest first, and starts their form from their name', async () => {
-    const api = mockApi({
-      'GET /public/coordinator/booking': () => json(booking),
-      [`GET ${leadPath}`]: () => json(pendingLead),
-      [`PUT ${leadPath}`]: () =>
-        json({
-          ...pendingLead,
-          status: 'submitted',
-          author: 'coordinator',
-          details: leadDetails,
-          updatedAt: '2030-01-01T00:00:00.000Z',
-        }),
+  /** A booking whose lead guest stays pending until the PUT saves it. */
+  function mockPendingBooking(
+    base: CoordinatorBooking,
+    extra: Record<string, () => MockResponse> = {},
+  ) {
+    let saved = false;
+    return mockApi({
+      'GET /public/coordinator/booking': () =>
+        json(
+          saved
+            ? {
+                ...base,
+                leadGuest: {
+                  ...pendingLead,
+                  status: 'submitted',
+                  author: 'coordinator',
+                  updatedAt: savedLead.updatedAt,
+                },
+              }
+            : { ...base, leadGuest: pendingLead },
+        ),
+      [`GET ${leadPath}`]: () => json(saved ? savedLead : pendingLead),
+      [`PUT ${leadPath}`]: () => {
+        saved = true;
+        return json(savedLead);
+      },
+      ...extra,
     });
-    const { user } = renderApp(`/coordinator/${bookingId}`);
-    await screen.findByRole('heading', { level: 3, name: leadSlot });
-    const headings = screen.getAllByRole('heading', { level: 3 });
-    expect(headings.map((heading) => heading.textContent)).toEqual([
-      leadSlot,
-      'Guest 2',
-    ]);
-    const row = within(slot(leadSlot));
-    expect(row.getByText('Jana Nováková')).toBeInTheDocument();
-    // Never written by a guest, so nothing to clear while pending.
+  }
+
+  async function fillInLeadGuest(user: ReturnType<typeof renderApp>['user']) {
+    await user.click(await screen.findByRole('button', { name: 'Start' }));
     expect(
-      row.queryByRole('button', { name: 'Clear registration' }),
-    ).not.toBeInTheDocument();
+      await screen.findByRole('heading', { level: 2, name: 'Your details' }),
+    ).toHaveFocus();
+    const continueButton = screen.getByRole('button', { name: 'Continue' });
+    expect(continueButton).toBeDisabled();
 
-    await user.click(row.getByRole('button', { name: 'Fill in details' }));
-    expect(await row.findByLabelText(/^Last Name/)).toHaveValue('Nováková');
-    expect(row.getByLabelText(/^First Name/)).toHaveValue('Jana');
-
-    fireEvent.click(row.getByRole('radio', { name: 'Yes' }));
+    expect(await screen.findByLabelText(/^Last Name/)).toHaveValue('Nováková');
+    expect(screen.getByLabelText(/^First Name/)).toHaveValue('Jana');
+    fireEvent.click(screen.getByRole('radio', { name: 'Yes' }));
     for (const [label, value] of [
       ['Date of Birth', leadDetails.dateOfBirth],
       ['Citizenship', leadDetails.citizenshipCode],
       ['Passport or ID Number', leadDetails.documentNumber],
       ['Permanent Home Address', leadDetails.permanentHomeAddress],
     ]) {
-      fireEvent.change(row.getByLabelText(new RegExp(`^${label}`)), {
+      fireEvent.change(screen.getByLabelText(new RegExp(`^${label}`)), {
         target: { value },
       });
     }
-    await user.click(row.getByRole('button', { name: 'Save registration' }));
+    await user.click(screen.getByRole('button', { name: 'Save registration' }));
+    expect(
+      await screen.findByText('Your registration has been saved.'),
+    ).toBeInTheDocument();
+    // The lead guest's status follows from the booking re-read.
+    await waitFor(() => expect(continueButton).toBeEnabled());
+    await user.click(continueButton);
+  }
+
+  it('explains the registration, takes the lead guest, then registers some guests by hand before the link', async () => {
+    const api = mockPendingBooking(booking, {
+      [`POST ${guestLinkPath}`]: () =>
+        json({ guestLinkToken: 'shared-guest-link' }),
+    });
+    const { user } = renderApp(`/coordinator/${bookingId}`);
 
     expect(
-      await row.findByText('Your registration has been saved.'),
+      await screen.findByRole('heading', {
+        level: 2,
+        name: 'Before your stay',
+      }),
     ).toBeInTheDocument();
+    expect(screen.getByText(/The law requires/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/You are staying at River Loft, .*, as a group of 3\./),
+    ).toBeInTheDocument();
+    // The overview waits until the wizard is done.
+    expect(
+      screen.queryByRole('heading', { name: 'Guests' }),
+    ).not.toBeInTheDocument();
+
+    await fillInLeadGuest(user);
     const put = api.requests.find((request) => request.method === 'PUT');
     expect(put?.path).toBe(leadPath);
     expect(put?.body).toMatchObject({
@@ -1598,5 +1676,102 @@ describe('Coordinator lead guest', () => {
       expectedUpdatedAt: null,
     });
     expect(put?.body).not.toHaveProperty('replaceGuestDetails');
+
+    // Saving the lead guest flips its status, but the wizard carries on.
+    expect(
+      await screen.findByRole('heading', {
+        level: 2,
+        name: 'The rest of your group',
+      }),
+    ).toHaveFocus();
+    expect(
+      screen.getByText('1 more guest still needs to register.'),
+    ).toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('button', { name: 'Yes, register some myself' }),
+    );
+    expect(
+      screen.getByRole('heading', {
+        level: 2,
+        name: 'Register guests yourself',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Guest 2' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Add a guest' }),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Share the guest link' }),
+    ).toBeInTheDocument();
+    // Issued only on request, never by opening the step.
+    expect(api.requests.some((request) => request.path === guestLinkPath)).toBe(
+      false,
+    );
+    await user.click(
+      within(panel()).getByRole('button', { name: 'Generate guest link' }),
+    );
+    expect(
+      await within(panel()).findByDisplayValue(/shared-guest-link/),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Finish' }));
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Guests' }),
+    ).toBeInTheDocument();
+    expect(
+      within(slot('Guest 1 · Lead guest (you)')).getByText('Filled in by you'),
+    ).toBeInTheDocument();
+  });
+
+  it('goes back from the link step to the choice', async () => {
+    mockPendingBooking(booking);
+    const { user } = renderApp(`/coordinator/${bookingId}`);
+    await fillInLeadGuest(user);
+
+    await user.click(
+      await screen.findByRole('button', { name: 'No, just share the link' }),
+    );
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Share the guest link' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'The rest of your group' }),
+    ).toHaveFocus();
+  });
+
+  it('skips the group steps for a booking for one', async () => {
+    mockPendingBooking({
+      ...booking,
+      guestCount: 1,
+      submittedGuestCount: 0,
+      guestRegistrations: [],
+    });
+    const { user } = renderApp(`/coordinator/${bookingId}`);
+    expect(await screen.findByText(/as one guest\./)).toBeInTheDocument();
+    await fillInLeadGuest(user);
+
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'All set' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/guest link/i)).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Go to overview' }));
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'Guests' }),
+    ).toBeInTheDocument();
+  });
+
+  it('skips the group steps when every other guest already registered', async () => {
+    mockPendingBooking({ ...booking, guestCount: 2 });
+    const { user } = renderApp(`/coordinator/${bookingId}`);
+    await fillInLeadGuest(user);
+    expect(
+      await screen.findByRole('heading', { level: 2, name: 'All set' }),
+    ).toBeInTheDocument();
   });
 });
