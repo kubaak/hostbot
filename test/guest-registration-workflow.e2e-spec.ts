@@ -379,17 +379,10 @@ describe('Hostbot guest registration workflow (e2e)', () => {
 
     expect(persistedBooking.leadGuest.details).toBeUndefined();
 
-    expect(persistedBooking.guestRegistrations).toHaveLength(1);
-
-    const originalGuestSlot = persistedBooking.guestRegistrations[0];
-
-    expect(originalGuestSlot._id).toBeDefined();
-
-    expect(originalGuestSlot.status).toBe(GuestRegistrationStatus.Pending);
+    // No extra guest is registered until someone submits one.
+    expect(persistedBooking.guestRegistrations).toHaveLength(0);
 
     expect(persistedBooking.guestLinkAccess).toBeUndefined();
-
-    expect(originalGuestSlot.details).toBeUndefined();
 
     expect(persistedBooking.coordinatorAccess.tokenHash).toBe(
       hashToken(rawCoordinatorToken),
@@ -400,8 +393,6 @@ describe('Hostbot guest registration workflow (e2e)', () => {
     );
 
     expectRawTokenNotPersisted(persistedBooking, rawCoordinatorToken);
-
-    const guestRegistrationId = originalGuestSlot._id.toString();
 
     // 5. Sign out host
 
@@ -460,11 +451,8 @@ describe('Hostbot guest registration workflow (e2e)', () => {
       coordinatorBookingResponse.body as CoordinatorBookingResponseDto;
 
     expect(coordinatorBookingBody.bookingId).toBe(bookingId);
-    expect(coordinatorBookingBody.guestRegistrations).toHaveLength(1);
-
-    expect(coordinatorBookingBody.guestRegistrations[0]).not.toHaveProperty(
-      'details',
-    );
+    expect(coordinatorBookingBody.guestCount).toBe(2);
+    expect(coordinatorBookingBody.guestRegistrations).toHaveLength(0);
 
     // 7. Generate the guest link
 
@@ -494,10 +482,6 @@ describe('Hostbot guest registration workflow (e2e)', () => {
 
     expect(bookingAfterGuestLink.guestLinkAccess.expiresAt.getTime()).toBe(
       bookingAfterGuestLink.coordinatorAccess.expiresAt.getTime(),
-    );
-
-    expect(bookingAfterGuestLink.guestRegistrations[0].status).toBe(
-      GuestRegistrationStatus.Pending,
     );
 
     expectRawTokenNotPersisted(bookingAfterGuestLink, rawGuestLinkToken);
@@ -560,7 +544,7 @@ describe('Hostbot guest registration workflow (e2e)', () => {
       newGuests: 'available',
     });
 
-    // 10. The guest submits: the pending registration is filled, write-once
+    // 10. The guest submits: a registration is added, write-once
 
     const bookingBeforeSubmission = await findBookingById(app, bookingId);
 
@@ -568,7 +552,10 @@ describe('Hostbot guest registration workflow (e2e)', () => {
 
     const invalidSubmission = await guestAgent
       .post('/api/public/guest/registrations')
-      .send({ ...TEST_GUEST_DETAILS, guestId: guestRegistrationId });
+      .send({
+        ...TEST_GUEST_DETAILS,
+        guestId: new Types.ObjectId().toString(),
+      });
     expect(invalidSubmission.status).toBe(400);
 
     const bookingAfterRejectedSubmission = await findBookingById(
@@ -598,13 +585,13 @@ describe('Hostbot guest registration workflow (e2e)', () => {
 
     const finalSlot = finalBooking.guestRegistrations[0];
 
-    expect(finalSlot._id.toString()).toBe(guestRegistrationId);
+    const guestRegistrationId = finalSlot._id.toString();
 
-    expect(finalSlot.status).toBe(GuestRegistrationStatus.Submitted);
+    expect(finalSlot).not.toHaveProperty('status');
 
     expect(finalSlot.details).toMatchObject(STORED_GUEST_DETAILS);
 
-    expect(finalSlot.details?.documentKey).toBe('CZE:AB123456');
+    expect(finalSlot.details.documentKey).toBe('CZE:AB123456');
 
     expect(finalSlot.details).not.toHaveProperty('purposeCode');
 
@@ -692,23 +679,26 @@ describe('Hostbot guest registration workflow (e2e)', () => {
 
     const guestPath = `/api/bookings/${bookingId}/guests/${guestRegistrationId}`;
 
-    const staleHostSave = await hostAgent
-      .put(guestPath)
-      .send({ ...TEST_GUEST_DETAILS, expectedUpdatedAt: null });
+    const staleHostSave = await hostAgent.put(guestPath).send({
+      ...TEST_GUEST_DETAILS,
+      expectedUpdatedAt: new Date(
+        finalSlot.updatedAt.getTime() - 1000,
+      ).toISOString(),
+    });
 
     expect(staleHostSave.status).toBe(409);
 
     const hostSave = await hostAgent.put(guestPath).send({
       ...TEST_GUEST_DETAILS,
       surname: 'Host-Corrected',
-      expectedUpdatedAt: finalSlot.updatedAt?.toISOString(),
+      expectedUpdatedAt: finalSlot.updatedAt.toISOString(),
     });
 
     expect(hostSave.status).toBe(200);
 
     const afterHostSave = await findBookingById(app, bookingId);
 
-    expect(afterHostSave?.guestRegistrations[0].details?.surname).toBe(
+    expect(afterHostSave?.guestRegistrations[0].details.surname).toBe(
       'Host-Corrected',
     );
 
@@ -721,15 +711,16 @@ describe('Hostbot guest registration workflow (e2e)', () => {
       ).status,
     ).toBe(404);
 
-    // 13. Releasing the registration lets the guest submit again
+    // 13. Releasing the registration frees its place: the guest submits again
 
     const releaseResponse = await hostAgent.delete(`${guestPath}/registration`);
 
     expect(releaseResponse.status).toBe(200);
-    expect(releaseResponse.body).toMatchObject({
-      id: guestRegistrationId,
-      status: GuestRegistrationStatus.Pending,
-    });
+    expect(releaseResponse.body).toEqual({ released: true });
+
+    expect(
+      (await findBookingById(app, bookingId))?.guestRegistrations,
+    ).toHaveLength(0);
 
     expect(
       (

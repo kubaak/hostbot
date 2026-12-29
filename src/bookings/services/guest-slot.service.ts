@@ -10,31 +10,27 @@ import type {
   BookingDocument,
   GuestDetails,
   GuestRegistration,
-  NewGuestRegistration,
   NewLeadGuest,
   RegistrationDetails,
 } from '../schemas/booking.schema';
-import { GuestDto } from '../dto/guest.dto';
+import { RegistrationAuthor } from '../schemas/registration-author.enum';
+import { GuestDto, NewGuestSubmissionDto } from '../dto/guest.dto';
 import { LeadGuestDto } from '../dto/lead-guest.dto';
-import { authorAfterHostWrite } from './registration-visibility';
 import { toDocumentKey } from './document-key';
 import {
+  bookingFullConflict,
   duplicateDocumentConflict,
   registrationConflict,
 } from './registration-errors';
-
-export interface GuestCountUpdate {
-  /** All guests, the lead guest included. */
-  guestCount?: number;
-  /** The extra guest registrations to keep when reducing. */
-  guestRegistrationIds?: string[];
-}
 
 /** The lead guest is one of the booking's guests, outside the list. */
 const LEAD_GUEST_COUNT = 1;
 
 /**
- * Owns in-memory mutations of embedded guest registration slots.
+ * Owns in-memory mutations of the booking's guest registrations.
+ *
+ * Extra guest registrations exist only once submitted: they are added up
+ * to the guest count, corrected, and released (removed). See ADR 0004.
  *
  * This service does not query MongoDB and does not authorize actors.
  */
@@ -49,104 +45,85 @@ export class GuestSlotService {
     };
   }
 
-  /** The pending extra guest registrations for a new booking of `guestCount`. */
-  createExtraGuestSlots(guestCount: number): NewGuestRegistration[] {
-    return this.createPendingSlots(guestCount - LEAD_GUEST_COUNT);
+  /** How many extra guest registrations the booking can hold. */
+  maxGuestRegistrations(booking: Pick<BookingDocument, 'guestCount'>): number {
+    return booking.guestCount - LEAD_GUEST_COUNT;
   }
 
-  createPendingSlots(count: number): NewGuestRegistration[] {
-    return Array.from(
-      {
-        length: count,
-      },
-      (): NewGuestRegistration => ({
-        status: GuestRegistrationStatus.Pending,
-      }),
+  /** Whether another extra guest registration can be added. */
+  hasPlaceForGuest(
+    booking: Pick<BookingDocument, 'guestCount' | 'guestRegistrations'>,
+  ): boolean {
+    return (
+      booking.guestRegistrations.length < this.maxGuestRegistrations(booking)
     );
   }
 
   /**
-   * Applies an optional guest-count update to the booking aggregate.
-   *
-   * The count includes the lead guest, who always stays. Increasing it
-   * appends pending extra guest slots; reducing it requires the IDs of all
-   * extra guest slots that should remain.
+   * Applies an optional guest-count update. The count includes the lead
+   * guest, and can't drop below the registrations already added: the host
+   * releases registrations first, so details are only ever discarded by
+   * that explicit action.
    */
   applyGuestCountUpdate(
     booking: BookingDocument,
-    update: GuestCountUpdate,
+    guestCount: number | undefined,
   ): void {
-    const { guestCount, guestRegistrationIds } = update;
-
-    if (guestCount === undefined && guestRegistrationIds === undefined) {
+    if (guestCount === undefined || guestCount === booking.guestCount) {
       return;
     }
 
-    if (guestRegistrationIds !== undefined) {
-      this.reduceGuestSlots(booking, guestCount, guestRegistrationIds);
+    const minimum = booking.guestRegistrations.length + LEAD_GUEST_COUNT;
 
-      return;
+    if (guestCount < minimum) {
+      throw new ConflictException(
+        `guestCount can't be lower than the ${minimum} guests already registered, the lead guest included. Release registrations first.`,
+      );
     }
 
-    if (guestCount === undefined) {
-      return;
-    }
-
-    this.increaseGuestSlots(booking, guestCount);
+    booking.guestCount = guestCount;
   }
 
-  findSlot(
+  findRegistration(
     booking: BookingDocument,
     guestId: string | Types.ObjectId,
   ): GuestRegistration {
     const guestObjectId =
       typeof guestId === 'string' ? this.toObjectId(guestId) : guestId;
 
-    const slot = booking.guestRegistrations.find((guestRegistration) =>
-      guestRegistration._id.equals(guestObjectId),
+    const registration = booking.guestRegistrations.find((candidate) =>
+      candidate._id.equals(guestObjectId),
     );
 
-    if (!slot) {
+    if (!registration) {
       throw new NotFoundException('Guest registration not found');
     }
 
-    return slot;
-  }
-
-  /**
-   * The next registration a guest's submission may fill, or undefined when
-   * the booking is full.
-   */
-  findNextPendingSlot(
-    booking: Pick<BookingDocument, 'guestRegistrations'>,
-  ): GuestRegistration | undefined {
-    return booking.guestRegistrations.find(
-      (guestRegistration) =>
-        guestRegistration.status === GuestRegistrationStatus.Pending,
-    );
+    return registration;
   }
 
   /**
    * Rejects details whose document another registration of the booking,
-   * the lead guest's included, already holds. Public writes repeat this
-   * condition in their atomic update; host writes rely on it plus
-   * optimistic concurrency.
+   * the lead guest's included, already holds. `registrationId` is the one
+   * being corrected, if any. Public writes repeat this condition in their
+   * atomic update; host writes rely on it plus optimistic concurrency.
    */
   assertUniqueDocument(
     booking: BookingDocument,
-    registrationId: Types.ObjectId,
+    registrationId: Types.ObjectId | undefined,
     details: RegistrationDetails,
   ): void {
+    const isOther = (id: Types.ObjectId): boolean =>
+      registrationId === undefined || !id.equals(registrationId);
+
     const lead = booking.leadGuest;
     const duplicate =
-      (!lead._id.equals(registrationId) &&
-        lead.details !== undefined &&
-        this.documentKeyOf(lead.details) === details.documentKey) ||
+      (isOther(lead._id) &&
+        lead.details?.documentKey === details.documentKey) ||
       booking.guestRegistrations.some(
         (other) =>
-          !other._id.equals(registrationId) &&
-          other.details !== undefined &&
-          this.documentKeyOf(other.details) === details.documentKey,
+          isOther(other._id) &&
+          other.details.documentKey === details.documentKey,
       );
 
     if (duplicate) {
@@ -154,38 +131,15 @@ export class GuestSlotService {
     }
   }
 
-  /** Details saved before the key existed get it computed. */
-  private documentKeyOf(details: RegistrationDetails): string {
-    return (
-      details.documentKey ??
-      toDocumentKey(details.citizenshipCode, details.documentNumber)
-    );
-  }
-
-  /**
-   * Returns a submitted registration to pending: its details, author and
-   * save times are removed.
-   */
-  releaseSlot(slot: GuestRegistration): void {
-    if (slot.status !== GuestRegistrationStatus.Submitted) {
-      throw new ConflictException('Guest registration is already pending');
-    }
-
-    slot.status = GuestRegistrationStatus.Pending;
-    slot.details = undefined;
-    slot.author = undefined;
-    slot.submittedAt = undefined;
-    slot.updatedAt = undefined;
-  }
-
   /**
    * Checks the optional `expectedUpdatedAt` precondition and returns it parsed
-   * for the atomic write. `undefined` skips the check; `null` expects a slot
-   * that was never saved. A draft based on another save gets a 409, so it
-   * cannot silently overwrite the newer details.
+   * for the atomic write. `undefined` skips the check; `null` expects a lead
+   * guest that was never saved, so it never matches an extra guest's
+   * registration. A draft based on another save gets a 409, so it cannot
+   * silently overwrite the newer details.
    */
   assertExpectedUpdatedAt(
-    slot: Pick<GuestRegistration, 'updatedAt'>,
+    registration: { updatedAt?: Date },
     expectedUpdatedAt: string | null | undefined,
   ): Date | null | undefined {
     if (expectedUpdatedAt === undefined) return undefined;
@@ -194,8 +148,8 @@ export class GuestSlotService {
       expectedUpdatedAt === null ? null : new Date(expectedUpdatedAt);
     const matches =
       expected === null
-        ? slot.updatedAt === undefined
-        : slot.updatedAt?.getTime() === expected.getTime();
+        ? registration.updatedAt === undefined
+        : registration.updatedAt?.getTime() === expected.getTime();
 
     if (!matches) {
       throw registrationConflict();
@@ -205,44 +159,72 @@ export class GuestSlotService {
   }
 
   /**
-   * Applies a host's guest details and performs the initial submission
-   * transition.
-   *
-   * Later edits preserve the original submittedAt value. A host write sets
-   * the author only when it fills a pending registration; a correction keeps
-   * the existing author, so guest-written details stay hidden from the
-   * coordinator.
+   * Adds a registration with the host's details: a submission, authored by
+   * the host. Refused when the booking is full or the document is already
+   * registered.
    */
-  applyHostGuestDetails(
+  addHostGuestRegistration(
     booking: BookingDocument,
-    slot: GuestRegistration,
+    dto: NewGuestSubmissionDto,
+    now: Date,
+  ): GuestRegistration {
+    if (!this.hasPlaceForGuest(booking)) {
+      throw bookingFullConflict();
+    }
+
+    const details = this.createGuestDetails(dto);
+
+    this.assertUniqueDocument(booking, undefined, details);
+
+    const guestId = new Types.ObjectId();
+
+    booking.guestRegistrations.push({
+      _id: guestId,
+      details,
+      author: RegistrationAuthor.Host,
+      submittedAt: now,
+      updatedAt: now,
+    });
+
+    return this.findRegistration(booking, guestId);
+  }
+
+  /**
+   * Applies a host's correction. The author stays, so guest-written details
+   * stay hidden from the coordinator.
+   */
+  correctHostGuestDetails(
+    booking: BookingDocument,
+    registration: GuestRegistration,
     dto: GuestDto,
     now: Date,
   ): void {
     const details = this.createGuestDetails(dto);
 
-    this.assertUniqueDocument(booking, slot._id, details);
+    this.assertUniqueDocument(booking, registration._id, details);
 
-    const author = authorAfterHostWrite(slot);
+    registration.details = details;
+    registration.updatedAt = now;
+  }
 
-    if (author !== undefined) {
-      slot.author = author;
-    }
-
-    slot.details = details;
-    slot.updatedAt = now;
-
-    if (slot.status === GuestRegistrationStatus.Pending) {
-      slot.status = GuestRegistrationStatus.Submitted;
-
-      slot.submittedAt = now;
-    }
+  /** Removes a registration, discarding its details, and frees its place. */
+  releaseRegistration(
+    booking: BookingDocument,
+    registration: GuestRegistration,
+  ): void {
+    booking.set(
+      'guestRegistrations',
+      booking.guestRegistrations.filter(
+        (candidate) => !candidate._id.equals(registration._id),
+      ),
+    );
   }
 
   /**
    * Applies a host's details to the lead guest. The written surname and
-   * given names rename the lead guest; the rest become its details. Like a
-   * guest registration, filling a pending one submits it.
+   * given names rename the lead guest; the rest become its details. Filling
+   * a pending one submits it, authored by the host; a correction keeps the
+   * author.
    */
   applyHostLeadGuestDetails(
     booking: BookingDocument,
@@ -254,12 +236,6 @@ export class GuestSlotService {
 
     this.assertUniqueDocument(booking, lead._id, details);
 
-    const author = authorAfterHostWrite(lead);
-
-    if (author !== undefined) {
-      lead.author = author;
-    }
-
     lead.firstName = dto.givenNames;
     lead.lastName = dto.surname;
     lead.details = details;
@@ -267,12 +243,12 @@ export class GuestSlotService {
 
     if (lead.status === GuestRegistrationStatus.Pending) {
       lead.status = GuestRegistrationStatus.Submitted;
-
+      lead.author = RegistrationAuthor.Host;
       lead.submittedAt = now;
     }
   }
 
-  createGuestDetails(dto: GuestDto): GuestDetails {
+  createGuestDetails(dto: NewGuestSubmissionDto): GuestDetails {
     return {
       surname: dto.surname,
       givenNames: dto.givenNames,
@@ -281,7 +257,7 @@ export class GuestSlotService {
   }
 
   /** The details apart from the name, as the lead guest stores them. */
-  createRegistrationDetails(dto: GuestDto): RegistrationDetails {
+  createRegistrationDetails(dto: NewGuestSubmissionDto): RegistrationDetails {
     const details: RegistrationDetails = {
       dateOfBirth: dto.dateOfBirth,
       citizenshipCode: dto.citizenshipCode,
@@ -303,93 +279,6 @@ export class GuestSlotService {
     }
 
     return details;
-  }
-
-  private increaseGuestSlots(booking: BookingDocument, newCount: number): void {
-    const currentCount = booking.guestCount;
-
-    if (newCount < currentCount) {
-      throw new BadRequestException(
-        'guestRegistrationIds are required when reducing guestCount',
-      );
-    }
-
-    if (newCount === currentCount) {
-      return;
-    }
-
-    const newSlots = this.createPendingSlots(newCount - currentCount);
-
-    booking.set('guestRegistrations', [
-      ...booking.guestRegistrations,
-      ...newSlots,
-    ]);
-
-    booking.guestCount = newCount;
-  }
-
-  private reduceGuestSlots(
-    booking: BookingDocument,
-    newCount: number | undefined,
-    desiredIds: string[],
-  ): void {
-    if (newCount === undefined) {
-      throw new BadRequestException(
-        'guestCount is required with guestRegistrationIds',
-      );
-    }
-
-    const currentCount = booking.guestCount;
-
-    if (newCount >= currentCount) {
-      throw new BadRequestException(
-        'guestRegistrationIds may only be used when reducing guestCount',
-      );
-    }
-
-    const extraGuestCount = newCount - LEAD_GUEST_COUNT;
-
-    if (extraGuestCount !== desiredIds.length) {
-      throw new BadRequestException(
-        'guestCount must equal guestRegistrationIds length plus the lead guest',
-      );
-    }
-
-    const desiredIdSet = new Set(desiredIds);
-
-    if (desiredIdSet.size !== desiredIds.length) {
-      throw new BadRequestException('guestRegistrationIds must be unique');
-    }
-
-    const existingIdSet = new Set(
-      booking.guestRegistrations.map((slot) => slot._id.toString()),
-    );
-
-    const containsUnknownId = desiredIds.some((id) => !existingIdSet.has(id));
-
-    if (containsUnknownId) {
-      throw new BadRequestException(
-        'One or more guest registration IDs do not belong to this booking',
-      );
-    }
-
-    const remainingSlots = booking.guestRegistrations.filter((slot) =>
-      desiredIdSet.has(slot._id.toString()),
-    );
-
-    /*
-     * This should already equal extraGuestCount after uniqueness and membership
-     * validation, but retaining the check protects the aggregate invariant.
-     */
-    if (remainingSlots.length !== extraGuestCount) {
-      throw new BadRequestException(
-        'Unable to resolve the requested guest registrations',
-      );
-    }
-
-    booking.set('guestRegistrations', remainingSlots);
-
-    booking.guestCount = newCount;
   }
 
   private toObjectId(guestId: string): Types.ObjectId {

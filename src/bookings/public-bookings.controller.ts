@@ -56,7 +56,7 @@ export class PublicBookingsController {
 
   /**
    * Every call creates a new guest link token. The previous link stops
-   * adding guests; sessions keep the registrations they already saved.
+   * adding guests; registrations already submitted are kept.
    */
   @Post('coordinator/guest-link')
   @HttpCode(HttpStatus.OK)
@@ -98,8 +98,22 @@ export class PublicBookingsController {
   }
 
   /**
-   * Only for registrations the coordinator may see: pending, or written by
-   * the coordinator or the host. A guest-written one is a 404.
+   * Adds a guest registration for a guest who can't use the guest link, up
+   * to the guest count. A full booking is a 409 with code `BOOKING_FULL`; a
+   * document already in the booking is a 409 with `DUPLICATE_DOCUMENT`.
+   */
+  @Post('coordinator/guests')
+  @HttpCode(HttpStatus.CREATED)
+  async addCoordinatorGuestRegistration(
+    @CoordinatorAccessToken() coordinatorToken: string,
+    @Body() dto: NewGuestSubmissionDto,
+  ): Promise<GuestRegistrationResponseDto> {
+    return this.coordinatorService.addGuestRegistration(coordinatorToken, dto);
+  }
+
+  /**
+   * Only for registrations the coordinator may see: written by the
+   * coordinator or the host. A guest-written one is a 404.
    */
   @Get('coordinator/guests/:guestId/registration')
   async getCoordinatorGuestRegistration(
@@ -113,8 +127,8 @@ export class PublicBookingsController {
   }
 
   /**
-   * Writing over guest-written details needs `replaceGuestDetails`, and
-   * discards them unseen.
+   * Corrects a guest registration. Writing over guest-written details needs
+   * `replaceGuestDetails`, and discards them unseen.
    */
   @Put('coordinator/guests/:guestId/registration')
   async updateCoordinatorGuestRegistration(
@@ -122,7 +136,7 @@ export class PublicBookingsController {
     @Param('guestId') guestId: string,
     @Body() dto: CoordinatorGuestSubmissionDto,
   ): Promise<GuestRegistrationResponseDto> {
-    return this.coordinatorService.writeGuestRegistration(
+    return this.coordinatorService.correctGuestRegistration(
       coordinatorToken,
       guestId,
       dto,
@@ -130,8 +144,8 @@ export class PublicBookingsController {
   }
 
   /**
-   * Returns a submitted registration to pending, discarding its details
-   * unseen. A pending one is a 404.
+   * Releases a guest registration: removes it, discarding its details
+   * unseen, and frees its place. An unknown one is a 404.
    */
   @Delete('coordinator/guests/:guestId/registration')
   @HttpCode(HttpStatus.OK)
@@ -158,10 +172,9 @@ export class PublicBookingsController {
   }
 
   /**
-   * Adds a guest: submits the next pending registration. The guest can't
-   * read it back or correct it. With none pending the response is a 409
-   * with code `BOOKING_FULL`; a document already in the booking is a 409
-   * with `DUPLICATE_DOCUMENT`.
+   * Adds a guest registration, up to the guest count. The guest can't read
+   * it back or correct it. A full booking is a 409 with code `BOOKING_FULL`;
+   * a document already in the booking is a 409 with `DUPLICATE_DOCUMENT`.
    */
   @Post('guest/registrations')
   @HttpCode(HttpStatus.CREATED)

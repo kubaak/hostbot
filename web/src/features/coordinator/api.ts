@@ -64,15 +64,15 @@ export function useCoordinatorBooking(
 
 /**
  * A 404 from a write doesn't by itself mean the session is gone: the host may
- * have revoked the guest link, released or removed the slot first. Re-reading the
+ * have revoked the guest link or released the registration first. Re-reading the
  * booking tells the two apart, so the mutation stays pending until the read
  * finishes:
  *
  * - The read fails with lost access: the page shows the unavailable notice.
  * - The read fails for another reason (network, rate limit): the cause is
- *   unknown, so the mutation fails with CoordinatorRecheckError, not a slot
+ *   unknown, so the mutation fails with CoordinatorRecheckError, not a registration
  *   message; the page banner shows the read's error.
- * - The read succeeds: the original error stands and is about the slot.
+ * - The read succeeds: the original error stands and is about the registration.
  */
 function useCoordinatorWrite<T, V>(
   bookingId: string,
@@ -114,7 +114,7 @@ function useCoordinatorWrite<T, V>(
     onSuccess: (_response, variables) => {
       // Update the booking right away, so the page offers the matching
       // action (replace with confirmation, or no revoke), then re-read it:
-      // other slots may have changed since the last read (a guest submitted),
+      // other registrations may have changed since the last read (a guest submitted),
       // and setQueryData would otherwise mark the old data fresh.
       const patch = () => {
         const cached = queryClient
@@ -187,7 +187,7 @@ export function useRevokeGuestLink(bookingId: string) {
   );
 }
 
-/** Returns a submitted registration to pending, discarding its details unseen. */
+/** Removes a registration, discarding its details unseen, and frees its place. */
 export function useReleaseGuestRegistration(bookingId: string) {
   return useCoordinatorWrite<ReleaseRegistrationResponse, string>(
     bookingId,
@@ -199,8 +199,8 @@ export function useReleaseGuestRegistration(bookingId: string) {
     (booking, guestId) => ({
       ...booking,
       submittedGuestCount: Math.max(0, booking.submittedGuestCount - 1),
-      guestRegistrations: booking.guestRegistrations.map((slot) =>
-        slot.id === guestId ? { id: slot.id, status: 'pending' } : slot,
+      guestRegistrations: booking.guestRegistrations.filter(
+        ({ id }) => id !== guestId,
       ),
     }),
   );

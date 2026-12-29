@@ -1,11 +1,7 @@
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize,
-  ArrayUnique,
-  IsArray,
   IsDefined,
   IsInt,
-  IsMongoId,
   IsOptional,
   IsString,
   Max,
@@ -70,7 +66,11 @@ export class UpdateBookingDto {
   @Type(() => LeadGuestDto)
   leadGuest?: LeadGuestDto;
 
-  /** All guests: the lead guest plus the extra guests. */
+  /**
+   * All guests: the lead guest plus the extra guests. It can't be lower
+   * than the registrations already added plus the lead guest (409): release
+   * registrations first.
+   */
   @ApiPropertyOptional({
     minimum: 1,
     maximum: 50,
@@ -81,21 +81,4 @@ export class UpdateBookingDto {
   @Min(1)
   @Max(50)
   guestCount?: number;
-
-  /**
-   * When supplied, this is the desired set of existing extra guest
-   * registrations; omitted ones are deleted. The lead guest always stays, so
-   * reducing to one guest keeps none.
-   */
-  @ApiPropertyOptional({
-    type: [String],
-  })
-  @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(49)
-  @ArrayUnique()
-  @IsMongoId({
-    each: true,
-  })
-  guestRegistrationIds?: string[];
 }

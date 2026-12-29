@@ -1,14 +1,9 @@
 import type { Server } from 'node:http';
 import { INestApplication } from '@nestjs/common';
-import { Model, Types } from 'mongoose';
 
 import { BookingRepository } from '../src/bookings/repositories/booking.repository';
 import { GuestSlotService } from '../src/bookings/services/guest-slot.service';
-import { getModelToken } from '@nestjs/mongoose';
-import {
-  Booking,
-  type BookingDocument,
-} from '../src/bookings/schemas/booking.schema';
+import type { BookingDocument } from '../src/bookings/schemas/booking.schema';
 import { hashToken } from '../src/common/utilities/token.utils';
 import { clearTestDatabase, createE2eApp } from './e2e-app';
 import {
@@ -26,8 +21,8 @@ interface Fixture extends BookingWithGuestLink {
 }
 
 /**
- * Guest submissions racing for pending registrations, document uniqueness
- * under races, and the atomic filter that settles them. A separate suite
+ * Guest submissions racing for the places under the guest count, document
+ * uniqueness under races, and the atomic filter that settles them. A separate suite
  * from the write preconditions, so each stays under the signup rate limit.
  */
 describe('Guest registration submissions (e2e)', () => {
@@ -62,7 +57,7 @@ describe('Guest registration submissions (e2e)', () => {
   }
 
   describe('submissions', () => {
-    it('gives the last pending registration to exactly one of two racing guests', async () => {
+    it('gives the last place to exactly one of two racing guests', async () => {
       const fixture = await setUp(1);
       const other = await openGuestLink(app, fixture.rawGuestLinkToken);
 
@@ -75,15 +70,17 @@ describe('Guest registration submissions (e2e)', () => {
       const loser = responses.find(({ status }) => status === 409);
       expect(loser?.body).toMatchObject({ code: 'BOOKING_FULL' });
 
-      const stored = (await findBooking(fixture.bookingId)).guestRegistrations;
-      expect(stored).toHaveLength(1);
-      expect(stored[0].status).toBe('submitted');
+      expect(
+        (await findBooking(fixture.bookingId)).guestRegistrations,
+      ).toHaveLength(1);
     });
 
-    it('lets several racing guests each fill their own registration', async () => {
+    it('lets several racing guests each add their own registration, never more than the guest count', async () => {
       const fixture = await setUp(4);
       const agents = await Promise.all(
-        [0, 1, 2, 3].map(() => openGuestLink(app, fixture.rawGuestLinkToken)),
+        [0, 1, 2, 3, 4, 5].map(() =>
+          openGuestLink(app, fixture.rawGuestLinkToken),
+        ),
       );
 
       const responses = await Promise.all(
@@ -92,13 +89,14 @@ describe('Guest registration submissions (e2e)', () => {
         ),
       );
 
-      expect(responses.map(({ status }) => status)).toEqual([
-        201, 201, 201, 201,
-      ]);
+      const statuses = responses.map(({ status }) => status);
+      expect(statuses.filter((status) => status === 201)).toHaveLength(4);
+      expect(statuses.filter((status) => status === 409)).toHaveLength(2);
       const stored = (await findBooking(fixture.bookingId)).guestRegistrations;
+      expect(stored).toHaveLength(4);
       expect(
-        stored.map(({ details }) => details?.documentNumber).sort(),
-      ).toEqual(['DOC0', 'DOC1', 'DOC2', 'DOC3']);
+        new Set(stored.map(({ details }) => details.documentNumber)).size,
+      ).toBe(4);
     });
 
     it('stores one of two racing saves of the same document', async () => {
@@ -115,54 +113,53 @@ describe('Guest registration submissions (e2e)', () => {
         responses.find(({ status }) => status === 409)?.body,
       ).toMatchObject({ code: 'DUPLICATE_DOCUMENT' });
       expect(
-        (await findBooking(fixture.bookingId)).guestRegistrations.map(
-          ({ status }) => status,
-        ),
-      ).toEqual(['submitted', 'pending']);
+        (await findBooking(fixture.bookingId)).guestRegistrations,
+      ).toHaveLength(1);
     });
 
-    it('refuses a document held by a registration saved before document keys existed', async () => {
-      const fixture = await setUp(2);
-      expect(
-        (await addGuest(fixture.guestAgent, { documentNumber: 'ab-12 34' }))
-          .status,
-      ).toBe(201);
-      // Older registrations were stored without the key.
-      await app
-        .get<Model<Booking>>(getModelToken(Booking.name), { strict: false })
-        .updateOne(
-          { _id: new Types.ObjectId(fixture.bookingId) },
-          { $unset: { 'guestRegistrations.$[].details.documentKey': '' } },
+    it('adds nothing through the atomic filter once the booking is full', async () => {
+      // A submission racing between another one's read and its update is
+      // only caught by the filter, so exercise it against MongoDB directly.
+      const fixture = await setUp(1);
+      expect((await addGuest(fixture.guestAgent)).status).toBe(201);
+
+      const result = await app
+        .get(BookingRepository)
+        .addGuestRegistrationByGuest(
+          hashToken(fixture.rawGuestLinkToken),
+          app.get(GuestSlotService).createGuestDetails({
+            ...GUEST_DETAILS,
+            documentNumber: 'OTHER1',
+          }),
+          new Date(),
         );
-      const other = await openGuestLink(app, fixture.rawGuestLinkToken);
 
-      const response = await addGuest(other, { documentNumber: 'AB1234' });
-
-      expect(response.status).toBe(409);
-      expect(response.body).toMatchObject({ code: 'DUPLICATE_DOCUMENT' });
+      expect(result).toBeNull();
+      expect(
+        (await findBooking(fixture.bookingId)).guestRegistrations,
+      ).toHaveLength(1);
     });
 
-    it('does not submit through the atomic filter when another registration holds the document', async () => {
-      // A save racing between the service's read and its update is only
-      // caught by the filter, so exercise it against MongoDB directly.
+    it('adds nothing through the atomic filter when another registration holds the document', async () => {
       const fixture = await setUp(2);
       expect((await addGuest(fixture.guestAgent)).status).toBe(201);
 
       const slotService = app.get(GuestSlotService);
-      const result = await app.get(BookingRepository).submitGuestRegistration(
-        hashToken(fixture.rawGuestLinkToken),
-        new Types.ObjectId(fixture.guestIds[1]),
-        slotService.createGuestDetails({
-          ...GUEST_DETAILS,
-          documentNumber: GUEST_DETAILS.documentNumber.toLowerCase(),
-        }),
-        new Date(),
-      );
+      const result = await app
+        .get(BookingRepository)
+        .addGuestRegistrationByGuest(
+          hashToken(fixture.rawGuestLinkToken),
+          slotService.createGuestDetails({
+            ...GUEST_DETAILS,
+            documentNumber: GUEST_DETAILS.documentNumber.toLowerCase(),
+          }),
+          new Date(),
+        );
 
       expect(result).toBeNull();
       expect(
-        (await findBooking(fixture.bookingId)).guestRegistrations[1].status,
-      ).toBe('pending');
+        (await findBooking(fixture.bookingId)).guestRegistrations,
+      ).toHaveLength(1);
     });
   });
 });

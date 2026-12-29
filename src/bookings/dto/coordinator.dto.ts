@@ -1,50 +1,39 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { GuestRegistrationStatus } from '../schemas/booking.schema';
+import { ApiProperty } from '@nestjs/swagger';
 import { RegistrationAuthor } from '../schemas/registration-author.enum';
 import { LeadGuestSummaryResponseDto } from './lead-guest.dto';
 
-export class CoordinatorGuestSlotResponseDto {
+/**
+ * An extra guest's registration as the coordinator's booking lists it. Of
+ * the details, only the name: of guest-written details the coordinator sees
+ * nothing more.
+ */
+export class CoordinatorGuestRegistrationSummaryResponseDto {
   @ApiProperty({ example: '507f1f77bcf86cd799439015' })
   id!: string;
 
+  @ApiProperty({ example: 'Smith' })
+  surname!: string;
+
+  @ApiProperty({ example: 'John Michael' })
+  givenNames!: string;
+
   @ApiProperty({
-    enum: GuestRegistrationStatus,
-    enumName: 'GuestRegistrationStatus',
-    example: GuestRegistrationStatus.Pending,
-  })
-  status!: GuestRegistrationStatus;
-
-  @ApiPropertyOptional({
     description:
-      'Guest surname, once submitted. Of guest-written details the ' +
-      'coordinator sees only the name.',
-    example: 'Smith',
-  })
-  surname?: string;
-
-  @ApiPropertyOptional({
-    description: 'Guest given names, once submitted',
-    example: 'John Michael',
-  })
-  givenNames?: string;
-
-  @ApiPropertyOptional({
-    description:
-      'Who entered the current details; absent while pending. Guest-written ' +
-      'details are never shown to the coordinator, only replaced.',
+      'Who entered the current details. Guest-written details are never ' +
+      'shown to the coordinator, only replaced.',
     enum: RegistrationAuthor,
     enumName: 'RegistrationAuthor',
     example: RegistrationAuthor.Coordinator,
   })
-  author?: RegistrationAuthor;
+  author!: RegistrationAuthor;
 
-  @ApiPropertyOptional({
+  @ApiProperty({
     description:
-      'Last save time, for the expectedUpdatedAt precondition of a write',
+      'Last save time, for the expectedUpdatedAt precondition of a correction',
     example: '2026-07-15T14:00:00.000Z',
     format: 'date-time',
   })
-  updatedAt?: string;
+  updatedAt!: string;
 }
 
 export class CoordinatorSessionResponseDto {
@@ -99,10 +88,11 @@ export class CoordinatorBookingResponseDto {
   hasActiveGuestLink!: boolean;
 
   @ApiProperty({
-    description: 'The extra guests; the lead guest is not among them',
-    type: [CoordinatorGuestSlotResponseDto],
+    description:
+      'The extra guests registered so far, in the order they were added; the lead guest is not among them',
+    type: [CoordinatorGuestRegistrationSummaryResponseDto],
   })
-  guestRegistrations!: CoordinatorGuestSlotResponseDto[];
+  guestRegistrations!: CoordinatorGuestRegistrationSummaryResponseDto[];
 }
 
 export class RegenerateCoordinatorTokenResponseDto {

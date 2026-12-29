@@ -3,6 +3,7 @@ import type { Server } from 'node:http';
 import { INestApplication } from '@nestjs/common';
 
 import type { BookingDocument } from '../src/bookings/schemas/booking.schema';
+import type { GuestRegistrationResponseDto } from '../src/bookings/dto/guest-response.dto';
 import { clearTestDatabase, createE2eApp } from './e2e-app';
 import {
   addGuest,
@@ -16,13 +17,14 @@ import {
 
 interface Fixture extends BookingWithGuestLink {
   guestAgent: TestAgent;
-  hostGuestPath: string;
+  /** Where the host adds a registration. */
+  hostGuestsPath: string;
 }
 
 /**
  * Concurrency preconditions (`expectedUpdatedAt`) on host guest registration
- * writes, document uniqueness on host writes, and input limits that match
- * the schema for both the host and the guest.
+ * corrections, the guest count and document uniqueness on host writes, and
+ * input limits that match the schema for both the host and the guest.
  */
 describe('Guest registration write preconditions (e2e)', () => {
   let app: INestApplication<Server>;
@@ -55,7 +57,20 @@ describe('Guest registration write preconditions (e2e)', () => {
     return {
       ...booking,
       guestAgent,
-      hostGuestPath: `/api/bookings/${booking.bookingId}/guests/${booking.guestIds[0]}`,
+      hostGuestsPath: `/api/bookings/${booking.bookingId}/guests`,
+    };
+  }
+
+  /** The ID and save time of the booking's first registration. */
+  async function firstRegistration(
+    bookingId: string,
+  ): Promise<{ path: string; updatedAt: string }> {
+    const [registration] = (await findBooking(bookingId)).guestRegistrations;
+    assert(registration);
+
+    return {
+      path: `/api/bookings/${bookingId}/guests/${registration._id.toString()}`,
+      updatedAt: registration.updatedAt.toISOString(),
     };
   }
 
@@ -76,57 +91,129 @@ describe('Guest registration write preconditions (e2e)', () => {
   });
 
   describe('host writes', () => {
-    it('rejects a stale host draft with 409 and leaves the guest data intact', async () => {
+    it('rejects a stale host draft with 409 and leaves the newer data intact', async () => {
       const fixture = await setUp();
       expect((await addGuest(fixture.guestAgent)).status).toBe(201);
-      const { updatedAt } = (await findBooking(fixture.bookingId))
-        .guestRegistrations[0];
-      assert(updatedAt);
+      const { path, updatedAt } = await firstRegistration(fixture.bookingId);
 
-      // The host page loaded before the guest submitted.
-      const stale = await fixture.hostAgent
-        .put(fixture.hostGuestPath)
-        .send({ ...GUEST_DETAILS, surname: 'Host', expectedUpdatedAt: null });
-      expect(stale.status).toBe(409);
-      expect(
-        (await findBooking(fixture.bookingId)).guestRegistrations[0].details
-          ?.surname,
-      ).toBe('Novak');
-
-      const current = await fixture.hostAgent.put(fixture.hostGuestPath).send({
-        ...GUEST_DETAILS,
-        surname: 'Host',
-        expectedUpdatedAt: updatedAt.toISOString(),
-      });
-      expect(current.status).toBe(200);
-    });
-
-    it('rejects a document another registration holds, with its code', async () => {
-      const fixture = await setUp(2);
-      expect((await addGuest(fixture.guestAgent)).status).toBe(201);
-
-      const duplicate = await fixture.hostAgent
-        .put(`/api/bookings/${fixture.bookingId}/guests/${fixture.guestIds[1]}`)
+      await fixture.hostAgent
+        .put(path)
         .send({
           ...GUEST_DETAILS,
-          documentNumber: ` ${GUEST_DETAILS.documentNumber.toLowerCase()} `,
-        });
+          surname: 'First',
+          expectedUpdatedAt: updatedAt,
+        })
+        .expect(200);
 
-      expect(duplicate.status).toBe(409);
-      expect(duplicate.body).toMatchObject({ code: 'DUPLICATE_DOCUMENT' });
+      // A second draft, loaded before the first correction.
+      const stale = await fixture.hostAgent.put(path).send({
+        ...GUEST_DETAILS,
+        surname: 'Stale',
+        expectedUpdatedAt: updatedAt,
+      });
+      expect(stale.status).toBe(409);
+      // A registration always has a save time, so null never matches.
+      await fixture.hostAgent
+        .put(path)
+        .send({ ...GUEST_DETAILS, surname: 'Stale', expectedUpdatedAt: null })
+        .expect(409);
+      expect(
+        (await findBooking(fixture.bookingId)).guestRegistrations[0].details
+          .surname,
+      ).toBe('First');
     });
 
-    it('still saves without a precondition, and rejects a malformed one', async () => {
+    it('rejects a document another registration holds, with its code, on an add and a correction', async () => {
+      const fixture = await setUp(2);
+      expect((await addGuest(fixture.guestAgent)).status).toBe(201);
+      const sameDocument = {
+        ...GUEST_DETAILS,
+        documentNumber: ` ${GUEST_DETAILS.documentNumber.toLowerCase()} `,
+      };
+
+      const added = await fixture.hostAgent
+        .post(fixture.hostGuestsPath)
+        .send(sameDocument);
+      expect(added.status).toBe(409);
+      expect(added.body).toMatchObject({ code: 'DUPLICATE_DOCUMENT' });
+
+      const other = await fixture.hostAgent
+        .post(fixture.hostGuestsPath)
+        .send({ ...GUEST_DETAILS, documentNumber: 'OTHER1' })
+        .expect(201);
+      const corrected = await fixture.hostAgent
+        .put(
+          `${fixture.hostGuestsPath}/${(other.body as GuestRegistrationResponseDto).id}`,
+        )
+        .send(sameDocument);
+      expect(corrected.status).toBe(409);
+      expect(corrected.body).toMatchObject({ code: 'DUPLICATE_DOCUMENT' });
+    });
+
+    it('adds up to the guest count, and never lowers it below the registered guests', async () => {
+      const fixture = await setUp(1);
+
+      const added = await fixture.hostAgent
+        .post(fixture.hostGuestsPath)
+        .send(GUEST_DETAILS);
+      expect(added.status).toBe(201);
+      expect(added.body).toMatchObject({
+        author: 'host',
+        details: { surname: GUEST_DETAILS.surname },
+      });
+
+      const full = await fixture.hostAgent
+        .post(fixture.hostGuestsPath)
+        .send({ ...GUEST_DETAILS, documentNumber: 'OTHER1' });
+      expect(full.status).toBe(409);
+      expect(full.body).toMatchObject({ code: 'BOOKING_FULL' });
+
+      const bookingPath = `/api/bookings/${fixture.bookingId}`;
+      await fixture.hostAgent
+        .patch(bookingPath)
+        .send({ guestCount: 1 })
+        .expect(409);
+      // The removed way of choosing who stays is rejected outright.
+      await fixture.hostAgent
+        .patch(bookingPath)
+        .send({ guestCount: 1, guestRegistrationIds: [] })
+        .expect(400);
+
+      // After a release, the guest count can come down.
+      await fixture.hostAgent
+        .delete(
+          `${fixture.hostGuestsPath}/${(added.body as GuestRegistrationResponseDto).id}/registration`,
+        )
+        .expect(200);
+      const reduced = await fixture.hostAgent
+        .patch(bookingPath)
+        .send({ guestCount: 1 })
+        .expect(200);
+      expect(reduced.body).toMatchObject({
+        guestCount: 1,
+        guestRegistrations: [],
+      });
+    });
+
+    it('still corrects without a precondition, and rejects a malformed one', async () => {
       const fixture = await setUp();
+      await fixture.hostAgent
+        .post(fixture.hostGuestsPath)
+        .send(GUEST_DETAILS)
+        .expect(201);
+      const { path } = await firstRegistration(fixture.bookingId);
 
       expect(
-        (await fixture.hostAgent.put(fixture.hostGuestPath).send(GUEST_DETAILS))
-          .status,
+        (
+          await fixture.hostAgent
+            .put(path)
+            .send({ ...GUEST_DETAILS, surname: 'Again' })
+        ).status,
       ).toBe(200);
       expect(
         (
           await fixture.hostAgent
-            .put(fixture.hostGuestPath)
+            .put(path)
             .send({ ...GUEST_DETAILS, expectedUpdatedAt: 'yesterday' })
         ).status,
       ).toBe(400);
@@ -142,18 +229,19 @@ describe('Guest registration write preconditions (e2e)', () => {
         { surname: '   ' },
         { permanentHomeAddress: 'x'.repeat(501) },
         { visaNumber: 'x'.repeat(101) },
+        { expectedUpdatedAt: null },
       ]) {
         expect(
           (
             await fixture.hostAgent
-              .put(fixture.hostGuestPath)
+              .post(fixture.hostGuestsPath)
               .send({ ...GUEST_DETAILS, ...invalid })
           ).status,
         ).toBe(400);
       }
       expect(
-        (await findBooking(fixture.bookingId)).guestRegistrations[0].details,
-      ).toBeUndefined();
+        (await findBooking(fixture.bookingId)).guestRegistrations,
+      ).toHaveLength(0);
     });
   });
 });

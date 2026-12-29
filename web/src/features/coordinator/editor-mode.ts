@@ -1,18 +1,16 @@
-import type { CoordinatorGuestSlot } from '@/api/types';
+import type { CoordinatorGuestRegistration } from '@/api/types';
 
 /**
- * - `fill`: a pending registration, empty form.
+ * - `add`: a new registration, empty form (ADR 0004).
  * - `edit`: details the coordinator or host wrote, loaded for editing.
  * - `replace`: guest-written details, never loaded; an empty form whose save
  *   discards them.
  */
-export type EditorMode = 'fill' | 'edit' | 'replace';
+export type EditorMode = 'add' | 'edit' | 'replace';
 
-/** The editor a slot offers, from its status and author. */
-export function editorModeFor(slot: CoordinatorGuestSlot): EditorMode {
-  if (slot.status === 'pending') return 'fill';
-  // A submitted slot without an author counts as the guest's (fail closed).
-  return slot.author === 'coordinator' || slot.author === 'host'
-    ? 'edit'
-    : 'replace';
+/** The editor an existing registration offers, from its author. */
+export function editorModeFor(
+  registration: CoordinatorGuestRegistration,
+): Exclude<EditorMode, 'add'> {
+  return registration.author === 'guest' ? 'replace' : 'edit';
 }

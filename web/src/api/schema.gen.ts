@@ -227,6 +227,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/bookings/{bookingId}/guests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adds a guest registration, up to the guest count. A full booking is a
+         *     409 with code `BOOKING_FULL`; a document already in the booking is a
+         *     409 with `DUPLICATE_DOCUMENT`.
+         */
+        post: operations["BookingsController_addGuestRegistration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/bookings/{bookingId}/guests/{guestId}": {
         parameters: {
             query?: never;
@@ -235,7 +256,8 @@ export interface paths {
             cookie?: never;
         };
         get: operations["BookingsController_getGuestRegistration"];
-        put: operations["BookingsController_updateGuestRegistration"];
+        /** Corrects a guest registration; the author stays. */
+        put: operations["BookingsController_correctGuestRegistration"];
         post?: never;
         delete?: never;
         options?: never;
@@ -253,7 +275,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Returns a submitted registration to pending, removing its details. */
+        /**
+         * Releases a guest registration: removes it with its details and frees
+         *     its place for another submission.
+         */
         delete: operations["BookingsController_releaseGuestRegistration"];
         options?: never;
         head?: never;
@@ -324,10 +349,31 @@ export interface paths {
         put?: never;
         /**
          * Every call creates a new guest link token. The previous link stops
-         *     adding guests; sessions keep the registrations they already saved.
+         *     adding guests; registrations already submitted are kept.
          */
         post: operations["PublicBookingsController_generateGuestLink"];
         delete: operations["PublicBookingsController_revokeGuestLink"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/public/coordinator/guests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adds a guest registration for a guest who can't use the guest link, up
+         *     to the guest count. A full booking is a 409 with code `BOOKING_FULL`; a
+         *     document already in the booking is a 409 with `DUPLICATE_DOCUMENT`.
+         */
+        post: operations["PublicBookingsController_addCoordinatorGuestRegistration"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -341,19 +387,19 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Only for registrations the coordinator may see: pending, or written by
-         *     the coordinator or the host. A guest-written one is a 404.
+         * Only for registrations the coordinator may see: written by the
+         *     coordinator or the host. A guest-written one is a 404.
          */
         get: operations["PublicBookingsController_getCoordinatorGuestRegistration"];
         /**
-         * Writing over guest-written details needs `replaceGuestDetails`, and
-         *     discards them unseen.
+         * Corrects a guest registration. Writing over guest-written details needs
+         *     `replaceGuestDetails`, and discards them unseen.
          */
         put: operations["PublicBookingsController_updateCoordinatorGuestRegistration"];
         post?: never;
         /**
-         * Returns a submitted registration to pending, discarding its details
-         *     unseen. A pending one is a 404.
+         * Releases a guest registration: removes it, discarding its details
+         *     unseen, and frees its place. An unknown one is a 404.
          */
         delete: operations["PublicBookingsController_releaseCoordinatorGuestRegistration"];
         options?: never;
@@ -416,10 +462,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Adds a guest: submits the next pending registration. The guest can't
-         *     read it back or correct it. With none pending the response is a 409
-         *     with code `BOOKING_FULL`; a document already in the booking is a 409
-         *     with `DUPLICATE_DOCUMENT`.
+         * Adds a guest registration, up to the guest count. The guest can't read
+         *     it back or correct it. A full booking is a 409 with code `BOOKING_FULL`;
+         *     a document already in the booking is a 409 with `DUPLICATE_DOCUMENT`.
          */
         post: operations["PublicBookingsController_addGuestRegistration"];
         delete?: never;
@@ -534,7 +579,7 @@ export interface components {
              * @example 3
              */
             guestCount: number;
-            /** @description The extra guests; the lead guest is not among them */
+            /** @description The extra guests registered so far, in the order they were added; the lead guest is not among them */
             guestRegistrations: components["schemas"]["GuestRegistrationResponseDto"][];
             /**
              * @description Whether the guest link has been generated and is neither revoked nor expired
@@ -613,8 +658,8 @@ export interface components {
              * @example 3
              */
             guestCount: number;
-            /** @description The extra guests; the lead guest is not among them */
-            guestRegistrations: components["schemas"]["CoordinatorGuestSlotResponseDto"][];
+            /** @description The extra guests registered so far, in the order they were added; the lead guest is not among them */
+            guestRegistrations: components["schemas"]["CoordinatorGuestRegistrationSummaryResponseDto"][];
             /**
              * @description Whether the guest link has been generated and is neither revoked nor expired
              * @example true
@@ -628,32 +673,24 @@ export interface components {
              */
             submittedGuestCount: number;
         };
-        CoordinatorGuestSlotResponseDto: {
+        CoordinatorGuestRegistrationSummaryResponseDto: {
             /**
-             * @description Who entered the current details; absent while pending. Guest-written details are never shown to the coordinator, only replaced.
+             * @description Who entered the current details. Guest-written details are never shown to the coordinator, only replaced.
              * @example coordinator
              */
-            author?: components["schemas"]["RegistrationAuthor"];
-            /**
-             * @description Guest given names, once submitted
-             * @example John Michael
-             */
-            givenNames?: string;
+            author: components["schemas"]["RegistrationAuthor"];
+            /** @example John Michael */
+            givenNames: string;
             /** @example 507f1f77bcf86cd799439015 */
             id: string;
-            /** @example pending */
-            status: components["schemas"]["GuestRegistrationStatus"];
-            /**
-             * @description Guest surname, once submitted. Of guest-written details the coordinator sees only the name.
-             * @example Smith
-             */
-            surname?: string;
+            /** @example Smith */
+            surname: string;
             /**
              * Format: date-time
-             * @description Last save time, for the expectedUpdatedAt precondition of a write
+             * @description Last save time, for the expectedUpdatedAt precondition of a correction
              * @example 2026-07-15T14:00:00.000Z
              */
-            updatedAt?: string;
+            updatedAt: string;
         };
         CoordinatorGuestSubmissionDto: {
             /**
@@ -673,7 +710,7 @@ export interface components {
             documentNumber: string;
             /**
              * Format: date-time
-             * @description Precondition: the registration updatedAt the draft was based on, or null if it was never saved. A mismatch is rejected with 409. Omit to skip the check.
+             * @description Precondition: the registration updatedAt the draft was based on, or null for a lead guest that was never saved. A mismatch is rejected with 409. Omit to skip the check.
              */
             expectedUpdatedAt?: string | null;
             /**
@@ -861,7 +898,7 @@ export interface components {
             documentNumber: string;
             /**
              * Format: date-time
-             * @description Precondition: the registration updatedAt the draft was based on, or null if it was never saved. A mismatch is rejected with 409. Omit to skip the check.
+             * @description Precondition: the registration updatedAt the draft was based on, or null for a lead guest that was never saved. A mismatch is rejected with 409. Omit to skip the check.
              */
             expectedUpdatedAt?: string | null;
             /**
@@ -904,25 +941,25 @@ export interface components {
         };
         GuestRegistrationResponseDto: {
             /**
-             * @description Who entered the current details; absent while pending
+             * @description Who entered the current details
              * @example guest
              */
-            author?: components["schemas"]["RegistrationAuthor"];
-            details?: components["schemas"]["GuestDetailsResponseDto"];
+            author: components["schemas"]["RegistrationAuthor"];
+            details: components["schemas"]["GuestDetailsResponseDto"];
             /** @example 507f1f77bcf86cd799439015 */
             id: string;
-            /** @example submitted */
-            status: components["schemas"]["GuestRegistrationStatus"];
             /**
              * Format: date-time
+             * @description When the registration was added
              * @example 2026-07-15T10:30:00.000Z
              */
-            submittedAt?: string;
+            submittedAt: string;
             /**
              * Format: date-time
+             * @description Last save time, for the expectedUpdatedAt precondition of a correction
              * @example 2026-07-15T14:00:00.000Z
              */
-            updatedAt?: string;
+            updatedAt: string;
         };
         /** @enum {string} */
         GuestRegistrationStatus: "pending" | "submitted";
@@ -1173,14 +1210,12 @@ export interface components {
              */
             checkOut?: string;
             externalReference?: string;
-            /** @description All guests: the lead guest plus the extra guests. */
-            guestCount?: number;
             /**
-             * @description When supplied, this is the desired set of existing extra guest
-             *     registrations; omitted ones are deleted. The lead guest always stays, so
-             *     reducing to one guest keeps none.
+             * @description All guests: the lead guest plus the extra guests. It can't be lower
+             *     than the registrations already added plus the lead guest (409): release
+             *     registrations first.
              */
-            guestRegistrationIds?: string[];
+            guestCount?: number;
             /** @description Renames the lead guest; it can't be removed, so null is rejected. */
             leadGuest?: components["schemas"]["LeadGuestDto"];
         };
@@ -1684,6 +1719,31 @@ export interface operations {
             };
         };
     };
+    BookingsController_addGuestRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                bookingId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewGuestSubmissionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestRegistrationResponseDto"];
+                };
+            };
+        };
+    };
     BookingsController_getGuestRegistration: {
         parameters: {
             query?: never;
@@ -1706,7 +1766,7 @@ export interface operations {
             };
         };
     };
-    BookingsController_updateGuestRegistration: {
+    BookingsController_correctGuestRegistration: {
         parameters: {
             query?: never;
             header?: never;
@@ -1749,7 +1809,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["GuestRegistrationResponseDto"];
+                    "application/json": components["schemas"]["ReleaseRegistrationResponseDto"];
                 };
             };
         };
@@ -1888,6 +1948,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RevokeAccessResponseDto"];
+                };
+            };
+            /** @description Too many requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PublicBookingsController_addCoordinatorGuestRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewGuestSubmissionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestRegistrationResponseDto"];
                 };
             };
             /** @description Too many requests */

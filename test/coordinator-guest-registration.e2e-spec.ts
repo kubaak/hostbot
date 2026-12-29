@@ -11,7 +11,7 @@ import { useCoordinatorTestContext } from './coordinator-fixtures';
 const HOST_EMAIL = 'coordinator-fills-host@hostbot.test';
 
 /**
- * Coordinators fill in guest registrations for guests who can't. Of
+ * Coordinators add guest registrations for guests who can't. Of
  * guest-written details they see only the guest's name: not the rest on
  * their own routes, and nothing through the guest link they hold, which
  * never reads a registration back (ADR 0001, ADR 0002).
@@ -24,29 +24,27 @@ describe('Coordinator guest registration (e2e)', () => {
     hostWrite,
     waitForEmails,
     registrationPath,
+    coordinatorAdd,
     coordinatorBooking,
     coordinatorSlot,
     guestContext,
   } = context;
 
-  it('fills in a pending registration as a submission, and notifies the host', async () => {
+  it('adds a registration as a submission, and notifies the host', async () => {
     const fixture = await setUp();
-    const [guestId] = fixture.guestIds;
 
-    const write = await fixture.coordinatorAgent
-      .put(registrationPath(guestId))
-      .send({ ...GUEST_DETAILS, expectedUpdatedAt: null });
+    const write = await coordinatorAdd(fixture);
 
-    expect(write.status).toBe(200);
+    expect(write.status).toBe(201);
     const body = write.body as GuestRegistrationResponseDto;
-    expect(body.status).toBe('submitted');
     expect(body.author).toBe('coordinator');
-    expect(body.details?.surname).toBe(GUEST_DETAILS.surname);
+    expect(body.details.surname).toBe(GUEST_DETAILS.surname);
+    expect((await coordinatorBooking(fixture)).submittedGuestCount).toBe(1);
 
-    const read = await fixture.coordinatorAgent.get(registrationPath(guestId));
+    const read = await fixture.coordinatorAgent.get(registrationPath(body.id));
     expect(read.status).toBe(200);
     expect(
-      (read.body as GuestRegistrationResponseDto).details?.documentNumber,
+      (read.body as GuestRegistrationResponseDto).details.documentNumber,
     ).toBe(GUEST_DETAILS.documentNumber);
 
     const [email] = await waitForEmails(1);
@@ -57,8 +55,10 @@ describe('Coordinator guest registration (e2e)', () => {
 
   it('emails the host a correction when the coordinator corrects details it entered', async () => {
     const fixture = await setUp();
-    const path = registrationPath(fixture.guestIds[0]);
-    await fixture.coordinatorAgent.put(path).send(GUEST_DETAILS).expect(200);
+    const added = await coordinatorAdd(fixture).expect(201);
+    const path = registrationPath(
+      (added.body as GuestRegistrationResponseDto).id,
+    );
     await waitForEmails(1);
 
     await fixture.coordinatorAgent
@@ -135,16 +135,13 @@ describe('Coordinator guest registration (e2e)', () => {
     expect(replaced.status).toBe(409);
     expect(
       (await findBooking(context.app(), fixture.bookingId))
-        .guestRegistrations[0].details?.surname,
+        .guestRegistrations[0].details.surname,
     ).toBe('Newer');
   });
 
-  it('leaves a registration the coordinator filled in out of reach of a new guest', async () => {
+  it('fills the booking with a registration the coordinator added, so the guest link adds no more', async () => {
     const fixture = await setUp();
-    await fixture.coordinatorAgent
-      .put(registrationPath(fixture.guestIds[0]))
-      .send(GUEST_DETAILS)
-      .expect(200);
+    await coordinatorAdd(fixture).expect(201);
 
     const response = await addGuest(fixture.guestAgent, {
       documentNumber: 'OTHER1',
@@ -153,6 +150,10 @@ describe('Coordinator guest registration (e2e)', () => {
     expect(response.status).toBe(409);
     expect(response.body).toMatchObject({ code: 'BOOKING_FULL' });
     expect((await guestContext(fixture.guestAgent)).newGuests).toBe('full');
+
+    const another = await coordinatorAdd(fixture, { documentNumber: 'OTHER2' });
+    expect(another.status).toBe(409);
+    expect(another.body).toMatchObject({ code: 'BOOKING_FULL' });
   });
 
   it("keeps a guest's registration guest-written after a host correction", async () => {
@@ -172,13 +173,13 @@ describe('Coordinator guest registration (e2e)', () => {
     await hostWrite(fixture, { surname: 'HostFilled' });
 
     const read = await fixture.coordinatorAgent.get(
-      registrationPath(fixture.guestIds[0]),
+      registrationPath(fixture.submittedGuestId!),
     );
 
     expect(read.status).toBe(200);
     const body = read.body as GuestRegistrationResponseDto;
     expect(body.author).toBe('host');
-    expect(body.details?.surname).toBe('HostFilled');
+    expect(body.details.surname).toBe('HostFilled');
   });
 
   it("never shows a guest's details through the guest link the coordinator holds", async () => {
@@ -212,7 +213,7 @@ describe('Coordinator guest registration (e2e)', () => {
     ).toBe(404);
     expect(
       (await findBooking(context.app(), fixture.bookingId))
-        .guestRegistrations[0].details?.surname,
+        .guestRegistrations[0].details.surname,
     ).toBe('Secret');
   });
 
@@ -222,14 +223,11 @@ describe('Coordinator guest registration (e2e)', () => {
       .delete(`/api/bookings/${fixture.bookingId}/coordinator-access`)
       .expect(200);
 
-    const write = await fixture.coordinatorAgent
-      .put(registrationPath(fixture.guestIds[0]))
-      .send(GUEST_DETAILS);
+    const write = await coordinatorAdd(fixture);
 
     expect(write.status).toBe(404);
     expect(
-      (await findBooking(context.app(), fixture.bookingId))
-        .guestRegistrations[0].status,
-    ).toBe('pending');
+      (await findBooking(context.app(), fixture.bookingId)).guestRegistrations,
+    ).toHaveLength(0);
   });
 });

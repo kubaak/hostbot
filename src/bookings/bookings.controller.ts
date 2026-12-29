@@ -15,7 +15,7 @@ import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 import { HostBookingService } from './services/host-booking.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { UpdateBookingDto } from './dto/update-booking.dto';
-import { GuestDto } from './dto/guest.dto';
+import { GuestDto, NewGuestSubmissionDto } from './dto/guest.dto';
 import {
   BookingDetailResponseDto,
   BookingResponseDto,
@@ -26,6 +26,7 @@ import { LeadGuestResponseDto } from './dto/lead-guest.dto';
 import {
   GuestLinkTokenResponseDto,
   RegenerateCoordinatorTokenResponseDto,
+  ReleaseRegistrationResponseDto,
   RevokeAccessResponseDto,
 } from './dto/coordinator.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -106,14 +107,30 @@ export class BookingsController {
     );
   }
 
+  /**
+   * Adds a guest registration, up to the guest count. A full booking is a
+   * 409 with code `BOOKING_FULL`; a document already in the booking is a
+   * 409 with `DUPLICATE_DOCUMENT`.
+   */
+  @Post('bookings/:bookingId/guests')
+  @HttpCode(HttpStatus.CREATED)
+  async addGuestRegistration(
+    @CurrentHostId() hostId: string,
+    @Param('bookingId') bookingId: string,
+    @Body() dto: NewGuestSubmissionDto,
+  ): Promise<GuestRegistrationResponseDto> {
+    return this.hostBookingService.addGuestRegistration(hostId, bookingId, dto);
+  }
+
+  /** Corrects a guest registration; the author stays. */
   @Put('bookings/:bookingId/guests/:guestId')
-  async updateGuestRegistration(
+  async correctGuestRegistration(
     @CurrentHostId() hostId: string,
     @Param('bookingId') bookingId: string,
     @Param('guestId') guestId: string,
     @Body() dto: GuestDto,
   ): Promise<GuestRegistrationResponseDto> {
-    return this.hostBookingService.updateGuestRegistration(
+    return this.hostBookingService.correctGuestRegistration(
       hostId,
       bookingId,
       guestId,
@@ -122,7 +139,8 @@ export class BookingsController {
   }
 
   /**
-   * Returns a submitted registration to pending, removing its details.
+   * Releases a guest registration: removes it with its details and frees
+   * its place for another submission.
    */
   @Delete('bookings/:bookingId/guests/:guestId/registration')
   @HttpCode(HttpStatus.OK)
@@ -130,7 +148,7 @@ export class BookingsController {
     @CurrentHostId() hostId: string,
     @Param('bookingId') bookingId: string,
     @Param('guestId') guestId: string,
-  ): Promise<GuestRegistrationResponseDto> {
+  ): Promise<ReleaseRegistrationResponseDto> {
     return this.hostBookingService.releaseGuestRegistration(
       hostId,
       bookingId,

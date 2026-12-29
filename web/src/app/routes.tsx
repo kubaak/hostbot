@@ -60,6 +60,14 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <Navigate to="bookings" replace /> },
           {
+            path: 'bookings/:bookingId/guests/new',
+            lazy: async () => ({
+              Component: (
+                await import('@/features/guest-registration/HostGuestPage')
+              ).HostNewGuestPage,
+            }),
+          },
+          {
             path: 'bookings/:bookingId/guests/:guestId',
             lazy: async () => ({
               Component: (

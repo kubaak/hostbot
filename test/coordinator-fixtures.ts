@@ -2,6 +2,7 @@ import type { GuestBookingContextResponseDto } from '../src/bookings/dto/guest-r
 import type { CoordinatorBookingResponseDto } from '../src/bookings/dto/coordinator.dto';
 import {
   createCoordinatorSession,
+  GUEST_DETAILS,
   type TestAgent,
 } from './guest-registration-fixtures';
 import {
@@ -22,6 +23,11 @@ export interface CoordinatorTestContext extends Omit<
   /** `extraGuests` besides the lead guest; one by default. */
   setUp: (extraGuests?: number) => Promise<CoordinatorFixture>;
   registrationPath: (guestId: string) => string;
+  /** The coordinator adds a registration; returns the response. */
+  coordinatorAdd: (
+    fixture: CoordinatorFixture,
+    details?: Record<string, unknown>,
+  ) => ReturnType<TestAgent['post']>;
   coordinatorBooking: (
     fixture: CoordinatorFixture,
   ) => Promise<CoordinatorBookingResponseDto>;
@@ -52,6 +58,15 @@ export function useCoordinatorTestContext(
 
   function registrationPath(guestId: string): string {
     return `/api/public/coordinator/guests/${guestId}/registration`;
+  }
+
+  function coordinatorAdd(
+    fixture: CoordinatorFixture,
+    details: Record<string, unknown> = {},
+  ) {
+    return fixture.coordinatorAgent
+      .post('/api/public/coordinator/guests')
+      .send({ ...GUEST_DETAILS, ...details });
   }
 
   async function coordinatorBooking(
@@ -86,6 +101,7 @@ export function useCoordinatorTestContext(
     ...context,
     setUp,
     registrationPath,
+    coordinatorAdd,
     coordinatorBooking,
     coordinatorSlot,
     guestContext,

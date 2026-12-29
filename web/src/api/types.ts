@@ -43,11 +43,12 @@ export type CreateBookingResponse = Schemas['CreateBookingResponseDto'];
 
 /**
  * Every field is optional, but the API rejects an empty update. Both dates
- * must be sent together, and `guestRegistrationIds` (the slots to keep) is
- * required exactly when `guestCount` decreases.
+ * must be sent together. `guestCount` can't drop below the registrations
+ * plus the lead guest (409): registrations are released first.
  */
 export type UpdateBookingRequest = Schemas['UpdateBookingDto'];
 
+/** Only the lead guest is ever pending. */
 export type GuestRegistrationStatus = Schemas['GuestRegistrationStatus'];
 
 /** ISO 3166-1 alpha-3 code; display names are in `src/locales`. */
@@ -57,7 +58,7 @@ export type CitizenshipCode = Schemas['CitizenshipCode'];
 export type PurposeCode = Schemas['PurposeCode'];
 export type GuestDetails = Schemas['GuestDetailsResponseDto'];
 
-/** `updatedAt` is omitted by the API for slots that were never submitted. */
+/** An extra guest's registration: it exists only once submitted (ADR 0004). */
 export type GuestRegistration = Schemas['GuestRegistrationResponseDto'];
 
 /** The guest form's fields, without the write precondition. */
@@ -65,8 +66,9 @@ export type GuestInput = Omit<Schemas['GuestDto'], 'expectedUpdatedAt'>;
 
 /**
  * Guest save with its write precondition: the `updatedAt` the draft was based
- * on, or null if the slot was never saved. A mismatch is rejected with a 409.
- * The API lets it be omitted, but the SPA always sends it.
+ * on, or null for a lead guest that was never saved. A mismatch is rejected
+ * with a 409. The API lets it be omitted, but the SPA always sends it on a
+ * correction. Adding a registration sends a plain `GuestInput`.
  */
 export interface GuestSaveBody extends GuestInput {
   expectedUpdatedAt: IsoDateTime | null;
@@ -88,12 +90,13 @@ export type CoordinatorSession = Schemas['CoordinatorSessionResponseDto'];
 export type RegistrationAuthor = Schemas['RegistrationAuthor'];
 
 /**
- * Slot state and the guest's name only. Details the coordinator may see
- * (author coordinator or host) are read one registration at a time; the rest
- * of guest-written ones are never sent to the coordinator, which can only
- * replace or release them.
+ * A registration's author and the guest's name only. Details the coordinator
+ * may see (author coordinator or host) are read one registration at a time;
+ * the rest of guest-written ones are never sent to the coordinator, which can
+ * only replace or release them.
  */
-export type CoordinatorGuestSlot = Schemas['CoordinatorGuestSlotResponseDto'];
+export type CoordinatorGuestRegistration =
+  Schemas['CoordinatorGuestRegistrationSummaryResponseDto'];
 
 /**
  * A coordinator's save. `replaceGuestDetails` is required to write over

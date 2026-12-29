@@ -3,14 +3,15 @@ import { useEffect, useState } from 'react';
 import { apiRequest } from '@/api/client';
 import {
   describeError,
+  isApiError,
   isConcurrentChange,
   isPublicAccessLost,
 } from '@/api/errors';
 import { queryKeys } from '@/api/query-keys';
 import type {
   CoordinatorBooking,
+  CoordinatorGuestRegistration,
   CoordinatorGuestSaveBody,
-  CoordinatorGuestSlot,
   GuestInput,
   GuestRegistration,
   IsoDateTime,
@@ -29,36 +30,39 @@ const registrationPath = (guestId: string) =>
   `/public/coordinator/guests/${encodeURIComponent(guestId)}/registration`;
 
 /**
- * The coordinator's form for one guest registration. Details live in
- * component state only, never in the query cache. When the slot changes
- * under it so that this editor no longer applies (the guest filled it in
- * meanwhile), `onClose` is called with a notice for the row.
+ * The coordinator's form for one guest registration, or with `add` for a
+ * new one. Details live in component state only, never in the query cache.
+ * When the registration changes under it so that this editor no longer
+ * applies (it was released meanwhile), `onClose` is called with a notice.
  *
- * A save in `fill` or `replace` mode makes the details the coordinator's,
- * so the editor then switches to `edit` with the saved registration: a later
- * conflict reloads the latest details instead of closing as unavailable.
+ * A save in `replace` mode makes the details the coordinator's, so the
+ * editor then switches to `edit` with the saved registration: a later
+ * conflict reloads the latest details instead of closing as unavailable. A
+ * save in `add` mode closes the editor with a notice: the new registration
+ * then has its own row.
  */
 export function CoordinatorGuestEditor({
   bookingId,
-  slot,
+  registration: listed,
   mode: initialMode,
   onClose,
 }: {
   bookingId: string;
-  slot: CoordinatorGuestSlot;
+  /** The registration as the booking lists it; left out with `add`. */
+  registration?: CoordinatorGuestRegistration;
   mode: EditorMode;
   onClose: (notice?: string) => void;
 }) {
   const queryClient = useQueryClient();
   const bookingKey = queryKeys.coordinator.booking(bookingId);
-  const path = registrationPath(slot.id);
+  const path = listed ? registrationPath(listed.id) : '';
   const [mode, setMode] = useState(initialMode);
 
   // The version the empty form starts from, fixed when it opens, so a
-  // guest's save after that makes this save a 409 rather than being
+  // host's correction after that makes this save a 409 rather than being
   // overwritten unseen.
   const [openedVersion] = useState<IsoDateTime | null>(
-    initialMode === 'replace' ? (slot.updatedAt ?? null) : null,
+    initialMode === 'replace' ? (listed?.updatedAt ?? null) : null,
   );
   const [registration, setRegistration] = useState<GuestRegistration | null>(
     null,
@@ -96,6 +100,25 @@ export function CoordinatorGuestEditor({
   }, [initialMode, path, attempt]);
 
   async function save(body: GuestInput, expectedUpdatedAt: IsoDateTime | null) {
+    if (mode === 'add') {
+      try {
+        await apiRequest<GuestRegistration>('/public/coordinator/guests', {
+          method: 'POST',
+          body,
+        });
+      } catch (cause) {
+        // A full booking or a lost race: show the current guests.
+        if (isPublicAccessLost(cause) || isApiError(cause, 'conflict')) {
+          void queryClient.invalidateQueries({ queryKey: bookingKey });
+        }
+        throw cause;
+      }
+      // Not awaited: the new registration's row follows.
+      void queryClient.invalidateQueries({ queryKey: bookingKey });
+      onClose(text.added);
+      return;
+    }
+
     const request: CoordinatorGuestSaveBody = {
       ...body,
       expectedUpdatedAt,
@@ -110,7 +133,7 @@ export function CoordinatorGuestEditor({
       void queryClient.invalidateQueries({ queryKey: bookingKey });
       setRegistration(saved);
       setMode('edit');
-      return saved.updatedAt ?? null;
+      return saved.updatedAt;
     } catch (cause) {
       if (isPublicAccessLost(cause) || isConcurrentChange(cause)) {
         void queryClient.invalidateQueries({ queryKey: bookingKey });
@@ -125,7 +148,7 @@ export function CoordinatorGuestEditor({
       try {
         const value = await apiRequest<GuestRegistration>(path);
         setRegistration(value);
-        return value.updatedAt ?? null;
+        return value.updatedAt;
       } catch (cause) {
         if (isPublicAccessLost(cause)) {
           await refreshBooking();
@@ -137,13 +160,17 @@ export function CoordinatorGuestEditor({
     }
 
     const booking = await refreshBooking();
-    const latest = booking.guestRegistrations.find(({ id }) => id === slot.id);
+    // Nothing to review for a new registration: the next save adds it.
+    if (mode === 'add') return null;
+    const latest = booking.guestRegistrations.find(
+      ({ id }) => id === listed?.id,
+    );
     if (!latest || editorModeFor(latest) !== mode) {
       onClose(text.detailsUnavailable);
       return;
     }
     // Replacing still discards whatever the guest entered, unseen.
-    return latest.updatedAt ?? null;
+    return latest.updatedAt;
   }
 
   return (

@@ -33,12 +33,18 @@ const booking: CoordinatorBooking = {
   },
   checkIn: '2030-01-01',
   checkOut: '2030-01-03',
+  // The lead guest, one registered guest, and room for one more.
   guestCount: 3,
   submittedGuestCount: 1,
   hasActiveGuestLink: false,
   guestRegistrations: [
-    { id: firstGuest, status: 'submitted' },
-    { id: secondGuest, status: 'pending' },
+    {
+      id: firstGuest,
+      author: 'guest',
+      surname: 'Novak',
+      givenNames: 'Jan',
+      updatedAt: '2030-01-01T10:00:00.000Z',
+    },
   ],
 };
 
@@ -281,7 +287,7 @@ describe('Coordinator page', () => {
         'DELETE /public/sessions/coordinator': () => ({ status: 204 }),
       });
       const { user } = renderApp(`/coordinator/${bookingId}`);
-      await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
+      await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
       const link = within(panel());
       const label =
         action === 'generate'
@@ -337,7 +343,7 @@ describe('Coordinator page', () => {
     },
   );
 
-  it('shows the guest link state and the slots', async () => {
+  it('shows the guest link state, the registrations and how many guests are missing', async () => {
     mockApi({ 'GET /public/coordinator/booking': () => json(booking) });
     renderApp(`/coordinator/${bookingId}`);
 
@@ -359,11 +365,30 @@ describe('Coordinator page', () => {
         name: 'Clear registration',
       }),
     ).toBeInTheDocument();
-    expect(within(slot('Guest 3')).getByText('Pending')).toBeInTheDocument();
+    // No placeholder row for the missing guest, only the count.
     expect(
-      within(slot('Guest 3')).queryByRole('button', {
-        name: 'Clear registration',
-      }),
+      screen.queryByRole('heading', { level: 3, name: 'Guest 3' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText('1 more guest still to register.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Add a guest' }),
+    ).toBeInTheDocument();
+  });
+
+  it('offers no new guest once all are registered', async () => {
+    mockApi({
+      'GET /public/coordinator/booking': () =>
+        json({ ...booking, guestCount: 2 }),
+    });
+    renderApp(`/coordinator/${bookingId}`);
+
+    expect(
+      await screen.findByText('All guests are registered.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Add a guest' }),
     ).not.toBeInTheDocument();
   });
 
@@ -385,29 +410,14 @@ describe('Coordinator page', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('shows the names of registered guests and marks the rest unnamed', async () => {
-    const named: CoordinatorBooking = {
-      ...booking,
-      guestRegistrations: [
-        {
-          ...booking.guestRegistrations[0],
-          author: 'guest',
-          surname: 'Novak',
-          givenNames: 'Jan',
-        },
-        booking.guestRegistrations[1],
-      ],
-    };
-    mockApi({ 'GET /public/coordinator/booking': () => json(named) });
+  it('shows the names and authors of registered guests', async () => {
+    mockApi({ 'GET /public/coordinator/booking': () => json(booking) });
     renderApp(`/coordinator/${bookingId}`);
 
     await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     expect(within(slot('Guest 2')).getByText('Jan Novak')).toBeInTheDocument();
     expect(
       within(slot('Guest 2')).getByText('Filled in by the guest'),
-    ).toBeInTheDocument();
-    expect(
-      within(slot('Guest 3')).getByText('Not registered yet'),
     ).toBeInTheDocument();
   });
 
@@ -461,7 +471,7 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
@@ -570,7 +580,7 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
@@ -594,7 +604,7 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
@@ -624,7 +634,7 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
@@ -685,7 +695,7 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
@@ -719,7 +729,7 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
@@ -745,7 +755,7 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
@@ -805,17 +815,14 @@ describe('Coordinator page', () => {
     ['generate', false],
     ['revoke', true],
   ] as const)(
-    'refreshes progress on the slots after a successful %s',
+    'refreshes progress on the guests after a successful %s',
     async (action, linkBefore) => {
-      // Guest 2 submits while the page still shows them as pending.
+      // Guest 2 submits while the page still shows nobody registered.
       let server: CoordinatorBooking = {
         ...booking,
         hasActiveGuestLink: linkBefore,
         submittedGuestCount: 0,
-        guestRegistrations: [
-          { id: firstGuest, status: 'pending' },
-          { id: secondGuest, status: 'pending' },
-        ],
+        guestRegistrations: [],
       };
       mockApi({
         'GET /public/coordinator/booking': () => json(server),
@@ -830,8 +837,7 @@ describe('Coordinator page', () => {
           },
       });
       const { user } = renderApp(`/coordinator/${bookingId}`);
-      await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
-      expect(within(slot('Guest 2')).getByText('Pending')).toBeInTheDocument();
+      await screen.findByText('2 more guests still to register.');
 
       const link = within(panel());
       if (action === 'generate') {
@@ -846,7 +852,7 @@ describe('Coordinator page', () => {
       }
 
       expect(
-        await within(slot('Guest 2')).findByText('Submitted'),
+        await screen.findByRole('heading', { level: 3, name: 'Guest 2' }),
       ).toBeInTheDocument();
       expect(
         link.getByText(
@@ -876,7 +882,7 @@ describe('Coordinator page', () => {
       [`POST ${guestLinkPath}`]: () => json({ guestLinkToken: 'fresh-link' }),
     });
     const { user, queryClient } = renderApp(`/coordinator/${bookingId}`);
-    await screen.findByRole('heading', { name: 'Guest 3' });
+    await screen.findByRole('heading', { name: 'Guest 2' });
     const refresh = queryClient.refetchQueries({
       queryKey: ['coordinator', bookingId],
     });
@@ -915,7 +921,7 @@ describe('Coordinator page', () => {
         }),
     });
     const { user, queryClient } = renderApp(`/coordinator/${bookingId}`);
-    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     const link = within(panel());
     await user.click(link.getByRole('button', { name: 'Generate guest link' }));
 
@@ -972,7 +978,7 @@ describe('Coordinator page', () => {
     });
     const { user, queryClient } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
@@ -1063,7 +1069,7 @@ describe('Coordinator page', () => {
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
 
-    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
     await user.click(
       within(panel()).getByRole('button', { name: 'Generate guest link' }),
     );
@@ -1078,7 +1084,7 @@ describe('Coordinator page', () => {
     expect(within(panel()).queryByText(/Reload/)).not.toBeInTheDocument();
   });
 
-  it('clears a submitted registration after confirming, before the re-read lands', async () => {
+  it('clears a registration after confirming, removing it before the re-read lands', async () => {
     let reads = 0;
     const api = mockApi({
       'GET /public/coordinator/booking': () => {
@@ -1100,17 +1106,20 @@ describe('Coordinator page', () => {
     ).toHaveLength(0);
     await user.click(row.getByRole('button', { name: 'Yes, clear' }));
 
-    expect(await row.findByText('Registration cleared.')).toBeInTheDocument();
-    expect(row.getByText('Pending')).toBeInTheDocument();
-    expect(row.getByText('Not registered yet')).toBeInTheDocument();
     expect(
-      row.queryByRole('button', { name: 'Clear registration' }),
+      await screen.findByText('Registration cleared.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { level: 3, name: 'Guest 2' }),
     ).not.toBeInTheDocument();
+    expect(
+      screen.getByText('2 more guests still to register.'),
+    ).toBeInTheDocument();
     expect(screen.getByText('0 of 3 guests submitted')).toBeInTheDocument();
     await waitFor(() => expect(reads).toBe(2));
   });
 
-  it('says the registration is already empty when a clear 404s and the booking is readable', async () => {
+  it('says the registration is already gone when a clear 404s and the booking is readable', async () => {
     mockApi({
       'GET /public/coordinator/booking': () => json(booking),
       [`DELETE ${releasePath(firstGuest)}`]: () =>
@@ -1124,7 +1133,7 @@ describe('Coordinator page', () => {
     await user.click(row.getByRole('button', { name: 'Yes, clear' }));
 
     expect(
-      await row.findByText(/This registration is already empty/),
+      await row.findByText(/This registration is already gone/),
     ).toBeInTheDocument();
     expect(
       screen.queryByText(/This coordinator link is unavailable/),
@@ -1275,63 +1284,112 @@ describe('Coordinator guest details', () => {
     }
   }
 
-  it('fills in a pending registration without a replace flag', async () => {
+  it('adds a guest without a precondition or replace flag, then closes the form', async () => {
+    let added = false;
     const api = mockApi({
-      'GET /public/coordinator/booking': () => json(booking),
-      [`PUT ${registrationPath(secondGuest)}`]: () =>
-        json({
-          id: secondGuest,
-          status: 'submitted',
-          author: 'coordinator',
-          details: { ...details, hasPermanentResidenceInCzechRepublic: true },
-          updatedAt: '2030-01-01T00:00:00.000Z',
-        }),
+      'GET /public/coordinator/booking': () =>
+        json(
+          added
+            ? {
+                ...booking,
+                submittedGuestCount: 2,
+                guestRegistrations: [
+                  ...booking.guestRegistrations,
+                  {
+                    id: secondGuest,
+                    author: 'coordinator',
+                    surname: details.surname,
+                    givenNames: details.givenNames,
+                    updatedAt: '2030-01-01T00:00:00.000Z',
+                  },
+                ],
+              }
+            : booking,
+        ),
+      'POST /public/coordinator/guests': () => {
+        added = true;
+        return json(
+          {
+            id: secondGuest,
+            author: 'coordinator',
+            details: { ...details, hasPermanentResidenceInCzechRepublic: true },
+            submittedAt: '2030-01-01T00:00:00.000Z',
+            updatedAt: '2030-01-01T00:00:00.000Z',
+          },
+          201,
+        );
+      },
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
-    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
-    const row = within(slot('Guest 3'));
-
-    await user.click(row.getByRole('button', { name: 'Fill in details' }));
-    fill(
-      row
-        .getByRole('button', { name: 'Save registration' })
-        .closest('li') as HTMLElement,
+    await user.click(
+      await screen.findByRole('button', { name: 'Add a guest' }),
     );
-    await user.click(row.getByRole('button', { name: 'Save registration' }));
+    const form = screen
+      .getByRole('heading', { level: 3, name: 'New guest' })
+      .closest('div') as HTMLElement;
 
+    fill(form);
+    await user.click(
+      within(form).getByRole('button', { name: 'Save registration' }),
+    );
+
+    expect(await screen.findByText('Guest added.')).toBeInTheDocument();
     expect(
-      await row.findByText('Your registration has been saved.'),
+      await screen.findByRole('heading', { level: 3, name: 'Guest 3' }),
     ).toBeInTheDocument();
-    const put = api.requests.find((request) => request.method === 'PUT');
-    expect(put?.body).toMatchObject({
+    expect(
+      screen.queryByRole('button', { name: 'Add a guest' }),
+    ).not.toBeInTheDocument();
+    const post = api.requests.find((request) => request.method === 'POST');
+    expect(post?.body).toEqual({
       ...details,
       hasPermanentResidenceInCzechRepublic: true,
-      expectedUpdatedAt: null,
     });
-    expect(put?.body).not.toHaveProperty('replaceGuestDetails');
+  });
+
+  it('shows a full booking when the guest count was reached meanwhile', async () => {
+    mockApi({
+      'GET /public/coordinator/booking': () => json(booking),
+      'POST /public/coordinator/guests': () =>
+        json(
+          {
+            statusCode: 409,
+            message: 'All guests of this booking are already registered.',
+            code: 'BOOKING_FULL',
+          },
+          409,
+        ),
+    });
+    const { user } = renderApp(`/coordinator/${bookingId}`);
+    await user.click(
+      await screen.findByRole('button', { name: 'Add a guest' }),
+    );
+    const form = screen
+      .getByRole('heading', { level: 3, name: 'New guest' })
+      .closest('div') as HTMLElement;
+
+    fill(form);
+    await user.click(
+      within(form).getByRole('button', { name: 'Save registration' }),
+    );
+
+    expect(
+      await within(form).findByText(
+        /All guests of this booking are already registered/,
+      ),
+    ).toBeInTheDocument();
   });
 
   it('replaces guest-written details from an empty form, never reading them', async () => {
-    const guestWritten: CoordinatorBooking = {
-      ...booking,
-      guestRegistrations: [
-        {
-          id: firstGuest,
-          status: 'submitted',
-          author: 'guest',
-          updatedAt: '2030-01-01T10:00:00.000Z',
-        },
-        booking.guestRegistrations[1],
-      ],
-    };
     // No GET of the registration is declared, so reading it would fail.
     const api = mockApi({
-      'GET /public/coordinator/booking': () => json(guestWritten),
+      'GET /public/coordinator/booking': () => json(booking),
       [`PUT ${registrationPath(firstGuest)}`]: () =>
         json({
           id: firstGuest,
-          status: 'submitted',
           author: 'coordinator',
+          details: { ...details, hasPermanentResidenceInCzechRepublic: true },
+          submittedAt: '2030-01-01T09:00:00.000Z',
           updatedAt: '2030-01-01T11:00:00.000Z',
         }),
     });
@@ -1368,13 +1426,13 @@ describe('Coordinator guest details', () => {
     });
   });
 
-  it('stays open on a later conflict after a fill save, reloading the latest details', async () => {
+  it('stays open on a later conflict after a replace save, reloading the latest details', async () => {
     const saved = {
-      id: secondGuest,
-      status: 'submitted',
+      id: firstGuest,
       author: 'coordinator',
       details: { ...details, hasPermanentResidenceInCzechRepublic: true },
-      updatedAt: '2030-01-01T10:00:00.000Z',
+      submittedAt: '2030-01-01T09:00:00.000Z',
+      updatedAt: '2030-01-01T10:30:00.000Z',
     } as const;
     // The host corrected the registration after the coordinator's save.
     const hostCorrected = {
@@ -1389,14 +1447,17 @@ describe('Coordinator guest details', () => {
     ];
     const api = mockApi({
       'GET /public/coordinator/booking': () => json(booking),
-      [`PUT ${registrationPath(secondGuest)}`]: () => puts.shift()!,
-      [`GET ${registrationPath(secondGuest)}`]: () => json(hostCorrected),
+      [`PUT ${registrationPath(firstGuest)}`]: () => puts.shift()!,
+      [`GET ${registrationPath(firstGuest)}`]: () => json(hostCorrected),
     });
     const { user } = renderApp(`/coordinator/${bookingId}`);
-    await screen.findByRole('heading', { level: 3, name: 'Guest 3' });
-    const row = within(slot('Guest 3'));
+    await screen.findByRole('heading', { level: 3, name: 'Guest 2' });
+    const row = within(slot('Guest 2'));
 
-    await user.click(row.getByRole('button', { name: 'Fill in details' }));
+    await user.click(row.getByRole('button', { name: 'Enter new details' }));
+    await user.click(
+      row.getByRole('button', { name: 'Yes, enter new details' }),
+    );
     const save = row.getByRole('button', { name: 'Save registration' });
     fill(save.closest('li') as HTMLElement);
     await user.click(save);
@@ -1426,14 +1487,16 @@ describe('Coordinator guest details', () => {
     const bodies = api.requests
       .filter((request) => request.method === 'PUT')
       .map((request) => request.body);
+    expect(bodies[0]).toMatchObject({ replaceGuestDetails: true });
     expect(bodies[1]).toMatchObject({
-      expectedUpdatedAt: '2030-01-01T10:00:00.000Z',
+      expectedUpdatedAt: '2030-01-01T10:30:00.000Z',
     });
     expect(bodies[2]).toMatchObject({
       givenNames: 'Jana',
       expectedUpdatedAt: '2030-01-01T11:00:00.000Z',
     });
-    for (const body of bodies) {
+    // Once the details are the coordinator's, later saves correct them.
+    for (const body of bodies.slice(1)) {
       expect(body).not.toHaveProperty('replaceGuestDetails');
     }
   });
@@ -1442,13 +1505,7 @@ describe('Coordinator guest details', () => {
     const coordinatorWritten: CoordinatorBooking = {
       ...booking,
       guestRegistrations: [
-        {
-          id: firstGuest,
-          status: 'submitted',
-          author: 'coordinator',
-          updatedAt: '2030-01-01T10:00:00.000Z',
-        },
-        booking.guestRegistrations[1],
+        { ...booking.guestRegistrations[0], author: 'coordinator' },
       ],
     };
     mockApi({
@@ -1456,9 +1513,9 @@ describe('Coordinator guest details', () => {
       [`GET ${registrationPath(firstGuest)}`]: () =>
         json({
           id: firstGuest,
-          status: 'submitted',
           author: 'coordinator',
           details: { ...details, hasPermanentResidenceInCzechRepublic: true },
+          submittedAt: '2030-01-01T10:00:00.000Z',
           updatedAt: '2030-01-01T10:00:00.000Z',
         }),
     });
@@ -1506,7 +1563,6 @@ describe('Coordinator lead guest', () => {
     expect(headings.map((heading) => heading.textContent)).toEqual([
       leadSlot,
       'Guest 2',
-      'Guest 3',
     ]);
     const row = within(slot(leadSlot));
     expect(row.getByText('Jana Nováková')).toBeInTheDocument();

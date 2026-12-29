@@ -6,15 +6,13 @@ import type { BookingDetail, UpdateBookingRequest } from '@/api/types';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { TextField } from '@/components/ui/text-field';
-import { cn } from '@/lib/cn';
 import { strings } from '@/locales';
 import { useUpdateBooking } from './api';
 import {
   buildUpdateRequest,
   createEditBookingSchema,
-  defaultKeepIds,
   editDefaults,
-  guestName,
+  minimumGuestCount,
   type EditBookingFormValues,
 } from './booking-form';
 
@@ -52,47 +50,16 @@ export function EditBookingForm({
   });
 
   const values = useWatch({ control });
-  const guestCount = values.guestCount;
 
-  const decreasing =
-    typeof guestCount === 'number' &&
-    Number.isInteger(guestCount) &&
-    guestCount >= 1 &&
-    guestCount < booking.guestCount;
-
-  // The count includes the lead guest, who always stays: only extra guests
-  // are chosen to keep.
-  const keepCount = decreasing ? guestCount - 1 : 0;
-
-  // The host's own choice of slots to keep, only valid for the count it was
-  // made for. Otherwise the default applies: submitted slots first.
-  const [selection, setSelection] = useState<{
-    count: number;
-    ids: string[];
-  } | null>(null);
-
-  const slotIds = new Set(booking.guestRegistrations.map(({ id }) => id));
-  const keepIds =
-    decreasing && selection?.count === guestCount
-      ? selection.ids.filter((id) => slotIds.has(id))
-      : decreasing
-        ? defaultKeepIds(booking.guestRegistrations, keepCount)
-        : [];
-  const keepIsValid = !decreasing || keepIds.length === keepCount;
-
-  const request = buildUpdateRequest(
-    booking,
-    {
-      leadGuestFirstName:
-        values.leadGuestFirstName ?? booking.leadGuest.firstName,
-      leadGuestLastName: values.leadGuestLastName ?? booking.leadGuest.lastName,
-      checkIn: values.checkIn ?? booking.checkIn,
-      checkOut: values.checkOut ?? booking.checkOut,
-      guestCount: guestCount ?? booking.guestCount,
-      externalReference: values.externalReference ?? '',
-    },
-    keepIds,
-  );
+  const request = buildUpdateRequest(booking, {
+    leadGuestFirstName:
+      values.leadGuestFirstName ?? booking.leadGuest.firstName,
+    leadGuestLastName: values.leadGuestLastName ?? booking.leadGuest.lastName,
+    checkIn: values.checkIn ?? booking.checkIn,
+    checkOut: values.checkOut ?? booking.checkOut,
+    guestCount: values.guestCount ?? booking.guestCount,
+    externalReference: values.externalReference ?? '',
+  });
   const hasChanges = request !== null;
 
   // Shown live: the API can't clear a reference, so say so before submitting.
@@ -102,33 +69,11 @@ export function EditBookingForm({
   const referenceError =
     errors.externalReference?.message ??
     (referenceCleared ? text.referenceCannotClear : undefined);
-  const requestKey = request ? JSON.stringify(request) : null;
-
-  // Which exact request the host confirmed to remove slots; any edit after
-  // that changes the key and asks again.
-  const [confirmingKey, setConfirmingKey] = useState<string | null>(null);
-  const confirming = decreasing && confirmingKey === requestKey;
-
-  const removed = decreasing
-    ? booking.guestRegistrations
-        // The lead guest is guest 1, so the extra guests start at 2.
-        .map((registration, index) => ({ registration, number: index + 2 }))
-        .filter(({ registration }) => !keepIds.includes(registration.id))
-    : [];
-  const removedSubmitted = removed.some(
-    ({ registration }) => registration.status === 'submitted',
-  );
 
   const onSubmit = handleSubmit((formValues) => {
-    const next = buildUpdateRequest(booking, formValues, keepIds);
+    const next = buildUpdateRequest(booking, formValues);
 
-    if (!next || !keepIsValid || referenceCleared) return;
-
-    if (decreasing) {
-      // Removing slots deletes data, so it needs an explicit second step.
-      setConfirmingKey(JSON.stringify(next));
-      return;
-    }
+    if (!next || referenceCleared) return;
 
     send(next);
   });
@@ -138,15 +83,8 @@ export function EditBookingForm({
       onSuccess: (updated) => {
         // Start clean: the form-wide keepDirtyValues must not apply here.
         reset(editDefaults(updated), { keepDirtyValues: false });
-        setSelection(null);
-        if (confirmingKey !== null) setFocusAfter('title');
-        setConfirmingKey(null);
       },
     });
-  };
-
-  const confirmRemoval = () => {
-    if (request && keepIsValid) send(request);
   };
 
   const error = updateBooking.isError ? updateBooking.error : null;
@@ -158,18 +96,10 @@ export function EditBookingForm({
         : describeError(error)
       : null;
 
-  // Where focus goes once the removal confirm is gone.
+  // Disabling the fields drops focus to the page; put it back once saving
+  // ends: on the save button after a failure, else on the title.
   const saveRef = useRef<HTMLButtonElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
-  const [focusAfter, setFocusAfter] = useState<'save' | 'title' | null>(null);
-
-  useEffect(() => {
-    if (!focusAfter) return;
-    (focusAfter === 'save' ? saveRef : titleRef).current?.focus();
-    setFocusAfter(null);
-  }, [focusAfter]);
-
-  // Disabling the fields drops focus to the page; put it back once saving ends.
   const wasPending = useRef(false);
   const isPending = updateBooking.isPending;
   const failed = updateBooking.isError;
@@ -184,14 +114,9 @@ export function EditBookingForm({
 
     const active = document.activeElement;
     if (!active || active === document.body) {
-      setFocusAfter(failed ? 'save' : 'title');
+      (failed ? saveRef : titleRef).current?.focus();
     }
   }, [isPending, failed]);
-
-  const cancelRemoval = () => {
-    setConfirmingKey(null);
-    setFocusAfter('save');
-  };
 
   const [reloading, setReloading] = useState(false);
   const reload = async () => {
@@ -303,118 +228,17 @@ export function EditBookingForm({
             inputMode="numeric"
             min={1}
             max={50}
-            hint={strings.bookings.form.guestCountHint}
+            hint={text.guestCountHint(minimumGuestCount(booking))}
             error={errors.guestCount?.message}
             {...register('guestCount', { valueAsNumber: true })}
           />
-
-          {decreasing && (
-            <fieldset className="flex flex-col gap-3 rounded-md border border-stone-300 p-4">
-              <legend className="px-1 text-sm font-medium">
-                {text.keep.legend(keepCount)}
-              </legend>
-              <p className="text-sm text-stone-600">{text.keep.description}</p>
-              {/* Nothing to choose when only the lead guest stays: the
-                  summary below lists every extra guest removed. */}
-              {keepCount > 0 && (
-                <ul className="flex flex-col gap-2">
-                  {booking.guestRegistrations.map((registration, index) => {
-                    const name = guestName(registration);
-                    const checked = keepIds.includes(registration.id);
-
-                    return (
-                      <li key={registration.id}>
-                        <label className="flex items-start gap-3 text-sm">
-                          <input
-                            type="checkbox"
-                            className="mt-0.5 size-4 accent-primary"
-                            checked={checked}
-                            onChange={() =>
-                              setSelection({
-                                count: guestCount,
-                                ids: checked
-                                  ? keepIds.filter(
-                                      (id) => id !== registration.id,
-                                    )
-                                  : [...keepIds, registration.id],
-                              })
-                            }
-                          />
-                          <span>
-                            <span className="font-medium">
-                              {text.keep.slot(index + 2)}
-                            </span>{' '}
-                            <span className="text-stone-600">
-                              {
-                                strings.bookings.guests.status[
-                                  registration.status
-                                ]
-                              }
-                              {' · '}
-                              {name
-                                ? text.keep.submitted(name)
-                                : text.keep.pending}
-                            </span>
-                          </span>
-                        </label>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-
-              {!keepIsValid && (
-                <p role="alert" className="text-sm font-medium text-red-700">
-                  {text.keep.mustSelect(keepCount, keepIds.length)}
-                </p>
-              )}
-
-              {keepIsValid && removed.length > 0 && (
-                <div className="text-sm">
-                  <p className="font-medium">
-                    {text.keep.removeSummary(removed.length)}
-                  </p>
-                  <ul className="mt-1 flex flex-col gap-1">
-                    {removed.map(({ registration, number }) => (
-                      <li
-                        key={registration.id}
-                        className={cn(
-                          registration.status === 'submitted' &&
-                            'rounded bg-red-50 px-2 py-1 font-medium text-red-900',
-                        )}
-                      >
-                        {text.keep.slot(number)}
-                        {registration.status === 'submitted'
-                          ? `: ${guestName(registration) ?? ''} ${text.keep.removedSubmitted}`
-                          : ` (${text.keep.removedPending})`}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-            </fieldset>
-          )}
-
-          {confirming && keepIsValid && (
-            <RemovalConfirm
-              message={text.confirmRemoval.message(removed.length)}
-              warning={
-                removedSubmitted ? text.confirmRemoval.submittedWarning : null
-              }
-              pending={updateBooking.isPending}
-              onConfirm={confirmRemoval}
-              onCancel={cancelRemoval}
-            />
-          )}
 
           <div className="flex flex-wrap items-center gap-3">
             <Button
               ref={saveRef}
               type="submit"
               pending={updateBooking.isPending}
-              disabled={
-                !hasChanges || !keepIsValid || confirming || referenceCleared
-              }
+              disabled={!hasChanges || referenceCleared}
             >
               {updateBooking.isPending ? text.saving : text.save}
             </Button>
@@ -425,59 +249,5 @@ export function EditBookingForm({
         </fieldset>
       </form>
     </section>
-  );
-}
-
-function RemovalConfirm({
-  message,
-  warning,
-  pending,
-  onConfirm,
-  onCancel,
-}: {
-  message: string;
-  warning: string | null;
-  pending: boolean;
-  onConfirm: () => void;
-  onCancel: () => void;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const messageId = useId();
-  const warningId = useId();
-
-  useEffect(() => {
-    ref.current?.focus();
-  }, []);
-
-  return (
-    <div
-      ref={ref}
-      tabIndex={-1}
-      role="group"
-      aria-labelledby={messageId}
-      aria-describedby={warning ? warningId : undefined}
-      className="flex flex-col gap-3 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-900 outline-none"
-      onKeyDown={(event) => {
-        if (event.key === 'Escape') onCancel();
-      }}
-    >
-      <p id={messageId} className="font-medium">
-        {message}
-      </p>
-      {warning && <p id={warningId}>{warning}</p>}
-      <div className="flex flex-wrap gap-2">
-        <Button
-          variant="danger"
-          size="sm"
-          pending={pending}
-          onClick={onConfirm}
-        >
-          {strings.bookings.edit.confirmRemoval.confirm}
-        </Button>
-        <Button variant="secondary" size="sm" onClick={onCancel}>
-          {strings.bookings.confirm.cancel}
-        </Button>
-      </div>
-    </div>
   );
 }

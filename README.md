@@ -21,13 +21,13 @@ flowchart LR
 
 - Host signup, signin, signout, and cookie-based authentication
 - Host-scoped accommodation and booking management
-- Embedded guest registration slots
+- Embedded guest registrations, added up to the booking's guest count
 - Coordinator links scoped to one booking
-- One shared guest link per booking; each guest's submission fills a pending registration
+- One shared guest link per booking; each guest's submission adds a registration
 - Guest link generation, rotation, and revocation by host or coordinator
 - Write-once guest submission: guests never read a registration back; the coordinator or host releases one for a guest to resubmit
 - One registration per identity document within a booking
-- Releasing a registration back to pending
+- Releasing a registration, which frees its place for another guest
 - Full host access to view and edit registrations
 - Automatic public-access expiration at check-in
 - Rate limiting on credential and public endpoints
@@ -102,7 +102,7 @@ flowchart TB
 | `CoordinatorBookingService` | Public coordinator operations                                 |
 | `GuestRegistrationService`  | Public guest registration operations                          |
 | `BookingAccessService`      | Token creation, hashing, expiration, rotation, and revocation |
-| `GuestSlotService`          | In-memory guest-slot creation, lookup, and mutation           |
+| `GuestSlotService`          | In-memory guest registration rules, lookup, and mutation      |
 | `BookingRepository`         | Mongoose queries, persistence, and atomic public writes       |
 | `BookingMapper`             | Response DTO construction                                     |
 
@@ -138,8 +138,7 @@ classDiagram
     }
 
     class GuestRegistration {
-        status
-        access
+        author
         details
         submittedAt
         updatedAt
@@ -150,11 +149,13 @@ The booking stores snapshots of the accommodation name and time zone. Existing b
 
 Guest stay dates are stored once on the booking rather than duplicated in every registration.
 
+The lead guest is stored beside the guest registrations and exists from booking creation (ADR 0003). Every other guest's registration exists only once someone submits it, and the booking holds at most as many as its guest count allows (ADR 0004).
+
 ## Access model
 
 | Role            | Permissions                                                                           |
 | --------------- | ------------------------------------------------------------------------------------- |
-| **Host**        | Full access to accommodations, bookings, guest slots, registrations, and public links |
+| **Host**        | Full access to accommodations, bookings, guest registrations, and public links        |
 | **Coordinator** | View booking progress and guest names, manage the guest link, release registrations   |
 | **Guest**       | Register one or more guests                                                           |
 
@@ -166,7 +167,7 @@ Raw tokens are never stored in MongoDB. Only their SHA-256 hashes are persisted.
 
 A generated guest or coordinator token is returned once to the sender in the response body. Share the recipient link with the token in its fragment. The guest SPA captures `/guest#token=…`, removes the fragment before router startup, and exchanges it for a scoped HttpOnly cookie using the Authorization: Bearer header. The API validates the token, issues the cookie, and the frontend discards the token. The sender must not exchange a recipient's token.
 
-`POST /api/public/sessions/guest` returns 200 with `{ bookingId }` from the same token validation that issues the guest link cookie. The SPA binds the first context read to this ID, so a cookie switch during bootstrap cannot select another booking. `POST /api/public/sessions/coordinator` returns 200 with `{ bookingId }`; the coordinator context repeats this ID so the SPA can reject a cookie for another booking. Both session DELETE endpoints return 204. `GET /api/public/guest/booking` returns the booking basics and whether another guest can be added. `POST /api/public/guest/registrations` submits the next pending registration and returns 201 with `{ bookingId }` only (409 `BOOKING_FULL` when none is left). Any write whose document is already registered in the booking returns 409 `DUPLICATE_DOCUMENT`. Host and coordinator PUT accept an optional `expectedUpdatedAt`: the slot `updatedAt` the draft was based on, or `null` for a slot that was never saved. A mismatch returns 409 without writing. A public write that loses a race while access is still valid is also a 409; only lost access is the uniform 404. Required guest text is trimmed and length-validated before persistence (surname 100, given names 150, document/visa 100, address 500 characters).
+`POST /api/public/sessions/guest` returns 200 with `{ bookingId }` from the same token validation that issues the guest link cookie. The SPA binds the first context read to this ID, so a cookie switch during bootstrap cannot select another booking. `POST /api/public/sessions/coordinator` returns 200 with `{ bookingId }`; the coordinator context repeats this ID so the SPA can reject a cookie for another booking. Both session DELETE endpoints return 204. `GET /api/public/guest/booking` returns the booking basics and whether another guest can be added. `POST /api/public/guest/registrations` adds a registration and returns 201 with `{ bookingId }` only (409 `BOOKING_FULL` when the guest count is reached). Any write whose document is already registered in the booking returns 409 `DUPLICATE_DOCUMENT`. Host and coordinator add guests with `POST`, and their PUT corrections accept an optional `expectedUpdatedAt`: the registration `updatedAt` the draft was based on, or `null` for a lead guest that was never saved. A mismatch returns 409 without writing. A public write that loses a race while access is still valid is also a 409; only lost access is the uniform 404. Required guest text is trimmed and length-validated before persistence (surname 100, given names 150, document/visa 100, address 500 characters).
 
 ```mermaid
 sequenceDiagram
@@ -479,7 +480,10 @@ Guest registrations are embedded in the booking, allowing atomic updates and str
 Host, coordinator, and guest workflows are separated because they have different permissions and security requirements.
 
 **Lazy guest-link generation**  
-Guest slots exist when the booking is created, but access is generated only when the host or coordinator shares a slot.
+The booking's guest link is generated only when the host or coordinator shares it.
+
+**Append-only guest registrations**  
+Extra guests' registrations are added up to the guest count rather than created as empty placeholders, so concurrent writers never compete for the same registration (ADR 0004).
 
 **Token rotation**  
 Every Share action replaces the stored token hash, so only the newest link remains valid.

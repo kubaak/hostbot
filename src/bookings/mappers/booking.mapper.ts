@@ -17,7 +17,7 @@ import {
 } from '../dto/lead-guest.dto';
 import {
   CoordinatorBookingResponseDto,
-  CoordinatorGuestSlotResponseDto,
+  CoordinatorGuestRegistrationSummaryResponseDto,
 } from '../dto/coordinator.dto';
 import {
   GuestBookingContextResponseDto,
@@ -25,7 +25,6 @@ import {
   GuestRegistrationResponseDto,
   NewGuestAvailability,
 } from '../dto/guest-response.dto';
-import { effectiveAuthor } from '../services/registration-visibility';
 
 /**
  * Stateless mapper for constructing response DTOs from booking domain objects.
@@ -108,14 +107,13 @@ export class BookingMapper {
     now: Date,
   ): CoordinatorBookingResponseDto {
     const guestRegistrations = booking.guestRegistrations.map(
-      (slot): CoordinatorGuestSlotResponseDto =>
-        Object.assign(new CoordinatorGuestSlotResponseDto(), {
-          id: slot._id.toString(),
-          status: slot.status,
-          surname: slot.details?.surname,
-          givenNames: slot.details?.givenNames,
-          author: effectiveAuthor(slot),
-          updatedAt: slot.updatedAt?.toISOString(),
+      (registration): CoordinatorGuestRegistrationSummaryResponseDto =>
+        Object.assign(new CoordinatorGuestRegistrationSummaryResponseDto(), {
+          id: registration._id.toString(),
+          surname: registration.details.surname,
+          givenNames: registration.details.givenNames,
+          author: registration.author,
+          updatedAt: registration.updatedAt.toISOString(),
         }),
     );
 
@@ -137,38 +135,21 @@ export class BookingMapper {
    * host, and for a coordinator allowed to see them.
    */
   toGuestRegistrationResponse(
-    slot: Pick<
+    registration: Pick<
       GuestRegistration,
-      '_id' | 'status' | 'details' | 'author' | 'submittedAt' | 'updatedAt'
+      '_id' | 'details' | 'author' | 'submittedAt' | 'updatedAt'
     >,
   ): GuestRegistrationResponseDto {
-    const response = Object.assign(new GuestRegistrationResponseDto(), {
-      id: slot._id.toString(),
-      status: slot.status,
+    return Object.assign(new GuestRegistrationResponseDto(), {
+      id: registration._id.toString(),
+      details: this.toGuestDetailsResponse(
+        registration.details,
+        registration.details,
+      ),
+      author: registration.author,
+      submittedAt: registration.submittedAt.toISOString(),
+      updatedAt: registration.updatedAt.toISOString(),
     });
-
-    const author = effectiveAuthor(slot);
-
-    if (author !== undefined) {
-      response.author = author;
-    }
-
-    if (slot.details) {
-      response.details = this.toGuestDetailsResponse(
-        slot.details,
-        slot.details,
-      );
-    }
-
-    if (slot.submittedAt) {
-      response.submittedAt = slot.submittedAt.toISOString();
-    }
-
-    if (slot.updatedAt) {
-      response.updatedAt = slot.updatedAt.toISOString();
-    }
-
-    return response;
   }
 
   /**
@@ -193,14 +174,14 @@ export class BookingMapper {
       BookingDocument,
       '_id' | 'accommodationName' | 'checkIn' | 'checkOut'
     >,
-    hasPendingRegistration: boolean,
+    hasPlaceForGuest: boolean,
   ): GuestBookingContextResponseDto {
     return Object.assign(new GuestBookingContextResponseDto(), {
       bookingId: booking._id.toString(),
       accommodationName: booking.accommodationName,
       checkIn: booking.checkIn,
       checkOut: booking.checkOut,
-      newGuests: hasPendingRegistration
+      newGuests: hasPlaceForGuest
         ? NewGuestAvailability.Available
         : NewGuestAvailability.Full,
     });
@@ -227,14 +208,14 @@ export class BookingMapper {
     });
   }
 
-  /** The lead guest and the extra guests whose registration is submitted. */
+  /** The extra guests, all submitted, plus the lead guest once submitted. */
   private submittedGuestCount(
     booking: Pick<BookingDocument, 'leadGuest' | 'guestRegistrations'>,
   ): number {
-    return [booking.leadGuest, ...booking.guestRegistrations].filter(
-      (registration) =>
-        registration.status === GuestRegistrationStatus.Submitted,
-    ).length;
+    const lead =
+      booking.leadGuest.status === GuestRegistrationStatus.Submitted ? 1 : 0;
+
+    return booking.guestRegistrations.length + lead;
   }
 
   private hasActiveGuestLink(booking: BookingDocument, now: Date): boolean {

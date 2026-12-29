@@ -1,12 +1,15 @@
-import type { GuestRegistration } from '@/api/types';
+import type { GuestRegistrationStatus } from '@/api/types';
 import { cn } from '@/lib/cn';
 import { strings } from '@/locales';
 
-/** Registration status of one guest slot, shown to hosts and coordinators. */
+/**
+ * Registration status, shown to hosts and coordinators. Only the lead guest
+ * can be pending: other registrations exist once submitted.
+ */
 export function GuestStatusBadge({
   status,
 }: {
-  status: GuestRegistration['status'];
+  status: GuestRegistrationStatus;
 }) {
   return (
     <span

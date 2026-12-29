@@ -51,39 +51,35 @@ const booking: Booking = {
   createdAt: '2026-01-02T00:00:00.000Z',
 };
 
-const slot = (
+/** An extra guest's registration: it exists only once submitted. */
+const registration = (
   id: string,
-  submitted: boolean,
   overrides: Partial<GuestRegistration> = {},
 ): GuestRegistration => ({
   id,
-  status: submitted ? 'submitted' : 'pending',
-  updatedAt: '2026-02-01T00:00:00.000Z',
-  ...(submitted && {
-    submittedAt: '2026-02-01T10:00:00.000Z',
-    details: {
-      surname: 'Novak',
-      givenNames: 'Jan',
-      dateOfBirth: '1990-01-01',
-      citizenshipCode: 'CZE',
-      purposeCode: '01',
-      hasPermanentResidenceInCzechRepublic: true,
-    },
-  }),
+  author: 'guest',
+  submittedAt: '2026-02-01T10:00:00.000Z',
+  updatedAt: '2026-02-01T10:00:00.000Z',
+  details: {
+    surname: 'Novak',
+    givenNames: 'Jan',
+    dateOfBirth: '1990-01-01',
+    citizenshipCode: 'CZE',
+    purposeCode: '01',
+    hasPermanentResidenceInCzechRepublic: true,
+  },
   ...overrides,
 });
 
-const G1 = 'a'.repeat(24);
 const G2 = 'b'.repeat(24);
-const G3 = 'c'.repeat(24);
 
 const detail: BookingDetail = {
   ...booking,
-  // The lead guest plus three extra guests.
+  // The lead guest plus three extra guests, one of them registered.
   guestCount: 4,
   submittedGuestCount: 1,
   hasActiveGuestLink: false,
-  guestRegistrations: [slot(G1, false), slot(G2, true), slot(G3, false)],
+  guestRegistrations: [registration(G2)],
 };
 
 const detailPath = `/bookings/${booking.id}`;
@@ -420,111 +416,42 @@ describe('booking detail', () => {
     expect(nonGet(requests)).toEqual([]);
   });
 
-  it('needs a keep selection and a confirm before removing guest slots', async () => {
-    const updated: BookingDetail = {
-      ...detail,
-      guestCount: 3,
-      guestRegistrations: [slot(G2, true), slot(G3, false)],
-    };
+  it('lowers the guest count without a confirm, down to the guests registered', async () => {
     const { requests } = mockApi({
       ...baseRoutes(),
-      [`PATCH ${detailPath}`]: () => json(updated),
+      [`PATCH ${detailPath}`]: () => json({ ...detail, guestCount: 2 }),
       'GET /bookings': () => json([]),
     });
     const { user } = renderApp(detailUrl);
 
     await screen.findByLabelText('Number of guests');
-    // Three guests: the lead guest, who always stays, plus two extra guests.
-    await setGuestCount(user, '3');
-
-    const keep = screen.getByRole('group', {
-      name: 'Choose exactly 2 extra guest slots to keep',
-    });
-    const boxes = within(keep).getAllByRole('checkbox');
-    // Submitted first, then pending in order: slots 1 and 2 are kept.
-    expect(boxes.map((box) => (box as HTMLInputElement).checked)).toEqual([
-      true,
-      true,
-      false,
-    ]);
     expect(
-      within(keep).getByText(/1 slot will be removed/),
+      screen.getByText(/Between 2 \(the guests registered so far\) and 50/),
     ).toBeInTheDocument();
-
-    // Swap slot 1 for slot 3; keeping the wrong number blocks saving.
-    await user.click(boxes[0]);
-    expect(
-      within(keep).getByText('Select exactly 2 (currently 1).'),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeDisabled();
-    await user.click(boxes[2]);
-
+    // The lead guest plus the one registered guest: nothing is discarded.
+    await setGuestCount(user, '2');
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
-    expect(nonGet(requests)).toEqual([]);
-
-    const confirm = screen.getByRole('group', {
-      name: /Removing 1 guest slot/,
-    });
-    await user.click(
-      within(confirm).getByRole('button', { name: 'Yes, save and remove' }),
-    );
 
     expect(await screen.findByText('Booking updated.')).toBeInTheDocument();
     expect(nonGet(requests)).toEqual([
-      {
-        method: 'PATCH',
-        path: detailPath,
-        body: { guestCount: 3, guestRegistrationIds: [G2, G3] },
-      },
+      { method: 'PATCH', path: detailPath, body: { guestCount: 2 } },
     ]);
   });
 
-  it('keeps only the lead guest when the count drops to one', async () => {
-    const { requests } = mockApi({
-      ...baseRoutes(),
-      [`PATCH ${detailPath}`]: () =>
-        json({ ...detail, guestCount: 1, guestRegistrations: [] }),
-      'GET /bookings': () => json([]),
-    });
+  it('won’t lower the guest count below the guests registered', async () => {
+    const { requests } = mockApi(baseRoutes());
     const { user } = renderApp(detailUrl);
 
     await screen.findByLabelText('Number of guests');
     await setGuestCount(user, '1');
-    const keep = screen.getByRole('group', {
-      name: 'Only the lead guest stays',
-    });
-    expect(within(keep).queryAllByRole('checkbox')).toEqual([]);
-
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
-    await user.click(
-      within(
-        screen.getByRole('group', { name: /Removing 3 guest slots/ }),
-      ).getByRole('button', { name: 'Yes, save and remove' }),
-    );
-
-    expect(await screen.findByText('Booking updated.')).toBeInTheDocument();
-    expect(nonGet(requests)[0]?.body).toEqual({
-      guestCount: 1,
-      guestRegistrationIds: [],
-    });
-  });
-
-  it('highlights submitted slots that would be removed', async () => {
-    mockApi(baseRoutes());
-    const { user } = renderApp(detailUrl);
-
-    await screen.findByLabelText('Number of guests');
-    await setGuestCount(user, '2');
-    const keep = screen.getByRole('group', {
-      name: 'Choose exactly 1 extra guest slot to keep',
-    });
-    // Only the submitted slot is preselected.
-    await user.click(within(keep).getAllByRole('checkbox')[0]);
-    await user.click(within(keep).getAllByRole('checkbox')[1]);
 
     expect(
-      within(keep).getByText(/has submitted details that will be deleted/),
+      await screen.findByText(
+        '2 guests are registered, the lead guest included. Clear registrations first to go lower.',
+      ),
     ).toBeInTheDocument();
+    expect(nonGet(requests)).toEqual([]);
   });
 
   it('shows a conflict with reload and keeps the draft', async () => {
@@ -689,7 +616,7 @@ describe('booking detail', () => {
       return within(section).getAllByRole('listitem')[index];
     };
 
-    it('lists slots with status, name and submission time', async () => {
+    it('lists the registrations, and how many guests are still to register', async () => {
       mockApi(baseRoutes());
       renderApp(detailUrl);
 
@@ -703,33 +630,63 @@ describe('booking detail', () => {
         within(lead).getByRole('link', { name: 'View or edit registration' }),
       ).toHaveAttribute('href', `${detailUrl}/lead-guest`);
 
-      const submitted = await rowFor(2);
-      expect(within(submitted).getByText('Guest 3')).toBeInTheDocument();
+      const submitted = await rowFor(1);
+      expect(within(submitted).getByText('Guest 2')).toBeInTheDocument();
       expect(within(submitted).getByText('Submitted')).toBeInTheDocument();
       expect(within(submitted).getByText('Jan Novak')).toBeInTheDocument();
       expect(within(submitted).getByText(/Submitted:/)).toBeInTheDocument();
-      expect(within(await rowFor(1)).getByText('Pending')).toBeInTheDocument();
+      expect(
+        within(submitted).getByText('Filled in by the guest'),
+      ).toBeInTheDocument();
+
+      const section = screen.getByRole('region', {
+        name: 'Guest registrations',
+      });
+      // No placeholder rows: the missing guests are a number.
+      expect(within(section).getAllByRole('listitem')).toHaveLength(2);
+      expect(
+        within(section).getByText('2 more guests still to register.'),
+      ).toBeInTheDocument();
+      expect(
+        within(section).getByRole('link', { name: 'Add a guest' }),
+      ).toHaveAttribute('href', `${detailUrl}/guests/new`);
     });
 
-    it('offers to clear submitted registrations only', async () => {
+    it('offers no new guest once all are registered', async () => {
+      mockApi({
+        ...baseRoutes(),
+        [`GET ${detailPath}`]: () => json({ ...detail, guestCount: 2 }),
+      });
+      renderApp(detailUrl);
+
+      const section = await screen.findByRole('region', {
+        name: 'Guest registrations',
+      });
+      expect(
+        await within(section).findByText('All guests are registered.'),
+      ).toBeInTheDocument();
+      expect(
+        within(section).queryByRole('link', { name: 'Add a guest' }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('offers to clear the extra guests’ registrations, not the lead guest’s', async () => {
       mockApi(baseRoutes());
       renderApp(detailUrl);
 
       expect(
-        within(await rowFor(2)).getByRole('button', {
+        within(await rowFor(1)).getByRole('button', {
           name: 'Clear registration',
         }),
       ).toBeInTheDocument();
-      for (const pending of [0, 1]) {
-        expect(
-          within(await rowFor(pending)).queryByRole('button', {
-            name: 'Clear registration',
-          }),
-        ).not.toBeInTheDocument();
-      }
+      expect(
+        within(await rowFor(0)).queryByRole('button', {
+          name: 'Clear registration',
+        }),
+      ).not.toBeInTheDocument();
     });
 
-    it('clears a registration after confirming and shows it pending', async () => {
+    it('clears a registration after confirming, freeing its place', async () => {
       let current = detail;
       const { requests } = mockApi({
         ...baseRoutes(),
@@ -738,18 +695,14 @@ describe('booking detail', () => {
           current = {
             ...detail,
             submittedGuestCount: 0,
-            guestRegistrations: [
-              slot(G1, false),
-              slot(G2, false),
-              slot(G3, false),
-            ],
+            guestRegistrations: [],
           };
-          return json(current.guestRegistrations[1]);
+          return json({ released: true });
         },
       });
       const { user } = renderApp(detailUrl);
 
-      const row = await rowFor(2);
+      const row = await rowFor(1);
       await user.click(
         within(row).getByRole('button', { name: 'Clear registration' }),
       );
@@ -757,10 +710,16 @@ describe('booking detail', () => {
       expect(nonGet(requests)).toEqual([]);
       await user.click(within(row).getByRole('button', { name: 'Yes, clear' }));
 
+      const section = screen.getByRole('region', {
+        name: 'Guest registrations',
+      });
       expect(
-        await within(row).findByText('Registration cleared.'),
+        await within(section).findByText('Registration cleared.'),
       ).toBeInTheDocument();
-      expect(within(row).getByText('Pending')).toBeInTheDocument();
+      expect(
+        await within(section).findByText('3 more guests still to register.'),
+      ).toBeInTheDocument();
+      expect(within(section).getAllByRole('listitem')).toHaveLength(1);
       expect(
         nonGet(requests).map(({ method, path }) => `${method} ${path}`),
       ).toEqual([`DELETE ${detailPath}/guests/${G2}/registration`]);
@@ -887,10 +846,7 @@ describe('booking detail after a reload', () => {
     checkOut: '2026-08-20',
     guestCount: 5,
     submittedGuestCount: 1,
-    guestRegistrations: [
-      ...detail.guestRegistrations,
-      slot('d'.repeat(24), false),
-    ],
+    guestRegistrations: detail.guestRegistrations,
   };
 
   it('follows the server for untouched fields and sends only the edit', async () => {
@@ -923,9 +879,6 @@ describe('booking detail after a reload', () => {
     );
     expect(screen.getByLabelText('Number of guests')).toHaveValue(5);
     expect(screen.getByLabelText(/^Reference/)).toHaveValue('DRAFT');
-    expect(
-      screen.queryByRole('group', { name: /guest slots? to keep/ }),
-    ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
     await screen.findByText('Booking updated.');
@@ -981,7 +934,7 @@ describe('booking forms, further behavior', () => {
       [`GET ${detailPath}`]: () => json(current()),
     }) as const;
 
-  it('sends no slot ids when the guest count increases', async () => {
+  it('sends only the guest count when it increases', async () => {
     const { requests } = mockApi({
       ...routes(() => detail),
       [`PATCH ${detailPath}`]: () => json({ ...detail, guestCount: 5 }),
@@ -1030,25 +983,6 @@ describe('booking forms, further behavior', () => {
       expect(
         requests.filter(({ path }) => path === '/auth/me').length,
       ).toBeGreaterThan(1),
-    );
-  });
-
-  it('returns focus to Save when a removal confirm is cancelled', async () => {
-    mockApi(routes(() => detail));
-    const { user } = renderApp(detailUrl);
-
-    await screen.findByLabelText('Number of guests');
-    await setGuestCount(user, '3');
-    await user.click(screen.getByRole('button', { name: 'Save changes' }));
-    const confirm = screen.getByRole('group', {
-      name: /Removing 1 guest slot/,
-    });
-    await user.click(within(confirm).getByRole('button', { name: 'Cancel' }));
-
-    await waitFor(() =>
-      expect(
-        screen.getByRole('button', { name: 'Save changes' }),
-      ).toHaveFocus(),
     );
   });
 
@@ -1300,7 +1234,7 @@ describe('state isolation and ordering', () => {
       checkIn: '2026-10-01',
       checkOut: '2026-10-03',
       guestCount: 1,
-      guestRegistrations: [slot('e'.repeat(24), false)],
+      guestRegistrations: [],
     };
     mockApi({
       'GET /auth/me': () => json(testHost),
@@ -1454,10 +1388,7 @@ describe('saving', () => {
           ...detail,
           checkOut: '2026-08-16',
           guestCount: 5,
-          guestRegistrations: [
-            ...detail.guestRegistrations,
-            slot('f'.repeat(24), false),
-          ],
+          guestRegistrations: detail.guestRegistrations,
         });
       },
       'GET /bookings': () => json([]),

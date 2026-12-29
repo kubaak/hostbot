@@ -6,6 +6,7 @@ import type {
   EmailSender,
 } from '../src/notifications/email-sender';
 import { clearTestDatabase, createE2eApp } from './e2e-app';
+import type { GuestRegistrationResponseDto } from '../src/bookings/dto/guest-response.dto';
 import {
   addGuest,
   type BookingWithGuestLink,
@@ -92,7 +93,7 @@ export class RecordingEmailSender implements EmailSender {
 export interface NotificationFixture extends BookingWithGuestLink {
   /** One guest's browser, with the guest link opened. */
   guestAgent: TestAgent;
-  /** The registration this guest's submission filled. */
+  /** The registration this guest's submission added, or the host's. */
   submittedGuestId?: string;
   stay: string;
 }
@@ -111,8 +112,9 @@ export interface NotificationTestContext {
     details?: Record<string, unknown>,
   ) => Promise<void>;
   /**
-   * The host's write in the guest editor, of the guest's registration or
-   * else the first one; expects a 200.
+   * The host's write in the guest editor: a correction of the guest's
+   * registration (200), or else a new registration (201), whose ID becomes
+   * `submittedGuestId`.
    */
   hostWrite: (
     fixture: NotificationFixture,
@@ -201,12 +203,24 @@ export function useNotificationTestContext(
     },
 
     async hostWrite(fixture, details = {}) {
-      const guestId = fixture.submittedGuestId ?? fixture.guestIds[0];
-      const response = await fixture.hostAgent
-        .put(`/api/bookings/${fixture.bookingId}/guests/${guestId}`)
-        .send({ ...GUEST_DETAILS, ...details });
+      const guestsPath = `/api/bookings/${fixture.bookingId}/guests`;
+      const body = { ...GUEST_DETAILS, ...details };
 
-      expect(response.status).toBe(200);
+      if (fixture.submittedGuestId !== undefined) {
+        const response = await fixture.hostAgent
+          .put(`${guestsPath}/${fixture.submittedGuestId}`)
+          .send(body);
+
+        expect(response.status).toBe(200);
+        return;
+      }
+
+      const response = await fixture.hostAgent.post(guestsPath).send(body);
+
+      expect(response.status).toBe(201);
+      fixture.submittedGuestId = (
+        response.body as GuestRegistrationResponseDto
+      ).id;
     },
 
     async waitForEmails(count) {

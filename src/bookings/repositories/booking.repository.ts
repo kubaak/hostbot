@@ -13,16 +13,11 @@ import {
   GuestRegistrationStatus,
 } from '../schemas/booking.schema';
 import { RegistrationAuthor } from '../schemas/registration-author.enum';
-import {
-  documentHolderCondition,
-  toDocumentKey,
-} from '../services/document-key';
 import type {
   BookingDocument,
   CoordinatorAccess,
   GuestDetails,
   GuestLinkAccess,
-  NewGuestRegistration,
   NewLeadGuest,
   RegistrationDetails,
 } from '../schemas/booking.schema';
@@ -44,12 +39,11 @@ export interface CreateBookingData {
   status: BookingStatus;
   guestCount: number;
   coordinatorAccess: CoordinatorAccess;
-  guestRegistrations: NewGuestRegistration[];
 }
 
 /**
- * A submission moves a pending guest registration to submitted; a
- * correction changes an already submitted one.
+ * A submission adds a guest registration (or fills the pending lead guest);
+ * a correction changes an existing one.
  */
 export type GuestRegistrationWriteOutcome = 'submission' | 'correction';
 
@@ -65,7 +59,15 @@ export interface LeadGuestWrite {
   details: RegistrationDetails;
 }
 
-/** What the guest registration notification reads of the lead guest. */
+/**
+ * What the guest registration notification reads of the booking, besides
+ * the registration ids and the lead guest's id and status. Projections add
+ * those, or the whole path when they need more of it: MongoDB rejects a
+ * projection of both a path and one of its fields.
+ */
+const NOTIFICATION_FIELDS =
+  'hostId accommodationName checkIn checkOut status guestCount';
+const REGISTRATION_IDS = 'guestRegistrations._id';
 const LEAD_GUEST_STATUS_FIELDS = 'leadGuest._id leadGuest.status';
 
 /** The lead guest without its details. */
@@ -84,17 +86,10 @@ const COORDINATOR_VISIBLE_AUTHORS = [
   RegistrationAuthor.Host,
 ];
 
-/** A slot or array-filter condition; array filters prefix each path with `guest.`. */
-type SlotCondition = Record<string, unknown>;
-
-/** One conditional guest registration write: who may write, and what. */
-interface GuestRegistrationWrite {
-  bookingFilter: QueryFilter<Booking>;
-  /** Conditions on the written slot, as an `$elemMatch` on the booking. */
-  slotMatch: SlotCondition;
-  details: GuestDetails;
-  author: RegistrationAuthor;
-  now: Date;
+/** A guest registration added through an atomic write, and the booking after it. */
+export interface AddedGuestRegistration {
+  booking: BookingDocument;
+  guestId: Types.ObjectId;
 }
 
 @Injectable()
@@ -205,7 +200,6 @@ export class BookingRepository {
           'guestLinkAccess.expiresAt',
           'guestLinkAccess.revokedAt',
           'guestRegistrations._id',
-          'guestRegistrations.status',
           'guestRegistrations.author',
           'guestRegistrations.updatedAt',
           'guestRegistrations.details.surname',
@@ -217,8 +211,8 @@ export class BookingRepository {
 
   /**
    * Finds an open booking whose guest link is active, with its basics and
-   * registration status only: enough to show the guest page and pick a
-   * pending registration, never any guest's details.
+   * how many guests are registered: enough to show the guest page, never
+   * any guest's details.
    */
   async findByGuestLinkToken(
     guestLinkTokenHash: string,
@@ -227,39 +221,100 @@ export class BookingRepository {
     return this.bookingModel
       .findOne(this.createGuestLinkFilter(guestLinkTokenHash, now))
       .select(
-        'accommodationName checkIn checkOut guestLinkAccess.expiresAt guestRegistrations._id guestRegistrations.status',
+        'accommodationName checkIn checkOut guestLinkAccess.expiresAt guestCount guestRegistrations._id',
       )
       .exec();
   }
 
   /**
-   * A guest's submission: atomically fills one pending registration. The
-   * filter repeats every guest link condition, requires the slot to still
-   * be pending, and requires no other registration to hold the same
-   * document. Null when any of them fails.
+   * A guest's submission: atomically adds a registration authored by the
+   * guest. The filter repeats every guest link condition, requires a free
+   * place under the guest count, and requires no registration to hold the
+   * same document. Null when any of them fails.
    */
-  async submitGuestRegistration(
+  async addGuestRegistrationByGuest(
     guestLinkTokenHash: string,
-    guestId: Types.ObjectId,
     details: GuestDetails,
     now: Date,
-  ): Promise<GuestRegistrationWriteResult | null> {
-    const booking = await this.tryWriteGuestRegistration(
-      GuestRegistrationStatus.Pending,
-      {
-        bookingFilter: this.createGuestLinkFilter(guestLinkTokenHash, now),
-        slotMatch: {
-          _id: guestId,
-          status: GuestRegistrationStatus.Pending,
-        },
-        details,
-        author: RegistrationAuthor.Guest,
-        now,
-      },
-      guestId,
+  ): Promise<AddedGuestRegistration | null> {
+    return this.tryAddGuestRegistration(
+      this.createGuestLinkFilter(guestLinkTokenHash, now),
+      details,
+      RegistrationAuthor.Guest,
+      now,
+      `${NOTIFICATION_FIELDS} ${REGISTRATION_IDS} ${LEAD_GUEST_STATUS_FIELDS}`,
     );
+  }
 
-    return booking ? { booking, outcome: 'submission' } : null;
+  /**
+   * A coordinator's submission: atomically adds a registration authored by
+   * the coordinator, under the same conditions as a guest's, with every
+   * coordinator access condition instead of the guest link's.
+   */
+  async addGuestRegistrationByCoordinator(
+    coordinatorTokenHash: string,
+    details: GuestDetails,
+    now: Date,
+  ): Promise<AddedGuestRegistration | null> {
+    return this.tryAddGuestRegistration(
+      this.createCoordinatorAccessFilter(coordinatorTokenHash, now),
+      details,
+      RegistrationAuthor.Coordinator,
+      now,
+      // The coordinator gets back the registration it just wrote.
+      `${NOTIFICATION_FIELDS} guestRegistrations ${LEAD_GUEST_STATUS_FIELDS}`,
+    );
+  }
+
+  /**
+   * One conditional `$push` of a new registration. The place and the
+   * document are checked in the same filter as access, so concurrent
+   * submissions can neither exceed the guest count nor register a document
+   * twice.
+   */
+  private async tryAddGuestRegistration(
+    bookingFilter: QueryFilter<Booking>,
+    details: GuestDetails,
+    author: RegistrationAuthor,
+    now: Date,
+    projection: string,
+  ): Promise<AddedGuestRegistration | null> {
+    const guestId = new Types.ObjectId();
+
+    const booking = await this.bookingModel
+      .findOneAndUpdate(
+        {
+          ...bookingFilter,
+          'guestRegistrations.details.documentKey': {
+            $ne: details.documentKey,
+          },
+          'leadGuest.details.documentKey': { $ne: details.documentKey },
+          // The lead guest plus the registrations so far leave a place.
+          $expr: {
+            $lt: [
+              { $add: [{ $size: '$guestRegistrations' }, 1] },
+              '$guestCount',
+            ],
+          },
+        },
+        {
+          $push: {
+            guestRegistrations: {
+              _id: guestId,
+              details,
+              author,
+              submittedAt: now,
+              updatedAt: now,
+            },
+          },
+          $inc: { __v: 1 },
+        },
+        { returnDocument: 'after', runValidators: true },
+      )
+      .select(projection)
+      .exec();
+
+    return booking ? { booking, guestId } : null;
   }
 
   /**
@@ -272,7 +327,9 @@ export class BookingRepository {
     documentKey: string,
     exceptGuestId?: Types.ObjectId,
   ): Promise<boolean> {
-    const match: SlotCondition = documentHolderCondition(documentKey);
+    const match: Record<string, unknown> = {
+      'details.documentKey': documentKey,
+    };
     const leadMatch: QueryFilter<Booking> = {
       'leadGuest.details.documentKey': documentKey,
     };
@@ -347,8 +404,8 @@ export class BookingRepository {
   }
 
   /**
-   * Atomically returns a submitted registration to pending through
-   * coordinator access, removing its details, author and save times.
+   * Atomically releases a registration through coordinator access: removes
+   * it with its details and frees its place.
    */
   async releaseGuestRegistrationByCoordinator(
     coordinatorTokenHash: string,
@@ -359,33 +416,11 @@ export class BookingRepository {
       .updateOne(
         {
           ...this.createCoordinatorAccessFilter(coordinatorTokenHash, now),
-          guestRegistrations: {
-            $elemMatch: {
-              _id: guestId,
-              status: GuestRegistrationStatus.Submitted,
-            },
-          },
+          'guestRegistrations._id': guestId,
         },
         {
-          $set: {
-            'guestRegistrations.$[guest].status':
-              GuestRegistrationStatus.Pending,
-          },
-          $unset: {
-            'guestRegistrations.$[guest].details': '',
-            'guestRegistrations.$[guest].author': '',
-            'guestRegistrations.$[guest].submittedAt': '',
-            'guestRegistrations.$[guest].updatedAt': '',
-          },
+          $pull: { guestRegistrations: { _id: guestId } },
           $inc: { __v: 1 },
-        },
-        {
-          arrayFilters: [
-            {
-              'guest._id': guestId,
-              'guest.status': GuestRegistrationStatus.Submitted,
-            },
-          ],
         },
       )
       .exec();
@@ -395,10 +430,9 @@ export class BookingRepository {
 
   /**
    * Finds one guest registration for an active coordinator, with its
-   * details, but only when the coordinator may see them: pending, or
-   * written by the coordinator or the host. A guest-written registration,
-   * including a submitted one without an author, never matches, so
-   * its details never leave the database on this path.
+   * details, but only when the coordinator may see them: written by the
+   * coordinator or the host. A guest-written registration never matches,
+   * so its details never leave the database on this path.
    */
   async findGuestRegistrationForCoordinator(
     coordinatorTokenHash: string,
@@ -411,10 +445,7 @@ export class BookingRepository {
         guestRegistrations: {
           $elemMatch: {
             _id: guestId,
-            $or: [
-              { status: GuestRegistrationStatus.Pending },
-              { author: { $in: COORDINATOR_VISIBLE_AUTHORS } },
-            ],
+            author: { $in: COORDINATOR_VISIBLE_AUTHORS },
           },
         },
       })
@@ -429,156 +460,68 @@ export class BookingRepository {
   }
 
   /**
-   * A coordinator's submission or correction of one guest registration.
+   * A coordinator's correction of one guest registration, or with
+   * `replaceGuestDetails` a replacement of guest-written details, which
+   * discards them without the coordinator having seen them.
    *
-   * Every coordinator access condition is repeated during the atomic write.
-   * A submitted registration that is guest-written (or has no author) only
-   * matches with `replaceGuestDetails`, which discards the guest's details
-   * without the coordinator having seen them.
+   * Every coordinator access condition, the optional `expectedUpdatedAt`,
+   * and the uniqueness of the document are repeated in the atomic write.
+   * The author becomes the coordinator.
    */
-  async updateGuestRegistrationByCoordinator(
+  async correctGuestRegistrationByCoordinator(
     coordinatorTokenHash: string,
     guestId: Types.ObjectId,
     details: GuestDetails,
     now: Date,
-    expectedUpdatedAt: Date | null | undefined,
+    expectedUpdatedAt: Date | undefined,
     replaceGuestDetails: boolean,
-  ): Promise<GuestRegistrationWriteResult | null> {
-    const updatedAt = this.createUpdatedAtMatch(expectedUpdatedAt);
-
-    return this.writeGuestRegistration(guestId, (currentStatus) => {
-      const mayOverwrite =
-        currentStatus === GuestRegistrationStatus.Pending ||
-        replaceGuestDetails;
-
-      const slotMatch: SlotCondition = {
-        _id: guestId,
-        status: currentStatus,
-      };
-
-      if (updatedAt !== undefined) {
-        slotMatch.updatedAt = updatedAt;
-      }
-
-      if (!mayOverwrite) {
-        slotMatch.author = { $in: COORDINATOR_VISIBLE_AUTHORS };
-      }
-
-      return {
-        bookingFilter: this.createCoordinatorAccessFilter(
-          coordinatorTokenHash,
-          now,
-        ),
-        slotMatch,
-        details,
-        author: RegistrationAuthor.Coordinator,
-        now,
-      };
-    });
-  }
-
-  /**
-   * Tries the write as a submission of a pending registration, then as a
-   * correction of a submitted one. The outcome says which conditional update
-   * matched, so it is a submission at most once even under concurrent saves.
-   */
-  private async writeGuestRegistration(
-    guestId: Types.ObjectId,
-    buildWrite: (
-      currentStatus: GuestRegistrationStatus,
-    ) => GuestRegistrationWrite,
-  ): Promise<GuestRegistrationWriteResult | null> {
-    const submittedBooking = await this.tryWriteGuestRegistration(
-      GuestRegistrationStatus.Pending,
-      buildWrite(GuestRegistrationStatus.Pending),
-      guestId,
-    );
-
-    if (submittedBooking) {
-      return { booking: submittedBooking, outcome: 'submission' };
-    }
-
-    const correctedBooking = await this.tryWriteGuestRegistration(
-      GuestRegistrationStatus.Submitted,
-      buildWrite(GuestRegistrationStatus.Submitted),
-      guestId,
-    );
-
-    return correctedBooking
-      ? { booking: correctedBooking, outcome: 'correction' }
-      : null;
-  }
-
-  /**
-   * One conditional write of a slot's details. Besides the caller's
-   * conditions, the filter requires that no other registration of the
-   * booking holds the same document, so uniqueness holds under races.
-   */
-  private async tryWriteGuestRegistration(
-    currentStatus: GuestRegistrationStatus,
-    write: GuestRegistrationWrite,
-    guestId: Types.ObjectId,
   ): Promise<BookingDocument | null> {
-    const setValues: Record<string, unknown> = {
-      'guestRegistrations.$[guest].details': write.details,
-      'guestRegistrations.$[guest].author': write.author,
-      'guestRegistrations.$[guest].updatedAt': write.now,
-    };
+    const registrationMatch: Record<string, unknown> = { _id: guestId };
 
-    if (currentStatus === GuestRegistrationStatus.Pending) {
-      setValues['guestRegistrations.$[guest].status'] =
-        GuestRegistrationStatus.Submitted;
-
-      setValues['guestRegistrations.$[guest].submittedAt'] = write.now;
+    if (expectedUpdatedAt !== undefined) {
+      registrationMatch.updatedAt = expectedUpdatedAt;
     }
 
-    const arrayFilter = Object.fromEntries(
-      Object.entries(write.slotMatch).map(([path, condition]) => [
-        `guest.${path}`,
-        condition,
-      ]),
-    );
-    const documentKey =
-      write.details.documentKey ??
-      toDocumentKey(
-        write.details.citizenshipCode,
-        write.details.documentNumber,
-      );
+    if (!replaceGuestDetails) {
+      registrationMatch.author = { $in: COORDINATOR_VISIBLE_AUTHORS };
+    }
 
     return this.bookingModel
       .findOneAndUpdate(
         {
-          ...write.bookingFilter,
+          ...this.createCoordinatorAccessFilter(coordinatorTokenHash, now),
           $and: [
-            { guestRegistrations: { $elemMatch: write.slotMatch } },
+            { guestRegistrations: { $elemMatch: registrationMatch } },
             {
               guestRegistrations: {
                 $not: {
                   $elemMatch: {
                     _id: { $ne: guestId },
-                    ...documentHolderCondition(documentKey),
+                    'details.documentKey': details.documentKey,
                   },
                 },
               },
             },
-            // Lead guest details always carry the key.
-            { 'leadGuest.details.documentKey': { $ne: documentKey } },
           ],
+          'leadGuest.details.documentKey': { $ne: details.documentKey },
         },
         {
-          $set: setValues,
-          $inc: {
-            __v: 1,
+          $set: {
+            'guestRegistrations.$[guest].details': details,
+            'guestRegistrations.$[guest].author':
+              RegistrationAuthor.Coordinator,
+            'guestRegistrations.$[guest].updatedAt': now,
           },
+          $inc: { __v: 1 },
         },
         {
           returnDocument: 'after',
           runValidators: true,
-          arrayFilters: [arrayFilter],
+          arrayFilters: [{ 'guest._id': guestId }],
         },
       )
       .select(
-        `hostId accommodationName checkIn checkOut status guestCount guestRegistrations ${LEAD_GUEST_STATUS_FIELDS}`,
+        `${NOTIFICATION_FIELDS} guestRegistrations ${LEAD_GUEST_STATUS_FIELDS}`,
       )
       .exec();
   }
@@ -643,18 +586,11 @@ export class BookingRepository {
     now: Date,
     expectedUpdatedAt: Date | null | undefined,
   ): Promise<BookingDocument | null> {
-    const documentKey =
-      write.details.documentKey ??
-      toDocumentKey(
-        write.details.citizenshipCode,
-        write.details.documentNumber,
-      );
-
     const filter: QueryFilter<Booking> = {
       ...this.createCoordinatorAccessFilter(coordinatorTokenHash, now),
       'leadGuest.status': currentStatus,
-      guestRegistrations: {
-        $not: { $elemMatch: documentHolderCondition(documentKey) },
+      'guestRegistrations.details.documentKey': {
+        $ne: write.details.documentKey,
       },
     };
 
@@ -667,7 +603,7 @@ export class BookingRepository {
     const setValues: Record<string, unknown> = {
       'leadGuest.firstName': write.firstName,
       'leadGuest.lastName': write.lastName,
-      'leadGuest.details': { ...write.details, documentKey },
+      'leadGuest.details': write.details,
       'leadGuest.author': RegistrationAuthor.Coordinator,
       'leadGuest.updatedAt': now,
     };
@@ -683,9 +619,7 @@ export class BookingRepository {
         { $set: setValues, $inc: { __v: 1 } },
         { returnDocument: 'after', runValidators: true },
       )
-      .select(
-        'hostId accommodationName checkIn checkOut status guestCount guestRegistrations._id guestRegistrations.status leadGuest',
-      )
+      .select(`${NOTIFICATION_FIELDS} ${REGISTRATION_IDS} leadGuest`)
       .exec();
   }
 
@@ -745,8 +679,8 @@ export class BookingRepository {
   }
 
   /**
-   * Optional write precondition on the slot's last save time. `null` means
-   * the draft was based on a slot that was never saved.
+   * Optional write precondition on the lead guest's last save time. `null`
+   * means the draft was based on a lead guest that was never saved.
    */
   private createUpdatedAtMatch(
     expectedUpdatedAt: Date | null | undefined,

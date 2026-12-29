@@ -16,7 +16,7 @@ import { BookingAccessService } from './booking-access.service';
 import { GuestSlotService } from './guest-slot.service';
 import { CreateBookingDto } from '../dto/create-booking.dto';
 import { UpdateBookingDto } from '../dto/update-booking.dto';
-import { GuestDto } from '../dto/guest.dto';
+import { GuestDto, NewGuestSubmissionDto } from '../dto/guest.dto';
 import {
   BookingDetailResponseDto,
   BookingResponseDto,
@@ -65,10 +65,6 @@ export class HostBookingService {
     const { rawToken: rawCoordinatorToken, access: coordinatorAccess } =
       this.accessService.createCoordinatorAccess(now, expiresAt);
 
-    const guestRegistrations = this.guestSlotService.createExtraGuestSlots(
-      dto.guestCount,
-    );
-
     const bookingData: CreateBookingData = {
       hostId: this.toObjectId(hostId, 'hostId'),
       accommodationId: this.toObjectId(accommodationId, 'accommodationId'),
@@ -80,7 +76,6 @@ export class HostBookingService {
       status: BookingStatus.Open,
       guestCount: dto.guestCount,
       coordinatorAccess,
-      guestRegistrations,
       ...(dto.externalReference !== undefined
         ? {
             externalReference: dto.externalReference,
@@ -143,18 +138,7 @@ export class HostBookingService {
       }
     }
 
-    this.guestSlotService.applyGuestCountUpdate(booking, {
-      ...(dto.guestCount !== undefined
-        ? {
-            guestCount: dto.guestCount,
-          }
-        : {}),
-      ...(dto.guestRegistrationIds !== undefined
-        ? {
-            guestRegistrationIds: dto.guestRegistrationIds,
-          }
-        : {}),
-    });
+    this.guestSlotService.applyGuestCountUpdate(booking, dto.guestCount);
 
     if (!booking.isModified()) {
       throw new BadRequestException(
@@ -174,12 +158,41 @@ export class HostBookingService {
   ): Promise<GuestRegistrationResponseDto> {
     const booking = await this.repository.findByIdForHost(hostId, bookingId);
 
-    const slot = this.guestSlotService.findSlot(booking, guestId);
+    const registration = this.guestSlotService.findRegistration(
+      booking,
+      guestId,
+    );
 
-    return this.mapper.toGuestRegistrationResponse(slot);
+    return this.mapper.toGuestRegistrationResponse(registration);
   }
 
-  async updateGuestRegistration(
+  /**
+   * Adds a registration with the host's details, for a guest who can't use
+   * the guest link. A full booking or a registered document is a 409.
+   */
+  async addGuestRegistration(
+    hostId: string,
+    bookingId: string,
+    dto: NewGuestSubmissionDto,
+  ): Promise<GuestRegistrationResponseDto> {
+    const booking = await this.repository.findOpenByIdForHost(
+      hostId,
+      bookingId,
+    );
+
+    const registration = this.guestSlotService.addHostGuestRegistration(
+      booking,
+      dto,
+      new Date(),
+    );
+
+    await this.repository.save(booking);
+
+    return this.mapper.toGuestRegistrationResponse(registration);
+  }
+
+  /** Corrects a registration; the author stays. */
+  async correctGuestRegistration(
     hostId: string,
     bookingId: string,
     guestId: string,
@@ -190,17 +203,28 @@ export class HostBookingService {
       bookingId,
     );
 
-    const slot = this.guestSlotService.findSlot(booking, guestId);
+    const registration = this.guestSlotService.findRegistration(
+      booking,
+      guestId,
+    );
 
-    // Without this, a stale host draft would silently overwrite a guest
-    // submission made after the host loaded the page.
-    this.guestSlotService.assertExpectedUpdatedAt(slot, dto.expectedUpdatedAt);
+    // Without this, a stale host draft would silently overwrite a
+    // coordinator's correction made after the host loaded the page.
+    this.guestSlotService.assertExpectedUpdatedAt(
+      registration,
+      dto.expectedUpdatedAt,
+    );
 
-    this.guestSlotService.applyHostGuestDetails(booking, slot, dto, new Date());
+    this.guestSlotService.correctHostGuestDetails(
+      booking,
+      registration,
+      dto,
+      new Date(),
+    );
 
     await this.repository.save(booking);
 
-    return this.mapper.toGuestRegistrationResponse(slot);
+    return this.mapper.toGuestRegistrationResponse(registration);
   }
 
   async getLeadGuest(
@@ -294,25 +318,29 @@ export class HostBookingService {
   }
 
   /**
-   * Returns a submitted registration to pending, removing its details.
+   * Releases a registration: removes it with its details and frees its
+   * place for another submission.
    */
   async releaseGuestRegistration(
     hostId: string,
     bookingId: string,
     guestId: string,
-  ): Promise<GuestRegistrationResponseDto> {
+  ): Promise<{ released: boolean }> {
     const booking = await this.repository.findOpenByIdForHost(
       hostId,
       bookingId,
     );
 
-    const slot = this.guestSlotService.findSlot(booking, guestId);
+    const registration = this.guestSlotService.findRegistration(
+      booking,
+      guestId,
+    );
 
-    this.guestSlotService.releaseSlot(slot);
+    this.guestSlotService.releaseRegistration(booking, registration);
 
     await this.repository.save(booking);
 
-    return this.mapper.toGuestRegistrationResponse(slot);
+    return { released: true };
   }
 
   async regenerateCoordinatorToken(
