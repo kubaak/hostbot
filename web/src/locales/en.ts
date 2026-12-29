@@ -105,6 +105,50 @@ export const en = {
       issueFailed:
         'The guest link could not be issued. The booking may have changed. Refresh and try again.',
     },
+    /** The first-visit walkthrough, shown while the lead guest is pending. */
+    wizard: {
+      back: 'Back',
+      continue: 'Continue',
+      introTitle: 'Before your stay',
+      introLaw:
+        'The law requires accommodation providers to register every guest who stays with them. Your host needs a few details from each person in your group: name, date of birth, citizenship, passport or ID number and home address.',
+      introStay: (accommodation: string, stay: string, guests: number) =>
+        `You are staying at ${accommodation}, ${stay}, ${guests === 1 ? 'as one guest' : `as a group of ${guests}`}.`,
+      introSteps: (guests: number) =>
+        guests === 1
+          ? 'You are the lead guest. All you need to do is fill in your own registration.'
+          : 'You are the lead guest. First you fill in your own registration, then you choose how the rest of your group registers.',
+      introPrivacy:
+        'Only your host sees these details. Guests who register themselves stay private: you see only their names.',
+      introDeadline:
+        'Please finish before the check-in day begins. After that, contact your host.',
+      start: 'Start',
+      leadTitle: 'Your details',
+      leadDescription: 'Fill in your own registration as the lead guest.',
+      leadRequired: 'Save your registration to continue.',
+      choiceTitle: 'The rest of your group',
+      remaining: (count: number) =>
+        count === 1
+          ? '1 more guest still needs to register.'
+          : `${count} more guests still need to register.`,
+      choiceDescription:
+        'You can share a link with the others, so each of them fills in their own registration. Would you like to register some of them yourself first, for example children or someone who can’t do it themselves?',
+      choiceMixed:
+        'You can combine both: guests you register yourself take their places first, and the link covers the rest.',
+      registerSome: 'Yes, register some myself',
+      shareOnly: 'No, just share the link',
+      guestsTitle: 'Register guests yourself',
+      guestsDescription:
+        'Add the guests you want to register yourself, one at a time. Then continue to share the link with the others.',
+      linkTitle: 'Share the guest link',
+      linkDescription:
+        'Generate the link and send it to the guests who haven’t registered yet. You can also do this later from the overview.',
+      finish: 'Finish',
+      doneTitle: 'All set',
+      doneDescription:
+        'Every guest of this booking is registered. You can review or correct the registrations until the check-in day begins.',
+      toOverview: 'Go to overview',
+    },
     guestsTitle: 'Guests',
     slot: (number: number) => `Guest ${number}`,
     leadSlot: 'Guest 1 · Lead guest (you)',
