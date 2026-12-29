@@ -54,7 +54,7 @@ export const CoordinatorAccessSchema =
 
 /**
  * The booking's one guest link, shared by all its guests. Only a valid
- * link lets a guest submit a pending guest registration.
+ * link lets a guest add a guest registration.
  */
 @Schema({
   _id: false,
@@ -150,13 +150,13 @@ export class RegistrationDetails {
 
   /**
    * Citizenship plus normalized document number; unique within a booking.
-   * Derived from the fields above by `toDocumentKey` on every write. Absent
-   * on details saved before the key existed.
+   * Derived from the fields above by `toDocumentKey` on every write.
    */
   @Prop({
+    required: true,
     type: String,
   })
-  documentKey?: string;
+  documentKey!: string;
 }
 
 export const RegistrationDetailsSchema =
@@ -184,6 +184,11 @@ export class GuestDetails extends RegistrationDetails {
 
 export const GuestDetailsSchema = SchemaFactory.createForClass(GuestDetails);
 
+/**
+ * An extra guest's registration. It exists only once submitted: there are
+ * no pending extra guests, only fewer registrations than the guest count
+ * allows. See ADR 0004.
+ */
 @Schema({
   id: false,
 })
@@ -195,33 +200,30 @@ export class GuestRegistration {
 
   @Prop({
     required: true,
-    type: String,
-    enum: Object.values(GuestRegistrationStatus),
-    default: GuestRegistrationStatus.Pending,
-  })
-  status!: GuestRegistrationStatus;
-
-  @Prop({
     type: GuestDetailsSchema,
   })
-  details?: GuestDetails;
+  details!: GuestDetails;
 
-  /** Set with the details; see `RegistrationAuthor`. */
+  /** Whoever entered the current details; see `RegistrationAuthor`. */
   @Prop({
+    required: true,
     type: String,
     enum: Object.values(RegistrationAuthor),
   })
-  author?: RegistrationAuthor;
+  author!: RegistrationAuthor;
 
+  /** When the registration was added. */
   @Prop({
+    required: true,
     type: Date,
   })
-  submittedAt?: Date;
+  submittedAt!: Date;
 
   @Prop({
+    required: true,
     type: Date,
   })
-  updatedAt?: Date;
+  updatedAt!: Date;
 }
 
 export type NewGuestRegistration = Omit<GuestRegistration, '_id'>;
@@ -388,7 +390,10 @@ export class Booking {
   })
   guestCount!: number;
 
-  /** The extra guests; the lead guest is not among them. */
+  /**
+   * The extra guests submitted so far, in the order they were added; the
+   * lead guest is not among them. At most `guestCount - 1`.
+   */
   @Prop({
     required: true,
     type: [GuestRegistrationSchema],
@@ -411,11 +416,11 @@ BookingSchema.pre('validate', function () {
     this.invalidate('checkOut', 'checkOut must be after checkIn');
   }
 
-  // The lead guest plus the extra guests.
-  if (this.guestCount !== this.guestRegistrations.length + 1) {
+  // The lead guest plus the extra guests added so far.
+  if (this.guestRegistrations.length + 1 > this.guestCount) {
     this.invalidate(
       'guestCount',
-      'guestCount must equal the number of guest registrations plus the lead guest',
+      'guestCount must be at least the number of guest registrations plus the lead guest',
     );
   }
 });

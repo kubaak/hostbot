@@ -88,12 +88,20 @@ export function toCreateBookingRequest(
   };
 }
 
+/** The lowest guest count: the lead guest plus the guests registered. */
+export function minimumGuestCount(booking: BookingDetail): number {
+  return booking.guestRegistrations.length + 1;
+}
+
 /**
  * The API cannot clear a reference (an empty string means "unchanged"), so
- * emptying one that exists would silently do nothing. Say so up front.
+ * emptying one that exists would silently do nothing. Say so up front. The
+ * guest count can't drop below the guests registered: the host releases
+ * registrations first.
  */
 export function createEditBookingSchema(booking: BookingDetail) {
   const hadReference = Boolean(booking.externalReference);
+  const minimum = minimumGuestCount(booking);
 
   return z
     .object({
@@ -105,6 +113,14 @@ export function createEditBookingSchema(booking: BookingDetail) {
     })
     .superRefine((values, context) => {
       checkDatesOrder(values, context);
+
+      if (values.guestCount < minimum) {
+        context.addIssue({
+          code: 'custom',
+          path: ['guestCount'],
+          message: strings.bookings.edit.guestCountBelowRegistered(minimum),
+        });
+      }
 
       if (hadReference && values.externalReference === '') {
         context.addIssue({
@@ -132,32 +148,12 @@ export function editDefaults(booking: BookingDetail): EditBookingFormValues {
 }
 
 /**
- * Extra guest slots to keep when `count` of them remain: submitted ones
- * first, then pending ones, each in their existing order. Returned in slot
- * order.
- */
-export function defaultKeepIds(
-  registrations: readonly GuestRegistration[],
-  count: number,
-): string[] {
-  const priority = [
-    ...registrations.filter(({ status }) => status === 'submitted'),
-    ...registrations.filter(({ status }) => status !== 'submitted'),
-  ];
-  const keep = new Set(priority.slice(0, count).map(({ id }) => id));
-
-  return registrations.filter(({ id }) => keep.has(id)).map(({ id }) => id);
-}
-
-/**
- * Only what differs from the loaded booking. Both dates travel together. A
- * decrease needs the slots to keep, in slot order. Returns null when nothing
- * changed, because the API rejects an empty update.
+ * Only what differs from the loaded booking. Both dates travel together.
+ * Returns null when nothing changed, because the API rejects an empty update.
  */
 export function buildUpdateRequest(
   booking: BookingDetail,
   values: EditBookingFormValues,
-  keepIds: readonly string[],
 ): UpdateBookingRequest | null {
   const request: UpdateBookingRequest = {};
 
@@ -196,13 +192,6 @@ export function buildUpdateRequest(
     values.guestCount !== booking.guestCount
   ) {
     request.guestCount = values.guestCount;
-
-    if (values.guestCount < booking.guestCount) {
-      const keep = new Set(keepIds);
-      request.guestRegistrationIds = booking.guestRegistrations
-        .filter(({ id }) => keep.has(id))
-        .map(({ id }) => id);
-    }
   }
 
   return Object.keys(request).length > 0 ? request : null;
@@ -215,8 +204,6 @@ export function leadGuestName({
   return `${firstName} ${lastName}`;
 }
 
-export function guestName(registration: GuestRegistration): string | null {
-  const { details } = registration;
-
-  return details ? `${details.givenNames} ${details.surname}`.trim() : null;
+export function guestName({ details }: GuestRegistration): string {
+  return `${details.givenNames} ${details.surname}`.trim();
 }

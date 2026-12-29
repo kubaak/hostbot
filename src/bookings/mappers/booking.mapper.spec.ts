@@ -62,19 +62,31 @@ describe('BookingMapper', () => {
     return { ...booking, ...overrides } as BookingDocument;
   };
 
-  const createMockSlot = (
+  const guestDetails = {
+    surname: 'Smith',
+    givenNames: 'John',
+    dateOfBirth: '1988-05-12',
+    citizenshipCode: CitizenshipCode.USA,
+    purposeCode: PurposeCode.Tourism,
+    documentNumber: '123456',
+    permanentHomeAddress: '123 Main St',
+    hasPermanentResidenceInCzechRepublic: false,
+    documentKey: 'USA:123456',
+  };
+
+  const createRegistration = (
     overrides?: Partial<GuestRegistration>,
   ): GuestRegistration => {
-    const slot = {
-      _id: new Types.ObjectId(),
-      status: GuestRegistrationStatus.Pending,
-      claim: undefined,
-      details: undefined,
-      submittedAt: undefined,
-      updatedAt: undefined,
-    };
+    const at = new Date('2026-07-15T10:00:00.000Z');
 
-    return { ...slot, ...overrides };
+    return {
+      _id: new Types.ObjectId(),
+      details: guestDetails,
+      author: RegistrationAuthor.Guest,
+      submittedAt: at,
+      updatedAt: at,
+      ...overrides,
+    };
   };
 
   describe('toBookingResponse', () => {
@@ -119,38 +131,19 @@ describe('BookingMapper', () => {
   });
 
   describe('toBookingDetailResponse', () => {
-    it('should map booking to detail response with guest registrations', () => {
-      const slots = [
-        createMockSlot({ _id: new Types.ObjectId() }),
-        createMockSlot({
-          _id: new Types.ObjectId(),
-          status: GuestRegistrationStatus.Submitted,
-        }),
-      ];
-      const booking = createMockBooking({ guestRegistrations: slots });
+    it('maps the registrations in order, and counts every one as submitted', () => {
+      const registrations = [createRegistration(), createRegistration()];
+      const booking = createMockBooking({
+        guestRegistrations: registrations,
+      });
       const result = mapper.toBookingDetailResponse(booking);
 
-      expect(result.submittedGuestCount).toBe(1);
-      expect({ ...result.leadGuest }).toEqual(leadSummary);
-      expect(result.guestRegistrations).toHaveLength(2);
-      expect(result.guestRegistrations[0].status).toBe(
-        GuestRegistrationStatus.Pending,
-      );
-      expect(result.guestRegistrations[1].status).toBe(
-        GuestRegistrationStatus.Submitted,
-      );
-    });
-
-    it('should map submitted guest count correctly', () => {
-      const slots = [
-        createMockSlot({ status: GuestRegistrationStatus.Pending }),
-        createMockSlot({ status: GuestRegistrationStatus.Submitted }),
-        createMockSlot({ status: GuestRegistrationStatus.Submitted }),
-      ];
-      const booking = createMockBooking({ guestRegistrations: slots });
-      const result = mapper.toBookingDetailResponse(booking);
-
+      // The lead guest is still pending.
       expect(result.submittedGuestCount).toBe(2);
+      expect({ ...result.leadGuest }).toEqual(leadSummary);
+      expect(result.guestRegistrations.map(({ id }) => id)).toEqual(
+        registrations.map(({ _id }) => _id.toString()),
+      );
     });
 
     it('maps a submitted lead guest with its name in the details, and counts it', () => {
@@ -215,28 +208,12 @@ describe('BookingMapper', () => {
   });
 
   describe('toCoordinatorBookingResponse', () => {
-    const details = {
-      surname: 'Smith',
-      givenNames: 'John',
-      dateOfBirth: '1988-05-12',
-      citizenshipCode: CitizenshipCode.USA,
-      purposeCode: PurposeCode.Tourism,
-      documentNumber: '123456',
-      permanentHomeAddress: '123 Main St',
-      hasPermanentResidenceInCzechRepublic: false,
-    };
-
     it('maps only the guest name of the details', () => {
       const now = new Date('2026-07-15');
-      const slots = [
-        createMockSlot({
-          status: GuestRegistrationStatus.Submitted,
-          author: RegistrationAuthor.Guest,
-          details,
-        }),
-        createMockSlot(),
-      ];
-      const booking = createMockBooking({ guestRegistrations: slots });
+      const registrations = [createRegistration()];
+      const booking = createMockBooking({
+        guestRegistrations: registrations,
+      });
       const result = mapper.toCoordinatorBookingResponse(booking, now);
 
       expect(result.bookingId).toBe(booking._id.toString());
@@ -247,14 +224,13 @@ describe('BookingMapper', () => {
       expect(result.guestCount).toBe(3);
       expect(result.submittedGuestCount).toBe(1);
       expect({ ...result.guestRegistrations[0] }).toEqual({
-        id: slots[0]._id.toString(),
-        status: GuestRegistrationStatus.Submitted,
+        id: registrations[0]._id.toString(),
         surname: 'Smith',
         givenNames: 'John',
         author: RegistrationAuthor.Guest,
-        updatedAt: undefined,
+        updatedAt: registrations[0].updatedAt.toISOString(),
       });
-      expect(result.guestRegistrations[1].surname).toBeUndefined();
+      expect(JSON.stringify(result)).not.toContain('123456');
     });
 
     it.each([
@@ -301,41 +277,21 @@ describe('BookingMapper', () => {
   });
 
   describe('toGuestRegistrationResponse', () => {
-    it('should map guest registration with details', () => {
-      const details = {
-        surname: 'Smith',
-        givenNames: 'John',
-        dateOfBirth: '1988-05-12',
-        citizenshipCode: CitizenshipCode.USA,
-        purposeCode: PurposeCode.Tourism,
-        documentNumber: '123456',
-        permanentHomeAddress: '123 Main St',
-        hasPermanentResidenceInCzechRepublic: false,
-      };
-      const submittedAt = new Date('2026-07-15T10:00:00.000Z');
-      const slot = createMockSlot({
-        status: GuestRegistrationStatus.Submitted,
-        details,
-        submittedAt,
+    it('maps the registration with its details, author and times', () => {
+      const registration = createRegistration({
+        author: RegistrationAuthor.Coordinator,
       });
 
-      const result = mapper.toGuestRegistrationResponse(slot);
+      const result = mapper.toGuestRegistrationResponse(registration);
 
-      expect(result.id).toBe(slot._id.toString());
-      expect(result.status).toBe(GuestRegistrationStatus.Submitted);
-      expect(result.details).toBeDefined();
-      expect(result.details?.surname).toBe('Smith');
-      expect(result.submittedAt).toBe(submittedAt.toISOString());
-    });
-
-    it('should map pending guest registration without details', () => {
-      const slot = createMockSlot({ status: GuestRegistrationStatus.Pending });
-
-      const result = mapper.toGuestRegistrationResponse(slot);
-
-      expect(result.status).toBe(GuestRegistrationStatus.Pending);
-      expect(result.details).toBeUndefined();
-      expect(result.submittedAt).toBeUndefined();
+      expect(result).toMatchObject({
+        id: registration._id.toString(),
+        author: RegistrationAuthor.Coordinator,
+        submittedAt: registration.submittedAt.toISOString(),
+        updatedAt: registration.updatedAt.toISOString(),
+        details: { surname: 'Smith', documentNumber: '123456' },
+      });
+      expect(result.details).not.toHaveProperty('documentKey');
     });
   });
 
@@ -351,10 +307,10 @@ describe('BookingMapper', () => {
       [true, 'available'],
       [false, 'full'],
     ])(
-      'with a pending registration %s, new guests are %s',
-      (hasPendingRegistration, expected) => {
+      'with a place for a guest %s, new guests are %s',
+      (hasPlaceForGuest, expected) => {
         expect(
-          mapper.toGuestBookingContextResponse(booking, hasPendingRegistration)
+          mapper.toGuestBookingContextResponse(booking, hasPlaceForGuest)
             .newGuests,
         ).toBe(expected);
       },
@@ -383,6 +339,7 @@ describe('BookingMapper', () => {
         visaNumber: 'V123456',
         permanentHomeAddress: '123 Main Street, Boston, USA',
         hasPermanentResidenceInCzechRepublic: false,
+        documentKey: 'USA:AB123456',
       };
 
       const result = mapper.toGuestDetailsResponse(details, details);

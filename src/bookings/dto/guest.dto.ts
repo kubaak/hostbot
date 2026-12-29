@@ -120,8 +120,8 @@ export class GuestDto {
   @ApiPropertyOptional({
     description:
       'Precondition: the registration updatedAt the draft was based on, or ' +
-      'null if it was never saved. A mismatch is rejected with 409. Omit to ' +
-      'skip the check.',
+      'null for a lead guest that was never saved. A mismatch is rejected ' +
+      'with 409. Omit to skip the check.',
     format: 'date-time',
     nullable: true,
   })
@@ -151,8 +151,9 @@ export class CoordinatorGuestSubmissionDto extends GuestDto {
 }
 
 /**
- * A new guest's details through the guest link. There is no registration
- * yet, so there is no `expectedUpdatedAt` precondition.
+ * A new guest registration's details, from a guest, the coordinator or the
+ * host. There is no registration yet, so there is no `expectedUpdatedAt`
+ * precondition.
  */
 export class NewGuestSubmissionDto extends OmitType(GuestDto, [
   'expectedUpdatedAt',

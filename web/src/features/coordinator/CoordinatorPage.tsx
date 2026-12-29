@@ -6,7 +6,7 @@ import { describeError, isApiError, isPublicAccessLost } from '@/api/errors';
 import { queryKeys } from '@/api/query-keys';
 import type {
   CoordinatorBooking,
-  CoordinatorGuestSlot,
+  CoordinatorGuestRegistration,
   CoordinatorSession as CoordinatorSessionBody,
 } from '@/api/types';
 import {
@@ -159,19 +159,73 @@ function BookingOverview({
           />
         )}
 
-        <ul className="mt-4 flex flex-col gap-3">
-          <LeadGuestRow booking={booking} />
-          {/* The lead guest is guest 1, so the extra guests start at 2. */}
-          {booking.guestRegistrations.map((slot, index) => (
-            <GuestSlotRow
-              key={slot.id}
-              bookingId={booking.bookingId}
-              slot={slot}
-              number={index + 2}
-            />
-          ))}
-        </ul>
+        <GuestList booking={booking} />
       </section>
+    </>
+  );
+}
+
+/**
+ * The lead guest, the extra guests registered so far, and how many the guest
+ * count still leaves room for, which the coordinator can add (ADR 0004).
+ */
+function GuestList({ booking }: { booking: CoordinatorBooking }) {
+  const [adding, setAdding] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  // The lead guest takes one place.
+  const missing = booking.guestCount - 1 - booking.guestRegistrations.length;
+
+  return (
+    <>
+      {notice && <Alert className="mt-3" title={notice} />}
+
+      <ul className="mt-4 flex flex-col gap-3">
+        <LeadGuestRow booking={booking} />
+        {/* The lead guest is guest 1, so the extra guests start at 2. */}
+        {booking.guestRegistrations.map((registration, index) => (
+          <GuestRow
+            key={registration.id}
+            bookingId={booking.bookingId}
+            registration={registration}
+            number={index + 2}
+            onReleased={() => setNotice(text.released)}
+          />
+        ))}
+      </ul>
+
+      <div className="mt-4 flex flex-col gap-3">
+        <p className="text-sm text-stone-700">
+          {missing > 0 ? text.missing(missing) : text.allRegistered}
+        </p>
+        {adding ? (
+          <div className="flex flex-col gap-2">
+            <h3 className="font-medium">{text.addGuestTitle}</h3>
+            <CoordinatorGuestEditor
+              bookingId={booking.bookingId}
+              mode="add"
+              onClose={(closeNotice) => {
+                setAdding(false);
+                setNotice(closeNotice ?? null);
+              }}
+            />
+          </div>
+        ) : (
+          missing > 0 && (
+            <div>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  setNotice(null);
+                  setAdding(true);
+                }}
+              >
+                {text.addGuest}
+              </Button>
+            </div>
+          )
+        )}
+      </div>
     </>
   );
 }
@@ -352,29 +406,25 @@ function LeadGuestRow({ booking }: { booking: CoordinatorBooking }) {
   );
 }
 
-function slotName(slot: CoordinatorGuestSlot): string | null {
-  const name = [slot.givenNames, slot.surname].filter(Boolean).join(' ');
-  return name === '' ? null : name;
-}
-
-function GuestSlotRow({
+function GuestRow({
   bookingId,
-  slot,
+  registration,
   number,
+  onReleased,
 }: {
   bookingId: string;
-  slot: CoordinatorGuestSlot;
+  registration: CoordinatorGuestRegistration;
   number: number;
+  /** The row goes away with the registration, so the list shows the notice. */
+  onReleased: () => void;
 }) {
   const release = useReleaseGuestRegistration(bookingId);
-  const [released, setReleased] = useState(false);
   // Guest details: component state inside the editor, never the cache.
   const [editor, setEditor] = useState<EditorMode | null>(null);
   const [editorNotice, setEditorNotice] = useState<string | null>(null);
-  const mode = editorModeFor(slot);
+  const mode = editorModeFor(registration);
   const openEditor = (next: EditorMode) => {
     setEditorNotice(null);
-    setReleased(false);
     setEditor(next);
   };
 
@@ -389,15 +439,13 @@ function GuestSlotRow({
         <div>
           <h3 className="font-medium">{text.slot(number)}</h3>
           <p className="text-sm text-stone-700">
-            {slotName(slot) ?? text.unnamed}
+            {`${registration.givenNames} ${registration.surname}`}
           </p>
-          {slot.status === 'submitted' && (
-            <p className="text-sm text-stone-600">
-              {text.author[slot.author ?? 'guest']}
-            </p>
-          )}
+          <p className="text-sm text-stone-600">
+            {text.author[registration.author]}
+          </p>
         </div>
-        <GuestStatusBadge status={slot.status} />
+        <GuestStatusBadge status="submitted" />
       </div>
 
       <div className="mt-3 flex flex-col gap-3">
@@ -408,15 +456,12 @@ function GuestSlotRow({
             details={releaseFailure.details}
           />
         )}
-        {released && slot.status === 'pending' && (
-          <Alert variant="success" title={text.released} />
-        )}
         {editorNotice && <Alert title={editorNotice} />}
 
         {editor ? (
           <CoordinatorGuestEditor
             bookingId={bookingId}
-            slot={slot}
+            registration={registration}
             mode={editor}
             onClose={(notice) => {
               setEditor(null);
@@ -443,25 +488,24 @@ function GuestSlotRow({
                 disabled={release.isPending}
                 onClick={() => openEditor(mode)}
               >
-                {mode === 'fill' ? text.fillIn : text.edit}
+                {text.edit}
               </Button>
             )}
-            {slot.status === 'submitted' && (
-              <ConfirmAction
-                label={text.release}
-                pendingLabel={text.releasing}
-                message={text.releaseConfirm}
-                confirmLabel={text.releaseConfirmAction}
-                pending={release.isPending}
-                variant="danger"
-                onConfirm={() => {
-                  setEditorNotice(null);
-                  release.mutate(slot.id, {
-                    onSuccess: () => setReleased(true),
-                  });
-                }}
-              />
-            )}
+            <ConfirmAction
+              label={text.release}
+              pendingLabel={text.releasing}
+              message={text.releaseConfirm}
+              confirmLabel={text.releaseConfirmAction}
+              pending={release.isPending}
+              variant="danger"
+              onConfirm={() => {
+                setEditorNotice(null);
+                // A promise rather than an onSuccess callback: the patch
+                // removes this row, and callbacks of an unmounted observer
+                // don't run. Failures show through release.error.
+                release.mutateAsync(registration.id).then(onReleased, () => {});
+              }}
+            />
           </div>
         )}
       </div>

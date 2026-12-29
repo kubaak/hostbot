@@ -17,7 +17,7 @@ The account holder who owns accommodations and bookings.
 _Avoid_: Owner, user, landlord
 
 **Coordinator**:
-The person who organizes a booking's group, hands out the guest link, and fills in guest registrations for guests who can't, reached through the booking's coordinator link. The coordinator is the booking's lead guest.
+The person who organizes a booking's group, hands out the guest link, and adds guest registrations for guests who can't, reached through the booking's coordinator link. The coordinator is the booking's lead guest.
 _Avoid_: Group leader, organizer
 
 **Lead guest**:
@@ -37,11 +37,11 @@ _Avoid_: Guest token, invitation, registration link
 ### Registration
 
 **Guest registration**:
-One guest's slot in a booking, holding that guest's details; it is either pending or submitted. A booking has the lead guest's registration plus one for each extra guest, as many in all as its guest count.
+One guest's details in a booking. The lead guest's registration exists from the booking's creation and is pending until filled in; every other guest registration exists only once it is submitted. A booking holds at most as many guest registrations, the lead guest's included, as its guest count.
 _Avoid_: Guest slot, guest form, check-in form
 
 **Submission**:
-The first time a guest registration moves from pending to submitted.
+Adding a guest registration to a booking, by a guest through the guest link or by the host or the coordinator; for the lead guest, filling in its pending registration for the first time.
 _Avoid_: Save, completion
 
 **Correction**:
@@ -57,11 +57,11 @@ A guest registration whose author is the guest. No one but the host sees its det
 _Avoid_: Self-submitted, private registration
 
 **Release**:
-The host or the coordinator returning a submitted guest registration to pending, discarding its details unseen. It is how a guest's mistake gets fixed: the registration is released and the guest submits again.
+The host or the coordinator removing a guest registration from a booking, discarding its details unseen and freeing its place for another submission. It is how a guest's mistake gets fixed: the registration is released and the guest submits again. The lead guest's registration can't be released.
 _Avoid_: Reset, delete, drop, unclaim
 
 **Booking full**:
-The state of a booking with no pending extra guest registration, in which the guest link can't add another guest. The lead guest's registration doesn't count: the guest link never fills it.
+The state of a booking holding as many guest registrations as its guest count allows, in which no one can add another. The lead guest's registration always counts, pending or not: the guest link never fills it.
 _Avoid_: Sold out, at capacity
 
 **Replacement**:

@@ -15,35 +15,3 @@ export function toDocumentKey(
 
   return `${citizenshipCode}:${normalizedNumber}`;
 }
-
-const SEPARATORS = '[\\s\\-‐-―−]*';
-
-/**
- * A Mongo condition on a guest registration that holds the document of
- * `documentKey`. Registrations saved before the key existed have none, so
- * their citizenship and number are compared the same way the key is built.
- */
-export function documentHolderCondition(
-  documentKey: string,
-): Record<string, unknown> {
-  const separator = documentKey.indexOf(':');
-  const citizenshipCode = documentKey.slice(0, separator);
-  const number = documentKey.slice(separator + 1);
-  const pattern = [...number]
-    .map((character) => character.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
-    .join(SEPARATORS);
-
-  return {
-    $or: [
-      { 'details.documentKey': documentKey },
-      {
-        'details.documentKey': { $exists: false },
-        'details.citizenshipCode': citizenshipCode,
-        'details.documentNumber': {
-          $regex: `^${SEPARATORS}${pattern}${SEPARATORS}$`,
-          $options: 'i',
-        },
-      },
-    ],
-  };
-}

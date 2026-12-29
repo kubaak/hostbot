@@ -12,8 +12,9 @@ import { BookingRepository } from '../repositories/booking.repository';
 import { BookingMapper } from '../mappers/booking.mapper';
 import { BookingAccessService } from './booking-access.service';
 import { GuestSlotService } from './guest-slot.service';
-import { isGuestWritten } from './registration-visibility';
+import { RegistrationAuthor } from '../schemas/registration-author.enum';
 import {
+  bookingFullConflict,
   duplicateDocumentConflict,
   registrationConflict,
   registrationNotFound,
@@ -23,7 +24,11 @@ import {
   CoordinatorBookingResponseDto,
   GuestLinkTokenResponseDto,
 } from '../dto/coordinator.dto';
-import { CoordinatorGuestSubmissionDto, GuestDto } from '../dto/guest.dto';
+import {
+  CoordinatorGuestSubmissionDto,
+  GuestDto,
+  NewGuestSubmissionDto,
+} from '../dto/guest.dto';
 import { GuestRegistrationResponseDto } from '../dto/guest-response.dto';
 import { LeadGuestResponseDto } from '../dto/lead-guest.dto';
 
@@ -38,7 +43,8 @@ interface CoordinatorAccessContext {
  * Coordinator access is scoped to one booking. The coordinator may read and
  * write guest details unless they are guest-written: of those it sees only
  * the guest's name, and can replace or release them unseen (ADR 0001,
- * ADR 0002). The lead guest is the coordinator themselves: guests never
+ * ADR 0002). It adds registrations for guests who can't use the guest
+ * link, up to the guest count (ADR 0004). The lead guest is the coordinator themselves: guests never
  * write it, so the coordinator reads and writes it in full (ADR 0003).
  */
 @Injectable()
@@ -141,9 +147,9 @@ export class CoordinatorBookingService {
   }
 
   /**
-   * Returns a submitted registration to pending, removing its details
-   * unseen, e.g. for a guest who registered twice or made a mistake: the
-   * guest then submits again. A pending one is a 404 like any other miss.
+   * Releases a registration: removes it with its details unseen, e.g. for a
+   * guest who registered twice or made a mistake, and frees its place for
+   * the guest to submit again. An unknown one is a 404 like any other miss.
    */
   async releaseGuestRegistration(
     coordinatorToken: string,
@@ -165,9 +171,9 @@ export class CoordinatorBookingService {
 
   /**
    * Returns one guest registration with its details, when the coordinator
-   * may see them: pending, or written by the coordinator or the host. A
-   * guest-written registration gets the uniform 404; the coordinator can
-   * only replace it, which needs no read.
+   * may see them: written by the coordinator or the host. A guest-written
+   * registration gets the uniform 404; the coordinator can only replace it,
+   * which needs no read.
    */
   async getGuestRegistration(
     coordinatorToken: string,
@@ -181,25 +187,70 @@ export class CoordinatorBookingService {
       new Date(),
     );
 
-    const slot = booking?.guestRegistrations[0];
+    const registration = booking?.guestRegistrations[0];
 
-    if (!slot?._id.equals(guestObjectId)) {
+    if (!registration?._id.equals(guestObjectId)) {
       throw registrationNotFound();
     }
 
-    return this.mapper.toGuestRegistrationResponse(slot);
+    return this.mapper.toGuestRegistrationResponse(registration);
   }
 
   /**
-   * A coordinator's submission or correction of one guest registration,
-   * or, with `replaceGuestDetails`, a replacement of guest-written details.
+   * A coordinator's submission: adds a registration for a guest who can't
+   * use the guest link. The repository repeats every coordinator access
+   * condition, the free place and the document's uniqueness in the atomic
+   * write. A full booking or a registered document is a 409; lost access is
+   * the uniform 404.
+   */
+  async addGuestRegistration(
+    coordinatorToken: string,
+    dto: NewGuestSubmissionDto,
+  ): Promise<GuestRegistrationResponseDto> {
+    const { tokenHash } = await this.findCoordinatorAccessContext(
+      coordinatorToken,
+      new Date(),
+    );
+
+    const details = this.guestSlotService.createGuestDetails(dto);
+
+    const added = await this.repository.addGuestRegistrationByCoordinator(
+      tokenHash,
+      details,
+      new Date(),
+    );
+
+    if (!added) {
+      throw await this.explainFailedWrite(
+        coordinatorToken,
+        undefined,
+        details.documentKey,
+      );
+    }
+
+    // Best-effort and not awaited, like the guest's own writes.
+    void this.notifier.notify({
+      booking: added.booking,
+      guestId: added.guestId,
+      outcome: 'submission',
+      writer: 'coordinator',
+    });
+
+    return this.mapper.toGuestRegistrationResponse(
+      this.findRegistrationOrNotFound(added.booking, added.guestId),
+    );
+  }
+
+  /**
+   * A coordinator's correction of one guest registration, or, with
+   * `replaceGuestDetails`, a replacement of guest-written details.
    *
    * The repository repeats all coordinator authorization conditions during
    * the atomic write. Writing over guest-written details without the replace
    * flag, a stale `expectedUpdatedAt`, or a lost race is a 409; lost access
    * is the uniform 404.
    */
-  async writeGuestRegistration(
+  async correctGuestRegistration(
     coordinatorToken: string,
     guestId: string,
     dto: CoordinatorGuestSubmissionDto,
@@ -211,32 +262,40 @@ export class CoordinatorBookingService {
       new Date(),
     );
 
-    const slot = this.findSlotOrNotFound(booking, guestObjectId);
+    const registration = this.findRegistrationOrNotFound(
+      booking,
+      guestObjectId,
+    );
     const replaceGuestDetails = dto.replaceGuestDetails === true;
 
-    if (isGuestWritten(slot) && !replaceGuestDetails) {
+    if (
+      registration.author === RegistrationAuthor.Guest &&
+      !replaceGuestDetails
+    ) {
       throw new ConflictException(
         'This registration was filled in by the guest. Its details can only be replaced.',
       );
     }
 
     const expectedUpdatedAt = this.guestSlotService.assertExpectedUpdatedAt(
-      slot,
+      registration,
       dto.expectedUpdatedAt,
     );
 
     const details = this.guestSlotService.createGuestDetails(dto);
 
-    const result = await this.repository.updateGuestRegistrationByCoordinator(
-      tokenHash,
-      guestObjectId,
-      details,
-      new Date(),
-      expectedUpdatedAt,
-      replaceGuestDetails,
-    );
+    const corrected =
+      await this.repository.correctGuestRegistrationByCoordinator(
+        tokenHash,
+        guestObjectId,
+        details,
+        new Date(),
+        // A null precondition never matches a registration that exists.
+        expectedUpdatedAt ?? undefined,
+        replaceGuestDetails,
+      );
 
-    if (!result) {
+    if (!corrected) {
       throw await this.explainFailedWrite(
         coordinatorToken,
         guestObjectId,
@@ -244,16 +303,15 @@ export class CoordinatorBookingService {
       );
     }
 
-    // Best-effort and not awaited, like the guest's own writes.
     void this.notifier.notify({
-      booking: result.booking,
+      booking: corrected,
       guestId: guestObjectId,
-      outcome: result.outcome,
+      outcome: 'correction',
       writer: 'coordinator',
     });
 
     return this.mapper.toGuestRegistrationResponse(
-      this.findSlotOrNotFound(result.booking, guestObjectId),
+      this.findRegistrationOrNotFound(corrected, guestObjectId),
     );
   }
 
@@ -319,56 +377,71 @@ export class CoordinatorBookingService {
   }
 
   /**
-   * The atomic write found nothing to update. If the coordinator still has
-   * access to the registration, it changed concurrently or the document is
-   * already in the booking: a 409. Otherwise access ended, which stays a
-   * uniform 404.
+   * The atomic write found nothing to update. If access ended, or the
+   * registration written is gone, that stays the uniform 404. Otherwise the
+   * document is already in the booking, the booking is full (for an add,
+   * `guestId` undefined), or the registration changed concurrently: a 409.
    */
   private async explainFailedWrite(
     coordinatorToken: string,
-    guestId: Types.ObjectId,
-    documentKey: string | undefined,
+    guestId: Types.ObjectId | undefined,
+    documentKey: string,
   ): Promise<Error> {
+    let booking: BookingDocument;
+
     try {
-      const { booking } = await this.findCoordinatorAccessContext(
+      ({ booking } = await this.findCoordinatorAccessContext(
         coordinatorToken,
         new Date(),
-      );
-
-      if (
-        booking.leadGuest._id.equals(guestId) ||
-        booking.guestRegistrations.some((slot) => slot._id.equals(guestId))
-      ) {
-        const duplicate =
-          documentKey !== undefined &&
-          (await this.repository.hasDuplicateDocument(
-            booking._id,
-            documentKey,
-            guestId,
-          ));
-
-        return duplicate ? duplicateDocumentConflict() : registrationConflict();
-      }
+      ));
     } catch (error) {
-      if (!(error instanceof NotFoundException)) throw error;
+      if (error instanceof NotFoundException) return registrationNotFound();
+      throw error;
     }
 
-    return registrationNotFound();
+    if (
+      guestId !== undefined &&
+      !booking.leadGuest._id.equals(guestId) &&
+      !booking.guestRegistrations.some((registration) =>
+        registration._id.equals(guestId),
+      )
+    ) {
+      return registrationNotFound();
+    }
+
+    if (
+      await this.repository.hasDuplicateDocument(
+        booking._id,
+        documentKey,
+        guestId,
+      )
+    ) {
+      return duplicateDocumentConflict();
+    }
+
+    if (
+      guestId === undefined &&
+      !this.guestSlotService.hasPlaceForGuest(booking)
+    ) {
+      return bookingFullConflict();
+    }
+
+    return registrationConflict();
   }
 
-  private findSlotOrNotFound(
+  private findRegistrationOrNotFound(
     booking: BookingDocument,
     guestId: Types.ObjectId,
   ): GuestRegistration {
-    const slot = booking.guestRegistrations.find((registration) =>
-      registration._id.equals(guestId),
+    const registration = booking.guestRegistrations.find((candidate) =>
+      candidate._id.equals(guestId),
     );
 
-    if (!slot) {
+    if (!registration) {
       throw registrationNotFound();
     }
 
-    return slot;
+    return registration;
   }
 
   private async findCoordinatorAccessContext(

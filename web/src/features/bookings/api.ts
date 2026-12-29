@@ -14,8 +14,8 @@ import type {
   CreateBookingRequest,
   CreateBookingResponse,
   GuestLinkTokenResponse,
-  GuestRegistration,
   Host,
+  ReleaseRegistrationResponse,
   RevokeAccessResponse,
   UpdateBookingRequest,
 } from '@/api/types';
@@ -204,7 +204,7 @@ export function useRevokeGuestLink(bookingId: string) {
   });
 }
 
-/** Returns a submitted registration to pending, deleting its details. */
+/** Removes a registration with its details, freeing its place. */
 export function useReleaseGuestRegistration(bookingId: string) {
   const { id: hostId } = useCurrentHost();
   const refresh = useRefreshBooking(bookingId);
@@ -213,7 +213,7 @@ export function useReleaseGuestRegistration(bookingId: string) {
     meta: { hostId },
     onSettled: () => refresh(),
     mutationFn: (guestId: string) =>
-      apiRequest<GuestRegistration>(
+      apiRequest<ReleaseRegistrationResponse>(
         `/bookings/${encodeURIComponent(bookingId)}/guests/${encodeURIComponent(guestId)}/registration`,
         { method: 'DELETE' },
       ),

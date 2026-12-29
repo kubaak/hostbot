@@ -30,8 +30,6 @@ export type TestAgent = ReturnType<typeof request.agent>;
 export interface BookingWithGuestLink {
   hostAgent: TestAgent;
   bookingId: string;
-  /** The booking's extra guest registrations, in order. */
-  guestIds: string[];
   /** The lead guest's registration. */
   leadGuestId: string;
   rawGuestLinkToken: string;
@@ -52,9 +50,9 @@ export async function findBooking(
 export const LEAD_GUEST = { firstName: 'Lead', lastName: 'Guest' };
 
 /**
- * Signs up a host, creates an accommodation and a booking with the lead
- * guest plus pending extra guest registrations (one by default), and issues
- * its guest link.
+ * Signs up a host, creates an accommodation and a booking for the lead
+ * guest plus places for extra guests (one by default), and issues its guest
+ * link. No extra guest is registered yet.
  */
 export async function createBookingWithGuestLink(
   app: INestApplication<Server>,
@@ -96,14 +94,10 @@ export async function createBookingWithGuestLink(
     booking.body as CreateBookingResponseDto;
 
   const stored = await findBooking(app, bookingId);
-  const guestIds = stored.guestRegistrations.map((registration) =>
-    registration._id.toString(),
-  );
 
   return {
     hostAgent,
     bookingId,
-    guestIds,
     leadGuestId: stored.leadGuest._id.toString(),
     rawGuestLinkToken: await issueGuestLink(hostAgent, bookingId),
     rawCoordinatorToken,
@@ -168,7 +162,7 @@ export async function findRegistrationIdByDocument(
   const registration = (
     await findBooking(app, bookingId)
   ).guestRegistrations.find(
-    ({ details: stored }) => stored?.documentKey === documentKey,
+    ({ details: stored }) => stored.documentKey === documentKey,
   );
   assert(registration);
 

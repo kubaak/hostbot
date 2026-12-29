@@ -7,7 +7,7 @@ import { ConflictException, NotFoundException } from '@nestjs/common';
 export enum RegistrationConflictCode {
   /** Another registration of the booking has the same document. */
   DuplicateDocument = 'DUPLICATE_DOCUMENT',
-  /** No pending registration is left for a guest to submit. */
+  /** The booking holds as many registrations as its guest count allows. */
   BookingFull = 'BOOKING_FULL',
 }
 
@@ -34,7 +34,7 @@ export function duplicateDocumentConflict(): ConflictException {
 export function bookingFullConflict(): ConflictException {
   return codedConflict(
     RegistrationConflictCode.BookingFull,
-    'All guests of this booking are already registered; contact your coordinator.',
+    'All guests of this booking are already registered.',
   );
 }
 

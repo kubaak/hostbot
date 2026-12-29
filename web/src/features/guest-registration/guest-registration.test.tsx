@@ -915,8 +915,9 @@ describe('Guest registration', () => {
       guestRegistrations: [
         {
           id: guestId,
-          status: 'submitted',
+          author: 'guest',
           details,
+          submittedAt: '2026-07-15T14:00:00.000Z',
           updatedAt: '2026-07-15T14:00:00.000Z',
         },
       ],
@@ -927,7 +928,11 @@ describe('Guest registration', () => {
       [`GET /bookings/${bookingId}/guests/${guestId}`]: () =>
         json(booking.guestRegistrations[0]),
       [`PUT /bookings/${bookingId}/guests/${guestId}`]: (body: unknown) =>
-        json({ id: guestId, status: 'submitted', details: body }),
+        json({
+          ...booking.guestRegistrations[0],
+          details: body,
+          updatedAt: '2026-07-15T15:00:00.000Z',
+        }),
     });
     const { user, queryClient } = renderApp(
       `/app/bookings/${bookingId}/guests/${guestId}`,
@@ -958,6 +963,82 @@ describe('Guest registration', () => {
         queryKeys.host.guest(testHost.id, bookingId, guestId),
       ),
     ).toMatchObject({ details: { surname: 'Host correction' } });
+  });
+
+  it('adds a guest from the host’s empty form, then hands over to its editor', async () => {
+    const bookingId = 'c'.repeat(24);
+    const newId = 'e'.repeat(24);
+    const booking = {
+      accommodationName: 'River Loft',
+      checkIn: '2030-01-01',
+      checkOut: '2030-01-03',
+      status: 'open',
+    };
+    const added = {
+      id: newId,
+      author: 'host',
+      details: { ...details, hasPermanentResidenceInCzechRepublic: true },
+      submittedAt: '2026-07-15T14:00:00.000Z',
+      updatedAt: '2026-07-15T14:00:00.000Z',
+    };
+    const api = mockApi({
+      'GET /auth/me': () => json(testHost),
+      [`GET /bookings/${bookingId}`]: () => json(booking),
+      [`POST /bookings/${bookingId}/guests`]: () => json(added, 201),
+      [`GET /bookings/${bookingId}/guests/${newId}`]: () => json(added),
+    });
+    const { user } = renderApp(`/app/bookings/${bookingId}/guests/new`);
+
+    expect(
+      await screen.findByRole('heading', { name: 'Add a guest' }),
+    ).toBeInTheDocument();
+    expect(await screen.findByLabelText('Last Name')).toHaveValue('');
+    fill();
+    await user.click(screen.getByRole('button', { name: 'Save registration' }));
+
+    expect(await screen.findByText('Guest added.')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Guest registration' }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Last Name')).toHaveValue(details.surname);
+    const post = api.requests.find((request) => request.method === 'POST');
+    expect(post?.path).toBe(`/bookings/${bookingId}/guests`);
+    expect(post?.body).not.toHaveProperty('expectedUpdatedAt');
+  });
+
+  it('keeps the host’s draft when the booking is full', async () => {
+    const bookingId = 'c'.repeat(24);
+    mockApi({
+      'GET /auth/me': () => json(testHost),
+      [`GET /bookings/${bookingId}`]: () =>
+        json({
+          accommodationName: 'River Loft',
+          checkIn: '2030-01-01',
+          checkOut: '2030-01-03',
+          status: 'open',
+        }),
+      [`POST /bookings/${bookingId}/guests`]: () =>
+        json(
+          {
+            statusCode: 409,
+            message: 'All guests of this booking are already registered.',
+            code: 'BOOKING_FULL',
+          },
+          409,
+        ),
+    });
+    const { user } = renderApp(`/app/bookings/${bookingId}/guests/new`);
+
+    await screen.findByLabelText('Last Name');
+    fill();
+    await user.click(screen.getByRole('button', { name: 'Save registration' }));
+
+    expect(
+      await screen.findByText(
+        /All guests of this booking are already registered/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Last Name')).toHaveValue(details.surname);
   });
 
   it('starts the host lead guest page from the stored names and saves through the lead route', async () => {

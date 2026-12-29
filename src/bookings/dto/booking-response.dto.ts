@@ -65,7 +65,8 @@ export class BookingDetailResponseDto extends BookingBaseResponseDto {
   hasActiveGuestLink!: boolean;
 
   @ApiProperty({
-    description: 'The extra guests; the lead guest is not among them',
+    description:
+      'The extra guests registered so far, in the order they were added; the lead guest is not among them',
     type: [GuestRegistrationResponseDto],
   })
   guestRegistrations!: GuestRegistrationResponseDto[];

@@ -88,7 +88,7 @@
             "type": "number"
           },
           "guestRegistrations": {
-            "description": "The extra guests; the lead guest is not among them",
+            "description": "The extra guests registered so far, in the order they were added; the lead guest is not among them",
             "items": {
               "$ref": "#/components/schemas/GuestRegistrationResponseDto"
             },
@@ -483,9 +483,9 @@
             "type": "number"
           },
           "guestRegistrations": {
-            "description": "The extra guests; the lead guest is not among them",
+            "description": "The extra guests registered so far, in the order they were added; the lead guest is not among them",
             "items": {
-              "$ref": "#/components/schemas/CoordinatorGuestSlotResponseDto"
+              "$ref": "#/components/schemas/CoordinatorGuestRegistrationSummaryResponseDto"
             },
             "type": "array"
           },
@@ -521,7 +521,7 @@
         ],
         "type": "object"
       },
-      "CoordinatorGuestSlotResponseDto": {
+      "CoordinatorGuestRegistrationSummaryResponseDto": {
         "properties": {
           "author": {
             "allOf": [
@@ -529,11 +529,10 @@
                 "$ref": "#/components/schemas/RegistrationAuthor"
               }
             ],
-            "description": "Who entered the current details; absent while pending. Guest-written details are never shown to the coordinator, only replaced.",
+            "description": "Who entered the current details. Guest-written details are never shown to the coordinator, only replaced.",
             "example": "coordinator"
           },
           "givenNames": {
-            "description": "Guest given names, once submitted",
             "example": "John Michael",
             "type": "string"
           },
@@ -541,21 +540,12 @@
             "example": "507f1f77bcf86cd799439015",
             "type": "string"
           },
-          "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/GuestRegistrationStatus"
-              }
-            ],
-            "example": "pending"
-          },
           "surname": {
-            "description": "Guest surname, once submitted. Of guest-written details the coordinator sees only the name.",
             "example": "Smith",
             "type": "string"
           },
           "updatedAt": {
-            "description": "Last save time, for the expectedUpdatedAt precondition of a write",
+            "description": "Last save time, for the expectedUpdatedAt precondition of a correction",
             "example": "2026-07-15T14:00:00.000Z",
             "format": "date-time",
             "type": "string"
@@ -563,7 +553,10 @@
         },
         "required": [
           "id",
-          "status"
+          "surname",
+          "givenNames",
+          "author",
+          "updatedAt"
         ],
         "type": "object"
       },
@@ -590,7 +583,7 @@
             "type": "string"
           },
           "expectedUpdatedAt": {
-            "description": "Precondition: the registration updatedAt the draft was based on, or null if it was never saved. A mismatch is rejected with 409. Omit to skip the check.",
+            "description": "Precondition: the registration updatedAt the draft was based on, or null for a lead guest that was never saved. A mismatch is rejected with 409. Omit to skip the check.",
             "format": "date-time",
             "nullable": true,
             "type": "string"
@@ -925,7 +918,7 @@
             "type": "string"
           },
           "expectedUpdatedAt": {
-            "description": "Precondition: the registration updatedAt the draft was based on, or null if it was never saved. A mismatch is rejected with 409. Omit to skip the check.",
+            "description": "Precondition: the registration updatedAt the draft was based on, or null for a lead guest that was never saved. A mismatch is rejected with 409. Omit to skip the check.",
             "format": "date-time",
             "nullable": true,
             "type": "string"
@@ -1001,7 +994,7 @@
                 "$ref": "#/components/schemas/RegistrationAuthor"
               }
             ],
-            "description": "Who entered the current details; absent while pending",
+            "description": "Who entered the current details",
             "example": "guest"
           },
           "details": {
@@ -1011,20 +1004,14 @@
             "example": "507f1f77bcf86cd799439015",
             "type": "string"
           },
-          "status": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/GuestRegistrationStatus"
-              }
-            ],
-            "example": "submitted"
-          },
           "submittedAt": {
+            "description": "When the registration was added",
             "example": "2026-07-15T10:30:00.000Z",
             "format": "date-time",
             "type": "string"
           },
           "updatedAt": {
+            "description": "Last save time, for the expectedUpdatedAt precondition of a correction",
             "example": "2026-07-15T14:00:00.000Z",
             "format": "date-time",
             "type": "string"
@@ -1032,7 +1019,10 @@
         },
         "required": [
           "id",
-          "status"
+          "details",
+          "author",
+          "submittedAt",
+          "updatedAt"
         ],
         "type": "object"
       },
@@ -1535,19 +1525,10 @@
             "type": "string"
           },
           "guestCount": {
-            "description": "All guests: the lead guest plus the extra guests.",
+            "description": "All guests: the lead guest plus the extra guests. It can't be lower\nthan the registrations already added plus the lead guest (409): release\nregistrations first.",
             "maximum": 50,
             "minimum": 1,
             "type": "number"
-          },
-          "guestRegistrationIds": {
-            "description": "When supplied, this is the desired set of existing extra guest\nregistrations; omitted ones are deleted. The lead guest always stays, so\nreducing to one guest keeps none.",
-            "items": {
-              "type": "string"
-            },
-            "maxItems": 49,
-            "type": "array",
-            "uniqueItems": true
           },
           "leadGuest": {
             "allOf": [
@@ -2202,6 +2183,52 @@
         ]
       }
     },
+    "/api/bookings/{bookingId}/guests": {
+      "post": {
+        "operationId": "BookingsController_addGuestRegistration",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "bookingId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewGuestSubmissionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestRegistrationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "cookie": []
+          }
+        ],
+        "summary": "Adds a guest registration, up to the guest count. A full booking is a\n409 with code `BOOKING_FULL`; a document already in the booking is a\n409 with `DUPLICATE_DOCUMENT`.",
+        "tags": [
+          "Bookings"
+        ]
+      }
+    },
     "/api/bookings/{bookingId}/guests/{guestId}": {
       "get": {
         "operationId": "BookingsController_getGuestRegistration",
@@ -2245,7 +2272,7 @@
         ]
       },
       "put": {
-        "operationId": "BookingsController_updateGuestRegistration",
+        "operationId": "BookingsController_correctGuestRegistration",
         "parameters": [
           {
             "in": "path",
@@ -2291,6 +2318,7 @@
             "cookie": []
           }
         ],
+        "summary": "Corrects a guest registration; the author stays.",
         "tags": [
           "Bookings"
         ]
@@ -2322,7 +2350,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/GuestRegistrationResponseDto"
+                  "$ref": "#/components/schemas/ReleaseRegistrationResponseDto"
                 }
               }
             },
@@ -2334,7 +2362,7 @@
             "cookie": []
           }
         ],
-        "summary": "Returns a submitted registration to pending, removing its details.",
+        "summary": "Releases a guest registration: removes it with its details and frees\nits place for another submission.",
         "tags": [
           "Bookings"
         ]
@@ -2520,7 +2548,42 @@
             "description": "Too many requests"
           }
         },
-        "summary": "Every call creates a new guest link token. The previous link stops\nadding guests; sessions keep the registrations they already saved.",
+        "summary": "Every call creates a new guest link token. The previous link stops\nadding guests; registrations already submitted are kept.",
+        "tags": [
+          "PublicBookings"
+        ]
+      }
+    },
+    "/api/public/coordinator/guests": {
+      "post": {
+        "operationId": "PublicBookingsController_addCoordinatorGuestRegistration",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewGuestSubmissionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestRegistrationResponseDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "429": {
+            "description": "Too many requests"
+          }
+        },
+        "summary": "Adds a guest registration for a guest who can't use the guest link, up\nto the guest count. A full booking is a 409 with code `BOOKING_FULL`; a\ndocument already in the booking is a 409 with `DUPLICATE_DOCUMENT`.",
         "tags": [
           "PublicBookings"
         ]
@@ -2554,7 +2617,7 @@
             "description": "Too many requests"
           }
         },
-        "summary": "Returns a submitted registration to pending, discarding its details\nunseen. A pending one is a 404.",
+        "summary": "Releases a guest registration: removes it, discarding its details\nunseen, and frees its place. An unknown one is a 404.",
         "tags": [
           "PublicBookings"
         ]
@@ -2586,7 +2649,7 @@
             "description": "Too many requests"
           }
         },
-        "summary": "Only for registrations the coordinator may see: pending, or written by\nthe coordinator or the host. A guest-written one is a 404.",
+        "summary": "Only for registrations the coordinator may see: written by the\ncoordinator or the host. A guest-written one is a 404.",
         "tags": [
           "PublicBookings"
         ]
@@ -2628,7 +2691,7 @@
             "description": "Too many requests"
           }
         },
-        "summary": "Writing over guest-written details needs `replaceGuestDetails`, and\ndiscards them unseen.",
+        "summary": "Corrects a guest registration. Writing over guest-written details needs\n`replaceGuestDetails`, and discards them unseen.",
         "tags": [
           "PublicBookings"
         ]
@@ -2746,7 +2809,7 @@
             "description": "Too many requests"
           }
         },
-        "summary": "Adds a guest: submits the next pending registration. The guest can't\nread it back or correct it. With none pending the response is a 409\nwith code `BOOKING_FULL`; a document already in the booking is a 409\nwith `DUPLICATE_DOCUMENT`.",
+        "summary": "Adds a guest registration, up to the guest count. The guest can't read\nit back or correct it. A full booking is a 409 with code `BOOKING_FULL`;\na document already in the booking is a 409 with `DUPLICATE_DOCUMENT`.",
         "tags": [
           "PublicBookings"
         ]

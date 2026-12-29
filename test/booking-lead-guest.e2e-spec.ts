@@ -186,10 +186,11 @@ describe('Booking lead guest (e2e)', () => {
       status: 'submitted',
     });
 
-    // Reducing to one guest keeps the lead guest and drops the extra one.
+    // Reducing to one guest keeps the lead guest, with no extra guest
+    // registered to stand in the way.
     const reduced = await fixture.hostAgent
       .patch(`/api/bookings/${fixture.bookingId}`)
-      .send({ guestCount: 1, guestRegistrationIds: [] })
+      .send({ guestCount: 1 })
       .expect(200);
     expect(reduced.body).toMatchObject({
       guestCount: 1,
@@ -265,9 +266,12 @@ describe('Booking lead guest (e2e)', () => {
   it('is never filled through the guest link, and shares document uniqueness with the extra guests', async () => {
     const fixture = await setUp();
 
-    // The guest fills the one extra guest; the pending lead guest is not
+    // The guest takes the one extra place; the pending lead guest is not
     // theirs to take, so the booking is then full.
     expect((await addGuest(fixture.guestAgent)).status).toBe(201);
+    const [{ _id: extraGuestId }] = (
+      await findBooking(context.app(), fixture.bookingId)
+    ).guestRegistrations;
     const full = await addGuest(fixture.guestAgent, {
       documentNumber: 'OTHER-1',
     });
@@ -297,7 +301,7 @@ describe('Booking lead guest (e2e)', () => {
       .expect(200);
     await fixture.hostAgent
       .delete(
-        `/api/bookings/${fixture.bookingId}/guests/${fixture.guestIds[0]}/registration`,
+        `/api/bookings/${fixture.bookingId}/guests/${extraGuestId.toString()}/registration`,
       )
       .expect(200);
     const taken = await addGuest(fixture.guestAgent, {

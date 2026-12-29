@@ -81,10 +81,10 @@ export class GuestRegistrationNotifier {
       registrations.findIndex((registration) =>
         registration._id.equals(guestId),
       ) + 1;
-    const submitted = registrations.filter(
-      (registration) =>
-        registration.status === GuestRegistrationStatus.Submitted,
-    ).length;
+    // Extra guests' registrations exist only once submitted.
+    const submitted =
+      booking.guestRegistrations.length +
+      (booking.leadGuest.status === GuestRegistrationStatus.Submitted ? 1 : 0);
     const total = booking.guestCount;
     const stay = `${booking.accommodationName}, ${booking.checkIn}–${booking.checkOut}`;
     const action = isSubmission ? 'submitted' : 'corrected';

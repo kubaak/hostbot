@@ -1,8 +1,4 @@
-import {
-  addGuest,
-  findBooking,
-  GUEST_DETAILS,
-} from './guest-registration-fixtures';
+import { addGuest, findBooking } from './guest-registration-fixtures';
 import { useCoordinatorTestContext } from './coordinator-fixtures';
 
 const HOST_EMAIL = 'coordinator-link-host@hostbot.test';
@@ -19,6 +15,7 @@ describe('Coordinator guest link and release (e2e)', () => {
     setUp,
     guestSubmit,
     registrationPath,
+    coordinatorAdd,
     coordinatorBooking,
     coordinatorSlot,
     guestContext,
@@ -69,10 +66,11 @@ describe('Coordinator guest link and release (e2e)', () => {
     ).toBe(404);
   });
 
-  it('releases a registration unseen, so the guest can submit again', async () => {
+  it('releases a registration unseen, freeing its place so the guest can submit again', async () => {
     const fixture = await setUp();
     await guestSubmit(fixture, { surname: 'Twice' });
     const guestId = fixture.submittedGuestId!;
+    expect((await guestContext(fixture.guestAgent)).newGuests).toBe('full');
 
     const released = await fixture.coordinatorAgent.delete(
       registrationPath(guestId),
@@ -80,42 +78,37 @@ describe('Coordinator guest link and release (e2e)', () => {
     expect(released.status).toBe(200);
     expect(JSON.stringify(released.body)).not.toContain('Twice');
 
-    const stored = (await findBooking(context.app(), fixture.bookingId))
-      .guestRegistrations[0];
-    expect(stored.status).toBe('pending');
-    expect(stored.details).toBeUndefined();
-    expect(stored.author).toBeUndefined();
-
+    expect(
+      (await findBooking(context.app(), fixture.bookingId)).guestRegistrations,
+    ).toHaveLength(0);
+    expect((await coordinatorBooking(fixture)).guestRegistrations).toEqual([]);
     expect((await guestContext(fixture.guestAgent)).newGuests).toBe(
       'available',
     );
-    expect((await coordinatorSlot(fixture, guestId)).surname).toBeUndefined();
 
-    // The same document again: the release freed it as well.
+    // The same document again: the release freed it as well. The new
+    // submission is a new registration.
     expect((await addGuest(fixture.guestAgent)).status).toBe(201);
+    const [resubmitted] = (await findBooking(context.app(), fixture.bookingId))
+      .guestRegistrations;
+    expect(resubmitted._id.toString()).not.toBe(guestId);
 
-    // A pending registration has nothing to release.
-    await fixture.coordinatorAgent
-      .delete(registrationPath(guestId))
-      .expect(200);
+    // A released registration is gone: there's nothing left to release.
     expect(
       (await fixture.coordinatorAgent.delete(registrationPath(guestId))).status,
     ).toBe(404);
   });
 
-  it('refuses a document the booking already holds, with its code', async () => {
+  it('refuses a document the booking already holds, however it is typed, with its code', async () => {
     const fixture = await setUp(2);
     await guestSubmit(fixture, { documentNumber: 'AB-123 456' });
 
-    const write = await fixture.coordinatorAgent
-      .put(registrationPath(fixture.guestIds[1]))
-      .send({ ...GUEST_DETAILS, documentNumber: 'ab123456' });
+    const write = await coordinatorAdd(fixture, { documentNumber: 'ab123456' });
 
     expect(write.status).toBe(409);
     expect(write.body).toMatchObject({ code: 'DUPLICATE_DOCUMENT' });
     expect(
-      (await findBooking(context.app(), fixture.bookingId))
-        .guestRegistrations[1].status,
-    ).toBe('pending');
+      (await findBooking(context.app(), fixture.bookingId)).guestRegistrations,
+    ).toHaveLength(1);
   });
 });

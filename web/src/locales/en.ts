@@ -9,6 +9,8 @@ export const en = {
   guest: {
     title: 'Guest registration',
     leadTitle: 'Lead guest registration',
+    /** The host's page for adding a registration. */
+    newTitle: 'Add a guest',
     /** Shown to guests above the form, one string per paragraph. */
     explanation: [
       'This registration is a legal requirement for all hosts and is a standard procedure applied by hotels and apartments alike. The data is stored only for the period required by law and is used exclusively for the purposes of the City of Pilsen and Czech Foreign Police.',
@@ -26,7 +28,7 @@ export const en = {
     newGuestTitle: 'New guest',
     addAnother: 'Add another guest',
     cancelEdit: 'Cancel',
-    /** No pending registration is left for a new guest. */
+    /** The booking holds as many registrations as its guest count allows. */
     full: 'All guests of this booking are registered. If someone is missing, contact your coordinator.',
     save: 'Save registration',
     saving: 'Saving…',
@@ -108,15 +110,23 @@ export const en = {
     leadSlot: 'Guest 1 · Lead guest (you)',
     leadDescription:
       'Your own registration. Guests using the guest link can’t see or fill it.',
-    unnamed: 'Not registered yet',
+    /** How many guests the guest count still leaves room for. */
+    missing: (count: number) =>
+      count === 1
+        ? '1 more guest still to register.'
+        : `${count} more guests still to register.`,
+    allRegistered: 'All guests are registered.',
+    addGuest: 'Add a guest',
+    addGuestTitle: 'New guest',
+    added: 'Guest added.',
     release: 'Clear registration',
     releasing: 'Clearing…',
     releaseConfirm:
-      'This discards the details of this registration, unseen, so another guest can register in its place. Use it for a guest who registered twice. Continue?',
+      'This discards this registration and its details, unseen, so another guest can register in its place. Use it for a guest who registered twice. Continue?',
     releaseConfirmAction: 'Yes, clear',
     released: 'Registration cleared.',
     nothingToRelease:
-      'This registration is already empty. Refresh the list to see the latest.',
+      'This registration is already gone. Refresh the list to see the latest.',
     author: {
       guest: 'Filled in by the guest',
       coordinator: 'Filled in by you',
@@ -365,30 +375,12 @@ export const en = {
       reloading: 'Reloading…',
       notEditableNow:
         'This booking can no longer be edited. It may have been closed.',
-      keep: {
-        legend: (count: number) =>
-          count === 0
-            ? 'Only the lead guest stays'
-            : `Choose exactly ${count} extra guest ${count === 1 ? 'slot' : 'slots'} to keep`,
-        description:
-          'The lead guest always stays. Reducing the number of guests removes the other slots, together with any details submitted for them.',
-        slot: (number: number) => `Guest ${number}`,
-        pending: 'Not submitted yet',
-        submitted: (name: string) => `Submitted: ${name}`,
-        mustSelect: (count: number, selected: number) =>
-          `Select exactly ${count} (currently ${selected}).`,
-        removeSummary: (count: number) =>
-          `${count} ${count === 1 ? 'slot' : 'slots'} will be removed:`,
-        removedSubmitted: 'has submitted details that will be deleted',
-        removedPending: 'not submitted',
-      },
-      confirmRemoval: {
-        message: (count: number) =>
-          `Removing ${count} guest ${count === 1 ? 'slot' : 'slots'} cannot be undone. Save these changes?`,
-        submittedWarning:
-          'Some of the slots being removed already have submitted guest details.',
-        confirm: 'Yes, save and remove',
-      },
+      guestCountHint: (minimum: number) =>
+        minimum > 1
+          ? `Including the lead guest. Between ${minimum} (the guests registered so far) and 50.`
+          : 'Including the lead guest. Between 1 and 50.',
+      guestCountBelowRegistered: (minimum: number) =>
+        `${minimum} guests are registered, the lead guest included. Clear registrations first to go lower.`,
     },
     guests: {
       title: 'Guest registrations',
@@ -398,8 +390,15 @@ export const en = {
         pending: 'Pending',
         submitted: 'Submitted',
       },
-      unnamed: 'Not submitted yet',
       submittedAt: 'Submitted',
+      /** How many guests the guest count still leaves room for. */
+      missing: (count: number) =>
+        count === 1
+          ? '1 more guest still to register.'
+          : `${count} more guests still to register.`,
+      allRegistered: 'All guests are registered.',
+      addGuest: 'Add a guest',
+      added: 'Guest added.',
       author: {
         guest: 'Filled in by the guest',
         coordinator: 'Filled in by the coordinator',
@@ -408,7 +407,7 @@ export const en = {
       release: 'Clear registration',
       releasing: 'Clearing…',
       releaseConfirm:
-        'This deletes the details of this registration so another guest can register in its place. Use it for a guest who registered twice. Continue?',
+        'This deletes this registration and its details, so another guest can register in its place. Use it for a guest who registered twice. Continue?',
       releaseConfirmAction: 'Yes, clear',
       released: 'Registration cleared.',
     },
